@@ -6,7 +6,7 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 1. To create or change a look (how styles are drawn), run `fastdraw guide look` instead of the steps below.
 2. When the diagram is of something in the code (a system, a request, a pipeline), first learn it as described in "Know the system first" below. Do not pick a kind from the request's wording alone.
-3. Decide what to draw and its scope as described in "Choosing what to draw" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. The aim is the drawing the reader understands fastest, not a particular kind. When you start from a kind, run `fastdraw guide <kind>` for the patterns seen so far for it; where it differs from the general rules in this guide, the kind's guide wins. Where changing those patterns makes your diagram easier to understand, change them.
+3. Decide what to draw and its scope as described in "Choosing what to draw" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. The aim is the drawing the reader understands fastest, not a particular kind. When you start from a kind, run `fastdraw guide <kind>` for the patterns seen so far for it. Where it differs from the general rules in this guide, the kind's guide wins; where a rule of either would make your diagram harder to understand, leave it out and say so, as "What it does, then how it looks" describes.
 4. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. Follow that guidance. A diagram with no `look` line uses the built-in look: run `fastdraw sizes` with no file to see it.
 5. Pick the frame ("The frame" below) and plan the composition inside it on paper first: rows and columns, where the main thing sits.
 6. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
@@ -83,7 +83,7 @@ When the system has more than the level holds, cut in this order and stop as soo
 
 1. decoration and stray notes;
 2. identical parts: six workers become one box, `Worker ×6`;
-3. a group whose members nothing outside points at becomes one box (`Core services`);
+3. a group whose members nothing outside points at becomes one box that names them (`Core services` with `sub="user · catalog · search"`);
 4. parts with one line that do not change the story (a log bucket, a metrics hook);
 5. what every part uses (logging, secrets, CI);
 6. still too many: split.
@@ -99,7 +99,7 @@ Pick the frame before placing anything: the size the whole drawing, title and le
 - A printed page: A4 landscape, 1600×1132.
 - A person who names a size or shape: theirs.
 
-Lay out inside the frame from the first box: the groups divide its width and height between them, and the main path runs across it the long way. When the content does not fit, do not stretch the frame or shrink the text: lower the detail level, cut in the order above, or regroup. When it fits with a large empty area left, the parts are spread too far apart, or the frame is a size too big.
+Lay out inside the frame from the first box: the groups divide its width and height between them. When the content does not fit, do not stretch the frame or shrink the text: lower the detail level, cut in the order above, or regroup. When it fits with a large empty area left, the parts are spread too far apart, or the frame is a size too big.
 
 **Agree what to draw and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
 
@@ -381,8 +381,8 @@ A separator, an axis without a head, a grid line: write these with `--` between 
 
 These are what make a diagram look designed. `check` enforces the mechanical ones; the rest are yours.
 
-- **Fewer elements.** Stay within the detail level ("How much to show"); nine boxes or fewer and twelve arrows or fewer when you can. If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
-- **One focus.** Use the look's accent style on one or two things only.
+- **Fewer elements.** Stay within the detail level ("How much to show"), and below it when the story survives. If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
+- **One focus.** Use the look's accent on the one thing the diagram is about: one or two boxes, or the one path the reader follows. Nothing else is accent.
 - **A grid you can name.** Pick column x-positions and row y-positions and reuse them. Boxes in a row share a top edge and height; boxes in a column share a left edge or centre.
 - **Even gaps.** Use the same gap between neighbours along a row (48–56pt between boxes that an arrow with a label connects; at least 40pt otherwise).
 - **Margins.** There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52).

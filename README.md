@@ -158,7 +158,8 @@ repository layout.
 
 MIT. See [LICENSE](LICENSE).
 
-The kinds of diagram FastDraw has guides for, and many of the composition ideas in them, follow
+The kinds of diagram FastDraw has guides for, many of the composition ideas in them, and the guide's way
+of working (detail levels and their cut order, a frame chosen first, the defect review) follow
 [diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery (MIT licence,
 copyright (c) 2025 Cathryn Lavery); the guides are written anew for FastDraw's language, and
 `looks/reference.look` and `compare/kinds/*-ref.png` mirror it for side-by-side comparison. The

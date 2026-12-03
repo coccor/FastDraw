@@ -50,9 +50,9 @@ way patterns do:
   `guide/guide.md` § "What it does, then how it looks": what must be visible for it to land. It is not a new kind.
 - **A new kind** is added only for a new layout, one the nearest kind cannot draw. The pull request says what
   the layout shows and why the nearest kind fails, and the new guide follows the others: composition,
-  arrows, text, legend, and its own anti-patterns.
-- **A rule that makes diagrams harder to read** is changed, or moved to the guide's anti-patterns with the
-  reason. Agents are told to leave such a rule out and say which and why: that report is the trigger.
+  arrows, text, legend.
+- **A rule that makes diagrams harder to read** is changed, or turned into a bullet under an `## Avoid`
+  heading at the end of that guide, saying what goes wrong. Agents are told to leave such a rule out and say which and why: that report is the trigger.
 - **A kind that no longer helps** is retired: its file goes, `fastdraw guide list` stops showing it, and
   the general guide's table stops pointing at it.
 

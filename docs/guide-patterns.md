@@ -4,6 +4,19 @@ How the kind guides change is in `CONTRIBUTING.md` § Kind guides. Each change t
 general guide's way of choosing what to draw is recorded here, newest first, with the reason. So is
 a proposal turned down.
 
+## 2026-12-03 · Consolidation after the rewrites
+
+A review of the guide after the changes below found rules that now disagreed, and settled each:
+
+- "One focus: the accent on one or two things" against the architecture guide's accent on every step of
+  the path: the accent goes on the one thing the diagram is about, one or two boxes or the one path.
+- "Nine boxes or fewer" against the Balanced level of about twelve: stay within the detail level.
+- The frame's "main path across it the long way" against top-to-bottom bands, the layout that read best:
+  dropped; the groups divide the frame.
+- "No vague boxes such as Services" against cut step 3's `Core services`: the merged box names its members.
+- `CONTRIBUTING.md` sent a harmful rule to a guide's anti-patterns, which no guide had: it becomes a bullet
+  under an `## Avoid` heading in that guide.
+
 ## 2026-12-03 · A frame before the first box
 
 The owner noticed diagram-design's drawing fit the screen and FastDraw's did not. diagram-design names a
