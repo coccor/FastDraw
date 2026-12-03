@@ -4,6 +4,23 @@ How the kind guides change is in `CONTRIBUTING.md` § Kind guides. Each change t
 general guide's way of choosing what to draw is recorded here, newest first, with the reason. So is
 a proposal turned down.
 
+## 2026-12-03 · Fixes from the code review
+
+- `fastdraw render` prints the size in points with its margins, not at 2x: step 8 no longer says to halve it.
+- The looks' guidance ("primary: at most two") is followed except where a guide says the accent runs along
+  the whole path the diagram is about.
+- Margin notes use the look's `note` style: the built-in look ships no italic, so `font=serif italic=1`
+  came out upright.
+- Step 8 changes only what the agent drew; a diagram the person has, or a Mermaid import, keeps every part.
+  A store goes inside its part only in a picture of parts.
+- A small diagram need not fill a frame; a kind's fixed shape (a single row, a timeline) keeps its shape.
+- An arrow budget again: about a third more arrows than boxes at most.
+- Architecture: lines from a wide bar or bus each get their own point (plain connectors spread evenly and
+  bend); a nested store is written after its part, 136pt tall, same `group=`; a boundary-crossing step of
+  the highlighted path stays primary; a fourth group goes in its own band, not a swimlane.
+- The skill and the AGENTS snippet are pointers again: they reach users from `main` but run against the
+  guide npm serves, so they no longer name guide sections, levels or frame sizes a released guide may lack.
+
 ## 2026-12-03 · Consolidation after the rewrites
 
 A review of the guide after the changes below found rules that now disagreed, and settled each:
@@ -14,8 +31,8 @@ A review of the guide after the changes below found rules that now disagreed, an
 - The frame's "main path across it the long way" against top-to-bottom bands, the layout that read best:
   dropped; the groups divide the frame.
 - "No vague boxes such as Services" against cut step 3's `Core services`: the merged box names its members.
-- `CONTRIBUTING.md` sent a harmful rule to a guide's anti-patterns, which no guide had: it becomes a bullet
-  under an `## Avoid` heading in that guide.
+- `CONTRIBUTING.md` sent a harmful rule to a guide's anti-patterns section: it becomes a bullet under the
+  `## Traps` heading five guides already use.
 
 ## 2026-12-03 · A frame before the first box
 
