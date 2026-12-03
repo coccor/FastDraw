@@ -4,6 +4,17 @@ How the kind guides change is in `CONTRIBUTING.md` § Kind guides. Each change t
 general guide's way of choosing what to draw is recorded here, newest first, with the reason. So is
 a proposal turned down.
 
+## 2026-12-03 · State changes across projects; a lookup table beside the diagram
+
+A test modelled on an owner's project: four projects writing one database through stored procedures, a
+request moving through twelve numbered states. diagram-design made up a grid of states against projects in
+one run and added a "who sets each StatusId" table in the other; all three FastDraw runs drew lanes. Both
+were allowed but nothing prompted them.
+
+Added to "What it does, then how it looks": many places moving one thing through numbered states (lanes,
+or a grid of states against who moves them), and readers who will look something up (a small table beside
+the diagram). The table rule now says to draw both when the diagram shows order and readers also look up.
+
 ## 2026-12-03 · Fixes from the code review
 
 - `fastdraw render` prints the size in points with its margins, not at 2x: step 8 no longer says to halve it.

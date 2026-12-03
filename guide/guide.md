@@ -47,6 +47,8 @@ Write what the reader has to understand as one sentence about *this* system ("an
 - **Work waits on something** (a queue, a bottleneck, a rate limit). Show the queue and how much is in it, the capacity in units (`8/hour`, `3 slots`), and what gets through and what waits or is turned away.
 - **Trust boundaries matter.** Draw and name each boundary. Label the allowed ways in; a blocked way stops at the boundary, not inside it.
 - **One thing goes through states, with waits, retries and failures.** The normal path runs on one line; waits and retries sit apart from it; each ending (done, cancelled, failed) is its own box.
+- **Many places move one thing through numbered states** (a status column that several projects, jobs or screens write). For each change the reader needs who makes it, the state it leaves and the state it sets, and what does it (a procedure, an endpoint). Lanes per project with one box per change work; so does a grid with the states across the top and who moves them down the side, one arrow per change in that row from the state it leaves to the state it sets, labelled with what does it. A change allowed from several states is one line with a dot on each of them.
+- **Readers will come back to look something up** ("which procedure sets state 5?"). Add a small table under or beside the diagram that answers it in one row each ("Tables" below), and keep the diagram for the order and the branches.
 - **Readers often get one part wrong.** Put one short note in the margin about it, in the look's `note` style (`style=note`), with a thin dashed line (`dash=4,3`) to the place it means; at most two notes.
 
 Then choose the layout that shows those things most clearly. The kinds in the table below, and their guides, are patterns seen so far in diagrams that worked. They are not complete and not final: new patterns come up, and old ones get combined, changed or turn out to make things worse. Follow a kind's guide as far as it helps the reader; combine it with another, change it, or make up a layout when that reads better. When a rule in a kind's guide would make your diagram harder to understand, leave it out, and say which rule and why when you hand the diagram over, so the guide can be corrected.
@@ -69,7 +71,7 @@ Choose by what the reader has to understand, not by a word in the request: a "re
 
 - Name at least two ways to draw it before you pick, and pick the one the reader understands fastest.
 - Draw a flowchart only when there are real yes/no questions. Steps in a row with no decision are a swimlane, or a process.
-- If a three-column table would say the same thing, write the table instead.
+- If a three-column table would say the same thing, write the table instead. When the diagram shows the order and readers will also look things up, draw both.
 
 ### How much to show
 
