@@ -8,10 +8,10 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 2. When the diagram is of something in the code (a system, a request, a pipeline), first learn it as described in "Know the system first" below. Do not pick a kind from the request's wording alone.
 3. Decide what to draw and its scope as described in "Choosing what to draw" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. The aim is the drawing the reader understands fastest, not a particular kind. When you start from a kind, run `fastdraw guide <kind>` for the patterns seen so far for it; where it differs from the general rules in this guide, the kind's guide wins. Where changing those patterns makes your diagram easier to understand, change them.
 4. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. Follow that guidance. A diagram with no `look` line uses the built-in look: run `fastdraw sizes` with no file to see it.
-5. Plan the composition on paper first: rows and columns, where the main thing sits.
+5. Pick the frame ("The frame" below) and plan the composition inside it on paper first: rows and columns, where the main thing sits.
 6. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
 7. Run `fastdraw check <file>`. Fix every error and warning. Read the hints and fix the ones that are real.
-8. Run `fastdraw render <file>` and **look at the PNG**. Name at least one defect, or say for each of these why it does not apply: text clipped or overlapping; a label away from its own line or sitting on a border; a line crossing a box it does not attach to, or ending in empty space; lines stacked or converging; uneven gaps between neighbours; a crowded cluster beside an empty band; a lopsided composition; a line that says something untrue. Anything you would have to explain apologetically is a defect. Fix by restructuring before nudging coordinates: change the direction of the flow, regroup, shorten labels, merge parallel lines. Then try removing: a box (would the reader miss it?), two boxes that always go together (merge them), a store only one part uses (draw it inside that part), an arrow the layout already says, a label that shape or colour already says. Repeat from 7 until nothing is left to fix or remove.
+8. Run `fastdraw render <file>` and **look at the PNG**. Name at least one defect, or say for each of these why it does not apply: text clipped or overlapping; a label away from its own line or sitting on a border; a line crossing a box it does not attach to, or ending in empty space; lines stacked or converging; uneven gaps between neighbours; a crowded cluster beside an empty band; a lopsided composition; a drawing larger than its frame or of another shape (`fastdraw render` prints the size at 2x: halve it for points); a line that says something untrue. Anything you would have to explain apologetically is a defect. Fix by restructuring before nudging coordinates: change the direction of the flow, regroup, shorten labels, merge parallel lines. Then try removing: a box (would the reader miss it?), two boxes that always go together (merge them), a store only one part uses (draw it inside that part), an arrow the layout already says, a label that shape or colour already says. Repeat from 7 until nothing is left to fix or remove.
 9. When the diagram is done, tell the person where the file is and **ask what they want to do next**, with these three choices (use your tool for asking a question if you have one). Always ask; do not stop without it.
    - **Open in the editor**: run `fastdraw open <file>` in the background. It opens the editor at the diagram, with its look, and saves their edits into the same file. Read its output and give the person the link it prints, in case no browser window appeared. Read the file again before you change it after that. The first time, `fastdraw open` may stop and print a question instead: which editor to use, the one at fastdraw.dev (hosted) or a smaller local one. Then ask the person with your tool for asking a question, hosted first as the recommended option, each with what the output says about it, and run it again with `--editor hosted` or `--editor local`; the answer is remembered.
    - **Preview as PNG**: open the PNG from `fastdraw render` in their image viewer (`xdg-open <file.png>` on Linux, `wslview` or `explorer.exe` under WSL, `open` on macOS, `start ""` on Windows).
@@ -90,10 +90,22 @@ When the system has more than the level holds, cut in this order and stop as soo
 
 When you hand the diagram over, list what you merged, folded or left out: the reader cannot see what is missing. Who reads it sets the wording, separately from how much is shown: engineers get exact names, protocols and ports; a mixed audience gets plain names and verbs (`writes`, `notifies`).
 
+### The frame
+
+Pick the frame before placing anything: the size the whole drawing, title and legend included, has to fit, from where it will be seen. A drawing that grows until the last box fits ends up too wide or too tall for any screen, with empty corners nobody planned.
+
+- A docs page, README or wiki (the usual): landscape, 16:10. About 1600×1000pt at Full detail, 1280×800 at Balanced, 960×600 at Simple.
+- A slide: 16:9, 1600×900.
+- A printed page: A4 landscape, 1600×1132.
+- A person who names a size or shape: theirs.
+
+Lay out inside the frame from the first box: the groups divide its width and height between them, and the main path runs across it the long way. When the content does not fit, do not stretch the frame or shrink the text: lower the detail level, cut in the order above, or regroup. When it fits with a large empty area left, the parts are spread too far apart, or the frame is a size too big.
+
 **Agree what to draw and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
 
 - what you would draw (a kind, or your own layout described in a line) and the closest other choice, with a line on what each would show of *this* system;
 - the detail level, and what it will cut;
+- the frame ("a docs page, 1600×1000");
 - when the system has several paths, which one to draw (name them);
 - when it is too big for one picture, the split you propose (an overview plus one per path).
 

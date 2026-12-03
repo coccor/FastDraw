@@ -4,6 +4,22 @@ How the kind guides change is in `CONTRIBUTING.md` § Kind guides. Each change t
 general guide's way of choosing what to draw is recorded here, newest first, with the reason. So is
 a proposal turned down.
 
+## 2026-12-03 · A frame before the first box
+
+The owner noticed diagram-design's drawing fit the screen and FastDraw's did not. diagram-design names a
+size preset in its plan and lays out inside it; when the content does not fit it drops a detail level
+rather than growing the canvas. FastDraw's guide had no frame, so a drawing grew until the last box fit:
+six runs of the same 16-part prompt came out between 1040 and 2008pt wide, from portrait to 2.1:1.
+
+Changed: `guide/guide.md` § The frame (a docs page is landscape 16:10, about 1600×1000pt at Full detail;
+slides 16:9; print A4 landscape), step 5 plans inside it, step 8 counts a drawing larger than its frame
+or of another shape as a defect, and the agree step names it. With it, three runs came out 1544–1600pt
+wide at 1.57–1.72, and the empty corners mostly went.
+
+Also turned down: installing diagram-design's skill beside FastDraw's. Three runs with both skills were no
+better than three without (one good, one middling, one poor each), and the agent never opened
+diagram-design's references.
+
 ## 2026-12-03 · Architecture: principles in place of the spine recipe
 
 The kind guides were written on 2026-11-12 by redrawing diagram-design's example pictures side by side
