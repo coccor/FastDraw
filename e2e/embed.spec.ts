@@ -1,5 +1,4 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 
@@ -10,10 +9,7 @@ const root = resolve(import.meta.dirname, '..');
 const site = resolve(root, 'dist-editor'), docs = resolve(root, 'e2e/embed');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css', '.txt': 'text/plain' };
 
-test.beforeAll(() => {
-  // the test runs against the built site; build it when it is missing
-  if (!existsSync(resolve(site, 'embed.js'))) execSync('npm run build:editor', { cwd: root, stdio: 'inherit' });
-});
+// the built site comes from e2e/global-setup.ts, which builds it once before any worker starts
 
 async function serve(context: BrowserContext) {
   const answer = (dir: string, cors: boolean, spa: boolean) => async (route: Parameters<Parameters<BrowserContext['route']>[1]>[0]) => {
@@ -106,6 +102,23 @@ test('the toolbar and the keys zoom; a plain wheel scrolls the page', async ({ p
   await page.mouse.wheel(0, -200);
   await page.keyboard.up('Control');
   await expect.poll(() => zoom(page, 'good')).toBeGreaterThan(k0 * 1.2);
+});
+
+test('a Ctrl+wheel while the view is still easing to Fit keeps its zoom', async ({ page }) => {
+  await page.goto('http://docs.test/');
+  await ready(page, 'good');
+  const k0 = await zoom(page, 'good');
+  // zoomed in, then Fit starts its eased return; a Ctrl+wheel in the same frame must not be undone by it
+  await page.locator('#good').evaluate((el) => (el as unknown as { zoomBy: (f: number) => void }).zoomBy(2));
+  await expect.poll(() => zoom(page, 'good')).toBeGreaterThan(k0 * 1.9);
+  const k = await page.locator('#good').evaluate(async (el) => {
+    const view = el.shadowRoot!.querySelector('.view')!, r = view.getBoundingClientRect();
+    (el as unknown as { fit: () => void }).fit();
+    view.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, ctrlKey: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true, cancelable: true }));
+    await new Promise((done) => setTimeout(done, 400));
+    return (el as unknown as { zoom: number }).zoom;
+  });
+  expect(k).toBeGreaterThan(k0 * 1.2);
 });
 
 test('follows the page into dark mode, drawn in the night look', async ({ page }) => {

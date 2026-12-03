@@ -1480,7 +1480,7 @@ test('`fastdraw open` lends the diagram: it opens with its look and icons, edits
     expect(new URL(page.url()).search + new URL(page.url()).hash).toBe(''); // the link is not kept for a reload
     expect(lineOf(await source(page), 'vm')).toContain('at 40,96');
     // an icon from the look's folder is drawn as an image
-    expect(await page.locator('svg.canvas image').count()).toBeGreaterThan(0);
+    await expect(page.locator('svg.canvas image')).not.toHaveCount(0); // the icon file loads after the diagram
     // an edit in the editor is written to the file on this computer
     const k = await zoom(page);
     await drag(page, await corner(page, 'vm'), 40 * k, 0);
@@ -2184,6 +2184,8 @@ test('the rotation field and quarter-turn buttons turn the selection; 0 drops ro
   expect(lineOf(await source(page), 'api')).toBe('api: focal "Orders API" sub="REST" at 280,160 rotate=120');
   await page.keyboard.press('Control+z');
   expect(lineOf(await source(page), 'api')).toBe('api: focal "Orders API" sub="REST" at 280,160 rotate=30');
+  // the field takes the undone value a render later; typing before that would land after its old text
+  await expect(field).toHaveValue('30');
   await field.fill('0');
   await field.press('Enter');
   expect(lineOf(await source(page), 'api')).toBe('api: focal "Orders API" sub="REST" at 280,160');
