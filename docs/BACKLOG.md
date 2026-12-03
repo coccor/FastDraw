@@ -4,17 +4,6 @@ Decided work in order, then work set aside. Remove an item when it ships. Triage
 
 ## Open
 
-### Know which e2e tests are flaky, and stop the embed ones
-
-**Why:** 8 of the last 30 green CI runs passed a test only on retry; a real failure is easy to wave off.
-
-**What:** Name each flaky test, fix the embed ones, show the count. Timebox: two hours.
-
-**Acceptance criteria:**
-- The CI job summary shows the flaky count and names
-- `e2e/embed.spec.ts` passes 20 local runs under `--repeat-each` without a retry
-- A test still flaky is named here
-
 ### Rename a table from the panel
 
 **Why:** The panel shows every element's name except a table's, which only a double-click on its header reaches.
@@ -31,7 +20,7 @@ Decided work in order, then work set aside. Remove an item when it ships. Triage
 
 **Acceptance criteria:**
 - A PR here that changes a `.fdraw` gets one comment with both images
-- Dropped if the owner opens none on the next five such PRs
+- If the owner opens them on the next five such PRs, a GitHub Action for any repository is next; if none, dropped
 
 ## Parked
 

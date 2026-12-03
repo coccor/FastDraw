@@ -115,4 +115,4 @@ Coding agents (Claude Code, Codex and others) that read `fastdraw guide` and wri
 
 ## 2.6 Status
 
-0.7.0 is on npm and the VS Code extension 0.3.0 on the Marketplace and Open VSX (the point as the unit, Fit to screen, 20px names at 100%, table cell editing). Next: naming the flaky e2e tests, then the table name field in the panel (`docs/BACKLOG.md`).
+0.7.0 is on npm and the VS Code extension 0.3.0 on the Marketplace and Open VSX (the point as the unit, Fit to screen, 20px names at 100%, table cell editing). Next: the table name field in the panel, then before and after images on PRs (`docs/BACKLOG.md`).
