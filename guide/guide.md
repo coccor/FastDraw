@@ -11,7 +11,7 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 5. Plan the composition on paper first: rows and columns, where the main thing sits.
 6. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
 7. Run `fastdraw check <file>`. Fix every error and warning. Read the hints and fix the ones that are real.
-8. Run `fastdraw render <file>` and **look at the PNG**. Fix what looks wrong: cramped labels, uneven gaps, lopsided composition, a label sitting on a border. Repeat from 7 until it is clean and looks good.
+8. Run `fastdraw render <file>` and **look at the PNG**. Name at least one defect, or say for each of these why it does not apply: text clipped or overlapping; a label away from its own line or sitting on a border; a line crossing a box it does not attach to, or ending in empty space; lines stacked or converging; uneven gaps between neighbours; a crowded cluster beside an empty band; a lopsided composition; a line that says something untrue. Anything you would have to explain apologetically is a defect. Fix by restructuring before nudging coordinates: change the direction of the flow, regroup, shorten labels, merge parallel lines. Then try removing: a box (would the reader miss it?), two boxes that always go together (merge them), a store only one part uses (draw it inside that part), an arrow the layout already says, a label that shape or colour already says. Repeat from 7 until nothing is left to fix or remove.
 9. When the diagram is done, tell the person where the file is and **ask what they want to do next**, with these three choices (use your tool for asking a question if you have one). Always ask; do not stop without it.
    - **Open in the editor**: run `fastdraw open <file>` in the background. It opens the editor at the diagram, with its look, and saves their edits into the same file. Read its output and give the person the link it prints, in case no browser window appeared. Read the file again before you change it after that. The first time, `fastdraw open` may stop and print a question instead: which editor to use, the one at fastdraw.dev (hosted) or a smaller local one. Then ask the person with your tool for asking a question, hosted first as the recommended option, each with what the output says about it, and run it again with `--editor hosted` or `--editor local`; the answer is remembered.
    - **Preview as PNG**: open the PNG from `fastdraw render` in their image viewer (`xdg-open <file.png>` on Linux, `wslview` or `explorer.exe` under WSL, `open` on macOS, `start ""` on Windows).
@@ -33,22 +33,23 @@ A diagram of a real system is only as good as your knowledge of it. Before choos
 
 If you can hand work to helpers that read code, give each project to one. Keep the list in your notes; the diagram is drawn from it.
 
-Then judge the size. When the list has more parts or paths than one readable picture holds (about a dozen boxes), do not shrink it to a few vague boxes such as "Backend" and "Services". Propose either an overview that names every part plus one diagram per main path, one diagram of the path the person cares about, or a layout that holds it all and still reads (parts grouped into areas, the main path numbered).
+Then judge the size against the detail levels in "How much to show" below. Do not shrink a big system to a few vague boxes such as "Backend" and "Services": cut in the order given there, or propose an overview that names every part plus one diagram per main path, or one diagram of the path the person cares about.
 
 ## Choosing what to draw
 
 A diagram is there so that a reader understands something complex, quickly. Every choice you make serves that, and the kinds, their guides and the composition rules below are means to it. Do not draw a particular kind of diagram for its own sake.
 
-Start from what the reader has to understand, written as one sentence about *this* system ("an order crosses four services, and only the payment call waits for an answer"). Then draw whatever shows that most clearly. The kinds in the table below, and their guides, are patterns seen so far in diagrams that worked. They are not complete and not final: new patterns come up, and old ones get combined, changed or turn out to make things worse. Follow a kind's guide as far as it helps the reader; combine it with another, change it completely, or make up a new layout when that reads better. When a rule in a kind's guide would make your diagram harder to understand, leave it out, and say which rule and why when you hand the diagram over, so the guide can be corrected. What you can change is open: how the parts are grouped and placed, what goes in a box, which arrows are drawn, the numbers on the steps, the figures beside the parts they belong to, a short note where the reader would otherwise get stuck. A large system that does not read in its kind's layout can be regrouped into areas, laid out along the path that matters, or split into an overview and details. Test each change by whether the reader understands faster with it.
+### What it does, then how it looks
 
-Patterns that have helped with complex systems so far:
+Write what the reader has to understand as one sentence about *this* system ("an order crosses four services, and after the order is saved they only talk through Kafka"). Then name what the system *does* in that sentence, because that decides what has to be visible before any layout is chosen:
 
-- **One box, one idea.** What a part owns (its database, cache or queue) can sit inside it as a smaller box, instead of a separate box with a line to it: the reader sees who owns what without tracing a line, and the picture has fewer boxes.
-- **Every line says something true.** Draw only the connections the reader needs, and never one that suggests a call that does not happen. When services talk through a queue or event bus, draw each one to the bus, not to each other, even on a highlighted path.
-- **Group by what the reader needs to know about the parts:** a trust boundary (the public internet, what you run, third parties), a team, a region. The group's name then says it once instead of on every box.
-- **Aim one note at where readers go wrong.** When a part of the system is often misunderstood, put a short note in the margin about it, with a thin dashed line to the place it means. The serif in italic (`font=serif italic=1`) reads as an aside.
-- **Small step numbers.** Numbers on a path can be small marks in a box's corner (a `text` with `style=small` and the accent colour), so the names stay the largest text.
-- **Done when nothing can be removed.** Before you finish, take each box, line and label away in your head; if the reader would not miss it, delete it.
+- **Parts talk through a bus or queue.** Each part's line goes to the bus, labelled with the event it publishes or reads. No line runs between the parts themselves, even on a highlighted path: a line says a call happens.
+- **Work waits on something** (a queue, a bottleneck, a rate limit). Show the queue and how much is in it, the capacity in units (`8/hour`, `3 slots`), and what gets through and what waits or is turned away.
+- **Trust boundaries matter.** Draw and name each boundary. Label the allowed ways in; a blocked way stops at the boundary, not inside it.
+- **One thing goes through states, with waits, retries and failures.** The normal path runs on one line; waits and retries sit apart from it; each ending (done, cancelled, failed) is its own box.
+- **Readers often get one part wrong.** Put one short note in the margin about it, with a thin dashed line (`dash=4,3`) to the place it means; at most two notes. The serif in italic (`font=serif italic=1`) reads as an aside.
+
+Then choose the layout that shows those things most clearly. The kinds in the table below, and their guides, are patterns seen so far in diagrams that worked. They are not complete and not final: new patterns come up, and old ones get combined, changed or turn out to make things worse. Follow a kind's guide as far as it helps the reader; combine it with another, change it, or make up a layout when that reads better. When a rule in a kind's guide would make your diagram harder to understand, leave it out, and say which rule and why when you hand the diagram over, so the guide can be corrected.
 
 Choose by what the reader has to understand, not by a word in the request: a "request flow" or a "user flow" is not a flowchart, and "architecture diagram" is often said of any picture of a system. `fastdraw guide list` says what every kind shows. The usual choices:
 
@@ -70,9 +71,29 @@ Choose by what the reader has to understand, not by a word in the request: a "re
 - Draw a flowchart only when there are real yes/no questions. Steps in a row with no decision are a swimlane, or a process.
 - If a three-column table would say the same thing, write the table instead.
 
+### How much to show
+
+Pick a detail level before drawing:
+
+- **Full:** every part, up to about 24 boxes. Above 9 boxes every box sits in a named area, two to four of them, split by what the reader needs to know about the parts (a trust boundary, a tier, a team). Above 24, split into an overview, with each area as one box, plus one diagram per area.
+- **Balanced** (the usual): about 12 boxes. The parts that carry the story; a small group is one box.
+- **Simple:** about 7 boxes. What happens and in which order; infrastructure is left out.
+
+When the system has more than the level holds, cut in this order and stop as soon as it fits:
+
+1. decoration and stray notes;
+2. identical parts: six workers become one box, `Worker ×6`;
+3. a group whose members nothing outside points at becomes one box (`Core services`);
+4. parts with one line that do not change the story (a log bucket, a metrics hook);
+5. what every part uses (logging, secrets, CI);
+6. still too many: split.
+
+When you hand the diagram over, list what you merged, folded or left out: the reader cannot see what is missing. Who reads it sets the wording, separately from how much is shown: engineers get exact names, protocols and ports; a mixed audience gets plain names and verbs (`writes`, `notifies`).
+
 **Agree what to draw and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
 
 - what you would draw (a kind, or your own layout described in a line) and the closest other choice, with a line on what each would show of *this* system;
+- the detail level, and what it will cut;
 - when the system has several paths, which one to draw (name them);
 - when it is too big for one picture, the split you propose (an overview plus one per path).
 
@@ -348,7 +369,7 @@ A separator, an axis without a head, a grid line: write these with `--` between 
 
 These are what make a diagram look designed. `check` enforces the mechanical ones; the rest are yours.
 
-- **Fewer elements.** Aim for nine boxes or fewer and twelve arrows or fewer. If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
+- **Fewer elements.** Stay within the detail level ("How much to show"); nine boxes or fewer and twelve arrows or fewer when you can. If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
 - **One focus.** Use the look's accent style on one or two things only.
 - **A grid you can name.** Pick column x-positions and row y-positions and reuse them. Boxes in a row share a top edge and height; boxes in a column share a left edge or centre.
 - **Even gaps.** Use the same gap between neighbours along a row (48–56pt between boxes that an arrow with a label connects; at least 40pt otherwise).
