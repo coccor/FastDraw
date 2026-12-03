@@ -41,6 +41,15 @@ A diagram is there so that a reader understands something complex, quickly. Ever
 
 Start from what the reader has to understand, written as one sentence about *this* system ("an order crosses four services, and only the payment call waits for an answer"). Then draw whatever shows that most clearly. The kinds in the table below, and their guides, are patterns seen so far in diagrams that worked. They are not complete and not final: new patterns come up, and old ones get combined, changed or turn out to make things worse. Follow a kind's guide as far as it helps the reader; combine it with another, change it completely, or make up a new layout when that reads better. When a rule in a kind's guide would make your diagram harder to understand, leave it out, and say which rule and why when you hand the diagram over, so the guide can be corrected. What you can change is open: how the parts are grouped and placed, what goes in a box, which arrows are drawn, the numbers on the steps, the figures beside the parts they belong to, a short note where the reader would otherwise get stuck. A large system that does not read in its kind's layout can be regrouped into areas, laid out along the path that matters, or split into an overview and details. Test each change by whether the reader understands faster with it.
 
+Patterns that have helped with complex systems so far:
+
+- **One box, one idea.** What a part owns (its database, cache or queue) can sit inside it as a smaller box, instead of a separate box with a line to it: the reader sees who owns what without tracing a line, and the picture has fewer boxes.
+- **Every line says something true.** Draw only the connections the reader needs, and never one that suggests a call that does not happen. When services talk through a queue or event bus, draw each one to the bus, not to each other, even on a highlighted path.
+- **Group by what the reader needs to know about the parts:** a trust boundary (the public internet, what you run, third parties), a team, a region. The group's name then says it once instead of on every box.
+- **Aim one note at where readers go wrong.** When a part of the system is often misunderstood, put a short note in the margin about it, with a thin dashed line to the place it means. The serif in italic (`font=serif italic=1`) reads as an aside.
+- **Small step numbers.** Numbers on a path can be small marks in a box's corner (a `text` with `style=small` and the accent colour), so the names stay the largest text.
+- **Done when nothing can be removed.** Before you finish, take each box, line and label away in your head; if the reader would not miss it, delete it.
+
 Choose by what the reader has to understand, not by a word in the request: a "request flow" or a "user flow" is not a flowchart, and "architecture diagram" is often said of any picture of a system. `fastdraw guide list` says what every kind shows. The usual choices:
 
 | The reader has to see | Kind |
