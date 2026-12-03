@@ -6,7 +6,7 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 1. To create or change a look (how styles are drawn), run `fastdraw guide look` instead of the steps below.
 2. When the diagram is of something in the code (a system, a request, a pipeline), first learn it as described in "Know the system first" below. Do not pick a kind from the request's wording alone.
-3. Choose the kind of diagram and its scope as described in "Choosing the kind" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. If the kind has its own guide, run `fastdraw guide <kind>` and follow it; where it differs from the general rules in this guide, the kind's guide wins.
+3. Decide what to draw and its scope as described in "Choosing what to draw" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. The result may be one kind, two kinds in one picture, a kind with added pieces, or a drawing no kind describes. For every kind you use, run `fastdraw guide <kind>` and follow it for the part of the drawing that kind lays out; there, where it differs from the general rules in this guide, the kind's guide wins.
 4. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. Follow that guidance. A diagram with no `look` line uses the built-in look: run `fastdraw sizes` with no file to see it.
 5. Plan the composition on paper first: rows and columns, where the main thing sits.
 6. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
@@ -35,7 +35,9 @@ If you can hand work to helpers that read code, give each project to one. Keep t
 
 Then judge the size. When the list has more parts or paths than one readable picture holds (about a dozen boxes), do not shrink it to a few vague boxes such as "Backend" and "Services". Propose either an overview that names every part plus one diagram per main path, or one diagram of the path the person cares about.
 
-## Choosing the kind
+## Choosing what to draw
+
+Start from what the reader has to understand, written as one sentence about *this* system ("an order crosses four services, and only the payment call waits for an answer"). Then choose how to lay it out. Each kind below is a layout that works for one sort of content. Most diagrams use one; some read better as two kinds in one picture, or as a kind with a few added pieces; some fit no kind. The kinds are where you start, not a list every diagram must belong to: choose whatever the reader understands fastest.
 
 Choose by what the reader has to understand, not by a word in the request: a "request flow" or a "user flow" is not a flowchart, and "architecture diagram" is often said of any picture of a system. `fastdraw guide list` says what every kind shows. The usual choices:
 
@@ -53,17 +55,41 @@ Choose by what the reader has to understand, not by a word in the request: a "re
 | a data model | `er`; real tables: `db-schema`; classes: `uml-class` |
 | numbers | `bar`, `line`, `scatter`, `heatmap`, `sankey`, `treemap`, `waterfall` |
 
-- Name at least two kinds that could fit before you pick. When two fit, pick the one whose main axis is what the person asked about: order over time, structure, or decisions.
+- Name at least two kinds that could fit before you pick. When two fit, the one whose main axis is what the person asked about (order over time, structure, or decisions) lays out the drawing. If the reader needs the other one too, add it as described in "Two kinds in one picture" below rather than dropping it.
 - Draw a flowchart only when there are real yes/no questions. Steps in a row with no decision are a swimlane, or a process.
 - If a three-column table would say the same thing, write the table instead.
 
-**Agree the kind and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
+### Two kinds in one picture, and added pieces
 
-- the kind you would draw and the closest other kind, with a line on what each would show of *this* system;
+One kind lays out the drawing and sets its grid. A second kind can join it when the reader needs both and one picture is easier to follow than two. Combinations that work:
+
+- an `architecture` with the steps of one request numbered on its arrows ("1 place order", "2 reserve stock"), when the reader needs the parts and the order of one path;
+- a `timeline` or `gantt` with a `chart` under it on the same months, when dates and numbers belong together;
+- a `swimlane` with a column of stores beside the lanes, when the steps read and write data;
+- a `deployment` with one request's path drawn over it in the `primary` style;
+- an `architecture` with the tables a service owns (`db-schema`) beside that service;
+- a `flowchart` with a small `state` diagram beside the decision that depends on it.
+
+Pieces that fit on any kind: a `note` in the margin with a dashed line (`dash=4,3`) to what it is about, at most two; a `zone` around a boundary (trust, team, region, what changes in this release); a small `table` of figures or settings; a `chart` of the one number that matters; `ghost=` numbers on the main steps.
+
+Putting them together:
+
+- Read the guide of every kind you use. The main kind's guide decides the grid and the main axis; an added kind's guide applies inside its own area.
+- Give each part its own area (beside, under, or inside a zone), or draw it over the main layout when it marks the same elements, as numbered steps do. Line up what the parts share: the same months under each other, the same service in the same column.
+- One title and one legend for the whole drawing, placed as the general rules say, not where each kind's guide would put its own.
+- The composition rules still hold for the whole: one focus, about a dozen boxes. When each part needs its full detail, two diagrams read better than one.
+
+### When no kind fits
+
+Draw it anyway, from the general elements in this guide: boxes, zones, polygons, arcs, icons, lines, text, tables and charts, placed with the composition rules below. A concept, a map of a domain, a comparison of options or a picture of how something is built often fits no kind. Borrow spacing and arrow habits from the closest kind's guide, and do not bend the content into a kind it is not.
+
+**Agree what to draw and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask, and when the reader would gain from both, offer the two combined as one of the choices. In one short message, using what you learned about the system:
+
+- what you would draw (one kind; two kinds in one picture, saying which lays it out and what the other adds; or a drawing outside the kinds) and the closest other choice, with a line on what each would show of *this* system;
 - when the system has several paths, which one to draw (name them);
 - when it is too big for one picture, the split you propose (an overview plus one per path).
 
-Use your tool for asking a question if you have one, your pick first. If you cannot ask, draw your pick and say which other kind, path or split would also have worked.
+Use your tool for asking a question if you have one, your pick first. If you cannot ask, draw your pick and say which other choice, path or split would also have worked.
 
 ## The file
 
