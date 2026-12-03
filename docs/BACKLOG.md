@@ -1,30 +1,45 @@
 # Backlog
 
-Work that waits: why, and what reopens it. Remove an item when it ships; move it to **Parked** when the owner sets it aside.
+Decided work in order, then work set aside. Remove an item when it ships. Triaged 2026-12-03.
 
-## Next
+## Open
 
-| Item | Size | Why it waits | Reopens when |
-|---|---|---|---|
-| Table name field in the editor panel | small | Planned 2026-11-23 after the table-rows and legend editors (#88, #89) | The next pick |
-| Chart settings (axes, categories) in the panel, its own PR | medium | The format for chart categories is not settled; needs a plan first | The owner picks it; the plan settles the category format |
-| Polygon corners in the editor panel: add and remove (dragging on the canvas works since 2026-11-12) | medium | Planned 2026-11-23 with the panel editors; a plan settles what it covers | The owner picks it |
+### Know which e2e tests are flaky, and stop the embed ones
 
-## Later
+**Why:** 8 of the last 30 green CI runs passed a test only on retry; a real failure is easy to wave off.
 
-Listed 2026-11-23 after the 0.5.0 release; none picked yet.
+**What:** Name each flaky test, fix the embed ones, show the count. Timebox: two hours.
 
-| Item | Reopens when |
-|---|---|
-| Visual diff of rendered diagrams in a GitHub Action | The owner picks it |
-| More Mermaid types in `fastdraw import` (pie, Gantt, mindmap and timeline are refused today) | The owner picks it, or a user asks for one |
-| `fastdraw check --json` and `fastdraw describe` | The owner picks it |
-| Four e2e tests flaky under load (two double-click, two icon; seen 2026-11-23, not named yet): a full CI run can fail for no real reason | A CI run fails on one of them, or the owner picks it |
+**Acceptance criteria:**
+- The CI job summary shows the flaky count and names
+- `e2e/embed.spec.ts` passes 20 local runs under `--repeat-each` without a retry
+- A test still flaky is named here
+
+### Rename a table from the panel
+
+**Why:** The panel shows every element's name except a table's, which only a double-click on its header reaches.
+
+**Acceptance criteria:**
+- With one table selected, the panel shows its name in a field; a change is one small text edit
+- Other panels are unchanged
+
+### Before and after images on a PR that changes a diagram (probe)
+
+**Why:** Reviewers of a `.fdraw` change read coordinates. A probe shows whether pictures get looked at before an Action is built.
+
+**What:** A workflow posts `/gh/*` image links for base and head. Public repositories only.
+
+**Acceptance criteria:**
+- A PR here that changes a `.fdraw` gets one comment with both images
+- Dropped if the owner opens none on the next five such PRs
 
 ## Parked
 
 | Item | Why it is parked | Reopens when |
 |---|---|---|
-| The Rust crate as FastDraw's only renderer, through WebAssembly | 2026-11-19, owner: not worth it yet; WebAssembly would be about as fast as the TypeScript, so the gain is maintenance only | The owner brings it back |
-| A whole folder through `fastdraw open` and VS Code (other diagrams, new files), as a paid feature | 2026-11-26, owner: one diagram for the free version, "keep the folder in mind when we have enough users and want to create a paid tier". Folder server: `src/serve.ts` at 6e47298 | Enough users to create a paid tier |
-| Export to draw.io and other tools in core | 2026-11-23, owner: it "takes users away from us"; it lives in `coccor/fastdraw-drawio` | The owner asks for it in core |
+| Chart settings and polygon corners in the panel | 2026-12-03: no diagrams outside ours show the need | A user asks |
+| More Mermaid types in `fastdraw import` | 2026-12-03: Gantt and mindmap are 2 to 3% of public Mermaid; guides cover them | A user asks |
+| `fastdraw check --json` and `describe` | 2026-12-03: `check` already prints file, line and level | An integration needs more |
+| The Rust crate as the only renderer, via WebAssembly | 2026-11-19, owner: not worth it yet | The owner brings it back |
+| A whole folder through `fastdraw open` and VS Code, paid | 2026-11-26, owner: one diagram free; folder server `src/serve.ts` at 6e47298 | Enough users for a paid tier |
+| Export to draw.io and other tools in core | 2026-11-23, owner: it "takes users away from us"; see `coccor/fastdraw-drawio` | The owner asks for it |
