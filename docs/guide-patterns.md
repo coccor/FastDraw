@@ -4,6 +4,21 @@ How the kind guides change is in `CONTRIBUTING.md` § Kind guides. Each change t
 general guide's way of choosing what to draw is recorded here, newest first, with the reason. So is
 a proposal turned down.
 
+## 2026-12-03 · Architecture: principles in place of the spine recipe
+
+The kind guides were written on 2026-11-12 by redrawing diagram-design's example pictures side by side
+(`tools/refrender.mjs`, `compare/kinds/`), so each guide described how to redraw one small example rather
+than the reasons behind it. `architecture.md` said "lay the main path out left to right on one row… the
+spine", and an agent drawing a 16-part platform followed it into a crowded row. diagram-design's own
+architecture reference states the principle instead: group by tier or trust boundary, at most three
+groups, one flow direction held throughout.
+
+Changed: `guide/architecture.md` groups by tier or trust boundary, holds one direction, places parts
+beside what they talk to, allows a wide bar for a part connecting many, puts a single-user store inside
+its part, numbers every step of the path the diagram is about, and keeps the single-row spine as the
+pattern for one request through a few parts. On the same 16-part prompt the agent then drew boundary
+bands top to bottom, a wide gateway bar, numbered steps and role sublabels without any example.
+
 ## 2026-12-03 · Meaning first; kinds are patterns, not rules
 
 The general guide, the Claude skill and the AGENTS snippet made every diagram one kind, and that kind's
