@@ -10,7 +10,9 @@ export default defineConfig({
   fullyParallel: true,
   // CI runners are slower and a few timing-sensitive tests can miss there; a real failure fails all three tries
   retries: process.env.CI ? 2 : 0,
-  reporter: [['list']],
+  // flaky-summary names the tests that passed only on a retry (and writes them to the GitHub job summary)
+  reporter: [['list'], ['./e2e/flaky-summary.ts']],
+  globalSetup: './e2e/global-setup.ts',
   use: { baseURL: `http://localhost:${port}`, viewport: { width: 1500, height: 900 }, acceptDownloads: true },
   webServer: { command: `npx vite --port ${port}`, url: `http://localhost:${port}`, reuseExistingServer: true, timeout: 60_000 },
 });

@@ -282,7 +282,12 @@ export class FastDrawDiagram extends HTMLElement {
     const k2 = Math.min(max, Math.max(min, k));
     const next = { k: k2, x: v.x + px / v.k - px / k2, y: v.y + py / v.k - py / k2 };
     this.#home = false;
-    if (animate) this.#to(next); else this.#set(next);
+    if (animate) this.#to(next);
+    else {
+      // a zoom from the wheel or a pinch wins over an eased move still running (Fit, +/-): its next frame would undo it
+      cancelAnimationFrame(this.#anim);
+      this.#set(next);
+    }
   }
 
   /** The first view: the diagram as wide as the element, from its top. In full screen, all of it. */
