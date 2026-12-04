@@ -292,5 +292,5 @@ A separator, an axis without a head, a grid line: write these with `--` between 
 
 ## Margins and what check enforces
 
-- There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52). `fastdraw render` prints the size in points, margins included.
+- There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52). `fastdraw render` prints the size in points, margins included. The skill decides how wide a diagram is (its size preset, 960 or 1280 for docs); keep to it and let the height grow rather than widening the drawing to fit more.
 - `fastdraw check` reports overlapping boxes, an arrow through a box or on top of another, a label touching a box or another line, a label longer than its line, and text that overflows its box. Fix them by moving things, not by shrinking text.
