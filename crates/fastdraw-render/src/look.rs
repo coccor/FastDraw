@@ -936,8 +936,10 @@ pub fn is_web_look(p: &str) -> bool {
     is_web_url(p) && path.len() >= 5 && path[path.len() - 5..].eq_ignore_ascii_case(b".look")
 }
 
+/// A name that ships, counting `reference` and `reference-dark`, which shipped once and now stand for the
+/// built-in look and Night (bundledLook's LOOK_ALIASES).
 pub fn is_bundled_look(p: &str) -> bool {
-    bundled_looks().contains_key(p)
+    bundled_looks().contains_key(p) || p == "reference" || p == "reference-dark"
 }
 
 /// A bundled look, parsed once and shared.
@@ -1079,6 +1081,17 @@ mod tests {
     #[test]
     fn bundled_looks_are_shared() {
         assert!(bundled_look("nope").is_none() && !is_bundled_look(""));
+        // reference and reference-dark shipped in 0.7.0 and stand for the built-in look and Night
+        assert!(is_bundled_look("reference") && is_bundled_look("reference-dark"));
+        assert!(Arc::ptr_eq(
+            &bundled_look("reference").unwrap(),
+            &default_look()
+        ));
+        assert!(Arc::ptr_eq(
+            &bundled_look("reference-dark").unwrap(),
+            &bundled_look("night").unwrap()
+        ));
+        assert!(bundled_look_source("reference").is_none());
         let (a, b) = (
             bundled_look("night").unwrap(),
             bundled_look("night").unwrap(),

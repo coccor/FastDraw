@@ -30,9 +30,9 @@ The MIT license, with its copyright notice, is in [`licenses/log-z-logos.txt`](l
 
 - **License:** MIT
 - **Upstream:** https://github.com/devicons/devicon
-- **Used in:** the RStudio and SPSS icons in diagram-design's `scripts/vendor/icons/devicon/`, which this copy does not include.
+- **Used in:** the RStudio and SPSS icons in `references/primitive-icons.md` and `assets/icons.html`.
 
-The MIT license is reproduced in full at https://github.com/devicons/devicon/blob/master/LICENSE.
+The MIT license, with its copyright notice, is in [`licenses/devicon.txt`](licenses/devicon.txt).
 
 ## Instrument Serif
 
@@ -44,7 +44,7 @@ The license is reproduced in full at https://github.com/google/fonts/blob/main/o
 
 ## One-off sourced icons
 
-diagram-design's `scripts/vendor/icons/url/` directory (not included in this copy) contains one-off sourced icons for SAS, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:SAS_logo_horiz.svg) (public domain), and Stata, from the [IcePanel Technology Icons collection](https://icon.icepanel.io/Technology/svg/Stata.svg) published via techicons.dev. Their provenance is recorded here; use of these product marks is covered by the Trademarks note below.
+`references/primitive-icons.md` and `assets/icons.html` contain one-off sourced icons for SAS, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:SAS_logo_horiz.svg) (public domain), and Stata, from the [IcePanel Technology Icons collection](https://icon.icepanel.io/Technology/svg/Stata.svg) published via techicons.dev. Their provenance is recorded here; use of these product marks is covered by the Trademarks note below.
 
 ## Trademarks
 

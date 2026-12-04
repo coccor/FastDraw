@@ -12,7 +12,7 @@ import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { embedSvg, extractSvg, embedPng, extractPng } from '../src/embed.ts';
-import { defaultLook, bundledLook } from '../src/look.ts';
+import { defaultLook, bundledLook, lookForTheme } from '../src/look.ts';
 import { fontMeta } from '../src/fontmeta.ts';
 import { lookFonts } from '../src/node.ts';
 import { ICONS } from '../src/icons.ts';
@@ -930,8 +930,13 @@ test('hop=1 bridges a crossing once, within a bounded amount of work; a leader l
   // the legend draws a leader's end as the line does: in its head.color (ink), not the faded stroke
   assert.match(renderSvg(scene('legend at 40,40 leader="note"\n')), /<circle [^>]*fill="#2d3142"/);
   // `reference` shipped once: it is the built-in look now, and reference-dark is Night
-  for (const name of ['reference', 'reference-dark']) assert.deepEqual(check(buildScene(`look ${name}\na: node "A" at 40,40\n`, look)).filter((i) => i.level === 'error'), [], name);
-  assert.equal(buildScene('look reference-dark\na: node "A" at 40,40\n', look).look.colors.get('paper'), bundledLook('night')!.colors.get('paper'));
+  // (no look passed in: the name alone has to resolve, as it does on the Worker and in the embed)
+  for (const name of ['reference', 'reference-dark']) assert.deepEqual(check(buildScene(`look ${name}\na: node "A" at 40,40\n`, null)).filter((i) => i.level === 'error'), [], name);
+  assert.equal(buildScene('look reference\na: node "A" at 40,40\n', null).look, defaultLook());
+  assert.equal(buildScene('look reference-dark\na: node "A" at 40,40\n', null).look, bundledLook('night'));
+  // the editor's theme switch pairs them like the looks they stand for
+  assert.equal(lookForTheme('reference', 'dark'), 'night');
+  assert.equal(lookForTheme('reference-dark', 'light'), null);
 });
 
 test('runs: words in braces take a look colour or text style, a chip sizes itself, and unknown names stay as written', () => {
