@@ -1278,3 +1278,25 @@ test('check: a polygon or arc drawn inside a box, a turned text by a slope and a
   // and a polygon that crosses a box is still reported
   assert.match(msgs('n: node "N" at 40,40\nz: polygon at 100,20 points=0,0;120,120 open=1\n'), /overlaps/);
 });
+
+test('stack=1 stacks area series on a category axis; baseline=center centres the stack (a streamgraph); a number axis is not stacked', () => {
+  // each polygon: the top edge left to right, then the edge under it right to left
+  const polys = (src: string) => [...renderSvg(scene(src)).matchAll(/<polygon points="([^"]+)"/g)].map((m) => m[1].split(' ').map((q) => q.split(',').map(Number)));
+  const [a, b] = polys('c: chart at 40,40 360x200 x="A,B,C" stack=1\n  | area "A" 10 20 _\n  | area "B" 5 5 5\n');
+  // B's lower edge is A's top edge, and a gap counts as 0
+  const aTop = a.slice(0, 3), bUnder = b.slice(3).reverse();
+  assert.deepEqual(bUnder, aTop);
+  assert.equal(a[2][1], a[3][1], 'A\'s gap at C sits on the axis');
+  // B's top at A is the total 15: above A's top at A
+  assert.ok(b[0][1] < a[0][1]);
+  // a streamgraph: every category's stack is centred on the middle of the plot
+  const s = polys('c: chart at 40,40 360x200 x="A,B,C" stack=1 baseline=center\n  | area "A" 4 8 2\n  | area "B" 6 2 10\n');
+  for (let i = 0; i < 3; i++) {
+    const bottom = s[0][s[0].length - 1 - i][1], top = s[1][i][1];
+    assert.ok(Math.abs((bottom + top) / 2 - (40 + 100)) < 1, `category ${i} centred`);
+  }
+  // without stack=1, or on a number axis, each area is filled down to the axis as before
+  const flat = polys('c: chart at 40,40 360x200 x=0..10 stack=1\n  | area "A" 0,2 10,4\n  | area "B" 0,1 10,2\n');
+  assert.equal(flat[1].length, 4);
+  assert.equal(polys('c: chart at 40,40 360x200 x="A,B" baseline=center\n  | area "A" 3 5\n')[0].length, 4);
+});

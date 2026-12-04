@@ -1,0 +1,23 @@
+# stack=1 stacks area series as it stacks bars; baseline=center makes a streamgraph
+a: chart "Stacked" at 64,40 360x200 x="Q1,Q2,Q3,Q4,Q5" stack=1
+  | area "Web" 12 18 22 30 34
+  | area "Mobile" 8 10 _ 16 20
+  | area "API" 4 6 9 12 15 fill=accent/0.2 stroke=accent
+  | line "Target" 20 30 36 50 64
+s: chart "Stream" at 520,40 360x200 x="1,2,3,4,5,6" stack=1 baseline=center yaxis=0 grid=0
+  | area "Jazz" 4 8 12 9 6 4
+  | area "Rock" 10 9 7 6 8 12
+  | area "Pop" 3 6 10 14 12 9
+# a short series, a gap and a negative value in the stack; bars stacked beside it, apart
+m: chart "Mixed" at 64,320 360x200 x="A,B,C,D" stack=1 labels=1
+  | bars "Base" 5 6 7 8
+  | bars "Top" 2 2 3 1
+  | area "Short" 3 4
+  | area "Odd" _ 5 -2 6
+# on a number axis the areas are not stacked
+r: chart "Range" at 520,320 360x200 x=0..10 stack=1
+  | area "A" 0,2 5,6 10,4
+  | area "B" 0,1 5,3 10,2
+# baseline=center without stack=1 does nothing
+c: chart "Plain" at 64,600 360x200 x="A,B,C" baseline=center
+  | area "Alone" 3 5 4

@@ -116,6 +116,8 @@ struct Point {
     v: f64,
     r: f64,
     i: usize,
+    /// a stacked area's lower edge: the top of the areas under it, which it is filled down to
+    lo: Option<f64>,
 }
 
 pub fn draw_chart(look: &Look, s: &Shape) -> String {
@@ -147,8 +149,32 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             .map(|r| r.vals.len())
             .fold(cats.len().max(1), usize::max)
     };
+    let stacked = g(p, "stack") == Some("1");
+    // stack=1 also stacks the area series on a category axis, each on the ones before it, and baseline=center sets
+    // every category's stack about the middle (a streamgraph). A gap or a word counts as nothing in a stack.
+    let areas: Vec<&Row> = if stacked && xr.is_none() {
+        rows.iter().copied().filter(|r| id(r) == "area").collect()
+    } else {
+        Vec::new()
+    };
+    let center = !areas.is_empty() && g(p, "baseline") == Some("center");
+    let is_area = |r: &Row| areas.iter().any(|a| std::ptr::eq(*a, r));
+    let av = |r: &Row, i: usize| {
+        let v = r
+            .vals
+            .get(i)
+            .and_then(|v| pairs(v).first().copied())
+            .unwrap_or(f64::NAN);
+        if v.is_finite() && v.abs() < 1e15 {
+            v
+        } else {
+            0.0
+        }
+    };
+    let area_total = |i: usize| areas.iter().fold(0.0, |a, r| a + av(r, i));
     let mut ys: Vec<f64> = Vec::new();
-    for r in &rows {
+    // a stacked area's own values are not where it is drawn: the stack's totals are
+    for r in rows.iter().filter(|r| !is_area(r)) {
         for v in &r.vals {
             let q = pairs(v);
             if id(r) == "bars" || (id(r) == "dots" && xr.is_none()) {
@@ -158,13 +184,22 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             }
         }
     }
-    let stacked = g(p, "stack") == Some("1");
     if stacked {
         for i in 0..cnt {
             ys.push(rows.iter().filter(|r| id(r) == "bars").fold(0.0, |a, r| {
                 let v = r.vals.get(i).map_or(f64::NAN, |v| to_number(v));
                 a + if v == 0.0 || v.is_nan() { 0.0 } else { v }
             }));
+        }
+    }
+    if !areas.is_empty() {
+        for i in 0..cnt {
+            let t = area_total(i);
+            if center {
+                ys.extend([-t / 2.0, t / 2.0]);
+            } else {
+                ys.push(t);
+            }
         }
     }
     ys.retain(|v| v.is_finite() && v.abs() < 1e15);
@@ -407,6 +442,9 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             );
         }
     }
+    let mut floor: Vec<f64> = (0..cnt)
+        .map(|i| if center { -area_total(i) / 2.0 } else { 0.0 })
+        .collect();
     for (ri, r) in rows.iter().enumerate() {
         let rid = id(r);
         if rid == "bars" {
@@ -414,33 +452,52 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
         let stroke = col(look, Some(&colour(ri, "stroke")), None);
         let lw = num(g(&r.p, "sw"), 2.0);
-        let pts: Vec<Point> = r
-            .vals
-            .iter()
-            .enumerate()
-            .filter(|(_, raw)| raw.as_str() != "_")
-            .map(|(i, raw)| {
-                let q = pairs(raw);
-                let at = |k: usize| q.get(k).copied();
-                if q.len() >= 2 && xr.is_some() {
-                    Point {
-                        x: xval(q[0]),
-                        y: ymap(q[1]),
-                        v: q[1],
-                        r: at(2).unwrap_or(0.0),
-                        i,
-                    }
-                } else {
+        let pts: Vec<Point> = if is_area(r) {
+            (0..r.vals.len())
+                .map(|i| {
+                    let v = av(r, i);
+                    let lo = floor[i];
+                    floor[i] = lo + v;
                     Point {
                         x: xcat(i),
-                        y: ymap(q[0]),
-                        v: q[0],
-                        r: at(1).unwrap_or(0.0),
+                        y: ymap(lo + v),
+                        v,
+                        r: 0.0,
                         i,
+                        lo: Some(ymap(lo)),
                     }
-                }
-            })
-            .collect();
+                })
+                .collect()
+        } else {
+            r.vals
+                .iter()
+                .enumerate()
+                .filter(|(_, raw)| raw.as_str() != "_")
+                .map(|(i, raw)| {
+                    let q = pairs(raw);
+                    let at = |k: usize| q.get(k).copied();
+                    if q.len() >= 2 && xr.is_some() {
+                        Point {
+                            x: xval(q[0]),
+                            y: ymap(q[1]),
+                            v: q[1],
+                            r: at(2).unwrap_or(0.0),
+                            i,
+                            lo: None,
+                        }
+                    } else {
+                        Point {
+                            x: xcat(i),
+                            y: ymap(q[0]),
+                            v: q[0],
+                            r: at(1).unwrap_or(0.0),
+                            i,
+                            lo: None,
+                        }
+                    }
+                })
+                .collect()
+        };
         let (Some(first), Some(last)) = (pts.first(), pts.last()) else {
             continue;
         };
@@ -458,12 +515,18 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
                     if tinted { c } else { c + "/0.1" }
                 }
             };
+            // an area is filled down to the axis, or in a stack down to the area under it
+            let under = if first.lo.is_none() {
+                format!("{},{} {},{}", n(last.x), n(base), n(first.x), n(base))
+            } else {
+                pts.iter()
+                    .rev()
+                    .map(|q| format!("{},{}", n(q.x), n(q.lo.unwrap_or(base))))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             out.push(format!(
-                "<polygon points=\"{},{} {d} {},{}\" fill=\"{}\"/>",
-                n(first.x),
-                n(base),
-                n(last.x),
-                n(base),
+                "<polygon points=\"{d} {under}\" fill=\"{}\"/>",
                 col(look, Some(&fill), None)
             ));
         }
