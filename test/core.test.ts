@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseStatements } from '../src/parse.ts';
 import { parseLook } from '../src/look.ts';
-import { buildScene } from '../src/scene.ts';
+import { buildScene, wrapLines } from '../src/scene.ts';
 import { check } from '../src/check.ts';
 import { renderSvg, legible } from '../src/render.ts';
 import { patchSource, setAt, setSize, setText, setProp, setKind, setEnd, fmtStmt, appendStatements, moveStatement, freshId, setRows } from '../src/edit.ts';
@@ -1023,4 +1023,39 @@ test('styled words survive caps, wrapping and echo; a chip keeps its colours on 
   assert.match(warns('a: node "Validation processor" value="p95 200ms" at 40,40 200x60\n  | style=code "x"\n'), /runs into the text of a/);
   assert.match(warns('a: node "A" value="9" at 40,40 200x48 title.align=right\n'), /both sit at the right of a/);
   assert.equal(warns('a: node "A" value="9" at 40,40 200x48 title.align=left\n'), '');
+});
+
+test('wrapping finds the same lines without measuring a long line again per word; mixed-case braces, see-through chips, icons and long lists', () => {
+  // the old way: add one word at a time
+  const greedy = (text: string, w: number, m: (s: string) => number) => text.split('\n').flatMap((line) => {
+    const words = line.split(' '), out: string[] = [];
+    let cur = words[0];
+    for (const word of words.slice(1)) { const next = cur + ' ' + word; if (m(next) <= w) cur = next; else { out.push(cur); cur = word; } }
+    out.push(cur);
+    return out;
+  });
+  const m = (s: string) => [...s].reduce((a, c) => a + (c === ' ' ? 3 : 5 + (c.charCodeAt(0) % 7)), 0);
+  let seed = 7;
+  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (let k = 0; k < 400; k++) {
+    const text = Array.from({ length: 1 + rnd(40) }, () => 'abcdefghij'.slice(0, 1 + rnd(10)) + (rnd(9) ? '' : '\n')).join(' ');
+    const w = 5 + rnd(200);
+    assert.deepEqual(wrapLines(text, w, m), greedy(text, w, m), `${JSON.stringify(text)} at ${w}`);
+  }
+  // one huge line in a huge box: linear work, not quadratic
+  const t0 = Date.now();
+  assert.equal(buildScene(`t: text "${'word '.repeat(50000).trim()}" at 40,40 width=100000000\n`, look).texts[0].lines!.length, 1);
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0}ms`);
+  // a word or styled run wider than its box is reported
+  assert.match(check(scene('t: text "Rejected {muted:· invalid, with reason} and more" at 40,40 width=90\n')).map((i) => i.msg).join('\n'), /wider than width=90; make it at least width=/);
+  // a mixed-case key in braces is drawn as written; only all capitals (caps=) are read as a lower-case name
+  assert.ok(renderSvg(scene('a: node "Charge {Card: 4242}" at 40,40 200x48\n')).includes('{Card: 4242}'));
+  // a see-through chip (badge) on a dark box is judged against the box: ink on ink is reported
+  // (a fill the diagram chose itself is left to the checker, which reports it)
+  assert.match(check(scene('a: node "Hot path" at 40,40 200x64 fill=ink title.color=paper\nt: text "12" at 196,56 style=badge\n')).map((i) => i.msg).join('\n'), /cannot be read/);
+  // rows on an icon are refused: an icon draws no rows
+  assert.match(check(scene('api: icon "Orders API" icon=server at 40,40 48x48\n  | style=code "GET /orders"\n')).map((i) => i.msg).join('\n'), /only work on a box, a table or a chart; "icon" is not one/);
+  // a look with thousands of styles: messages list 40 names and say how many more
+  const big = parseLook(Array.from({ length: 100 }, (_, i) => `style s${i} text size=10`).join('\n'), 'big');
+  assert.match(check(buildScene('c: rect "C" at 40,40 200x60\n  | style=nope "x"\n', big)).map((i) => i.msg).join('\n'), /, and \d+ more\)/);
 });

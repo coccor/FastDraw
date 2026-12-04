@@ -37,13 +37,20 @@ export function wrapLines(text: string, w: number, measure: (s: string) => numbe
   const out: string[] = [];
   for (const line of text.split('\n')) {
     const words = line.replace(/\{[A-Za-z][\w-]*: ?[^{}]*\}/g, (m) => m.replace(/ /g, '\u0000')).split(' ').map((w) => w.replace(/\u0000/g, ' '));
-    let cur = words[0]!;
-    for (const word of words.slice(1)) {
-      const next = cur + ' ' + word;
-      if (measure(next) <= w) cur = next;
-      else { out.push(cur); cur = word; }
+    // Each line takes its first word and then as many more as fit. A text only grows as words join it, so the
+    // count is found by doubling and then halving: the same lines as adding one word at a time, without measuring
+    // a long line again for every word (a file is untrusted on the Worker, and one huge line would hang it).
+    for (let i = 0; i < words.length;) {
+      const fits = (k: number) => measure(words.slice(i, i + k).join(' ')) <= w;
+      let lo = 1, hi = 0, step = 1;
+      while (i + lo < words.length) {
+        const k = Math.min(lo + step, words.length - i);
+        if (fits(k)) { lo = k; step *= 2; } else { hi = k; break; }
+      }
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+      out.push(words.slice(i, i + lo).join(' '));
+      i += lo;
     }
-    out.push(cur);
   }
   return out;
 }
@@ -329,7 +336,9 @@ export function cardTop(s: Shape): number {
 }
 // A row's text style: the look's text style named by style=, with the row's own text keys over it.
 /** The look's text styles, for a message: "code, small, note, …". */
-export const textStyleNames = (look: Look): string => [...look.styles.values()].filter((s) => s.kind === 'text').map((s) => s.name).join(', ');
+export const textStyleNames = (look: Look): string => nameList([...look.styles.values()].filter((s) => s.kind === 'text').map((s) => s.name));
+/** Names for a message, at most 40 of them: a look file is untrusted and may define thousands of styles. */
+export const nameList = (names: string[]): string => names.slice(0, 40).join(', ') + (names.length > 40 ? `, and ${names.length - 40} more` : '');
 export function rowStyle(look: Look, r: Row): Props {
   const st = r.p.style ? look.styles.get(r.p.style) : undefined;
   return { font: 'sans', size: '10', weight: '500', color: 'ink', ...(st?.kind === 'text' ? st.props : {}), ...r.p };
@@ -503,7 +512,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       const styleName = over.style ?? (op === '--' ? (a.row || b.row ? 'relation' : 'line') : 'arrow');
       const style = look.styles.get(styleName);
       if (!style || style.kind !== 'line') {
-        err(st.line, `"${styleName}" is not a line style in the look; line styles: ${styleNames().filter((s) => s.kind === 'line').map((s) => s.name).join(', ')}`);
+        err(st.line, `"${styleName}" is not a line style in the look; line styles: ${nameList(styleNames().filter((s) => s.kind === 'line').map((s) => s.name))}`);
         continue;
       }
       const p = { ...style.props, ...over };
@@ -529,7 +538,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     if (!kindTok || kindTok.t !== 'word') { err(st.line, 'expected: id: style "text" at x,y'); continue; }
     let style = look.styles.get(kindTok.v);
     if (!style || style.kind === 'line') {
-      err(st.line, `unknown style "${kindTok.v}"; available: ${styleNames().filter((s) => s.kind !== 'line').map((s) => s.name).join(', ')}`);
+      err(st.line, `unknown style "${kindTok.v}"; available: ${nameList(styleNames().filter((s) => s.kind !== 'line').map((s) => s.name))}`);
       continue;
     }
     let text: string | undefined, at: Pt | undefined, size: { w: number; h: number } | undefined;
@@ -583,7 +592,12 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       if (p.align !== undefined && !['left', 'center', 'right'].includes(p.align)) err(st.line, `align=${p.align}: a text lines up left, center or right`);
       // the lines break where the drawn words reach the box's edge, measured in the look's own font
       const drawn = (l: string) => (needsRuns(look, l, p) ? runsWidth(look, l, runBase, p) : measureText(look, l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0)));
-      if (box) { wrapped = wrapLines(t2, box, drawn); lines = wrapped; w = box; }
+      if (box) {
+        wrapped = wrapLines(t2, box, drawn); lines = wrapped; w = box;
+        // a word or a styled run wider than the box keeps a line to itself and is drawn past the box's edge
+        const widest = Math.max(...wrapped.map(drawn));
+        if (widest > box + 0.5) warn(st.line, `a word or styled run in this text is wider than width=${box}; make it at least width=${Math.ceil(widest / 4) * 4}`);
+      }
       else if (p.align !== undefined && p.align !== 'left') warn(st.line, `align= lines a text up inside its box; give it a width (width=240), or move its at point with anchor=${p.align === 'center' ? 'middle' : 'end'}`);
       if (box && p.anchor !== undefined && p.anchor !== 'start') warn(st.line, `anchor= does nothing on a text box (width=): its at point is the left end; use align=${p.anchor === 'middle' ? 'center' : 'right'}`);
       const anchor = box ? 'start' : p.anchor ?? 'start';
@@ -657,7 +671,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         else if (n && r.vals.length !== n && !r.vals[0].includes(',')) warn(st.line, `the ${r.id} series ${r.cells[0] ? `"${r.cells[0]}" ` : ''}has ${r.vals.length} values but x= names ${n} categories`);
       }
     }
-    else if (rows.length && sh.shape === 'legend') err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
+    else if (rows.length && (sh.shape === 'legend' || sh.shape === 'icon')) err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
     else if (rows.length) {
       // a card is a box: its rows are laid out in a rectangle. Another outline (a diamond, a look's drum-shaped
       // store) gets them in its box all the same, so moving a diagram to another look never stops it drawing.

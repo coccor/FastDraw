@@ -21,10 +21,12 @@ export type RunBase = { font: string; size: number; weight: number; color: strin
 const RUN = /\{([A-Za-z][\w-]*): ?([^{}]*)\}/g;
 const FONTS = ['mono', 'sans', 'serif'];
 
-// The properties a run name stands for, or null when the name is not one a run can have. A name in capitals
-// ({MUTED: …}, which caps= makes of {muted: …}) is read as the look's lower-case name when it has no name of its own.
+// The properties a run name stands for, or null when the name is not one a run can have. A name all in capitals
+// ({MUTED: …}, which caps= makes of {muted: …}) is read as the look's lower-case name when it has no name of its own;
+// a name in mixed case ({Card: 4242}, a payload's key) is not, so it stays as written.
 export function runProps(look: Look, name: string): Props | null {
-  return propsOf(look, name) ?? (name !== name.toLowerCase() ? propsOf(look, name.toLowerCase()) : null);
+  const lower = name.toLowerCase();
+  return propsOf(look, name) ?? (name !== lower && name === name.toUpperCase() ? propsOf(look, lower) : null);
 }
 function propsOf(look: Look, name: string): Props | null {
   const st = look.styles.get(name);

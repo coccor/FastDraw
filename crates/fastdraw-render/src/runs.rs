@@ -49,12 +49,13 @@ fn props(kv: &[(&str, &str)]) -> Props {
         .collect()
 }
 
-/// The properties a run name stands for, or None when the name is not one a run can have. A name in capitals
-/// ({MUTED: …}, which caps= makes of {muted: …}) is read as the look's lower-case name when it has no name of its own.
+/// The properties a run name stands for, or None when the name is not one a run can have. A name all in capitals
+/// ({MUTED: …}, which caps= makes of {muted: …}) is read as the look's lower-case name when it has no name of its own;
+/// a name in mixed case ({Card: 4242}, a payload's key) is not, so it stays as written (runProps).
 pub fn run_props(look: &Look, name: &str) -> Option<Props> {
     props_of(look, name).or_else(|| {
         let lower = name.to_lowercase();
-        if lower != name {
+        if lower != name && name == name.to_uppercase() {
             props_of(look, &lower)
         } else {
             None

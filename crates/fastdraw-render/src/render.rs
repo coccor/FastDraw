@@ -3307,8 +3307,9 @@ pub fn legible(sc: Scene) -> Scene {
             if re(&FAINT_RE, r"/0?\.[0-3][0-9]*$").is_match(g(&t.p, "color").unwrap_or("")) {
                 return t.clone();
             }
-            // a chip (a badge) brings its own fill under its text
-            if set_not_none(g(&t.p, "chip")) {
+            // a solid chip (badge-solid) is the background of its own text; a see-through one (badge's ink/0.06)
+            // shows the box under it, so its text is judged against that box like any other (legible)
+            if g(&t.p, "chip").is_some_and(|c| !c.is_empty() && c != "none" && !c.contains('/')) {
                 return t.clone();
             }
             let Some(c) = swap(

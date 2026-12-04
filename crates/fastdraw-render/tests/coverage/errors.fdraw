@@ -72,5 +72,7 @@ cr: node "Card errors" at 900,220 200x120
   | style= "an empty row style"
 lr: legend at 900,360 node="Service"
   | "a row on a legend"
+ir: icon "Rows on an icon" icon=server at 900,520 48x48
+  | style=code "refused"
 dr: decision "Rows on a diamond" at 900,400
   | "laid out in its box, with a warning"

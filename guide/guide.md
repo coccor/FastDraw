@@ -179,7 +179,7 @@ users: table "users" at 40,100
 
 ### Cards
 
-Rows under an ordinary box (not a table, a chart or a legend) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. They are laid out in the box's rectangle, so give a card a box style such as `node`; on a style the look draws as a diamond or a drum, `check` warns. A row takes a text style, not a chip style: write a badge inside the row's text (`| "{badge: 9} Rejected"`). A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
+Rows under an ordinary box (not a table, a chart, a legend or an icon) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. They are laid out in the box's rectangle, so give a card a box style such as `node`; on a style the look draws as a diamond or a drum, `check` warns. A row takes a text style, not a chip style: write a badge inside the row's text (`| "{badge: 9} Rejected"`). A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
 
 ```
 vj: node at 668,236 244x132 kicker="ValidationJob · every 5 min"

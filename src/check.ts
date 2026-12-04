@@ -4,7 +4,7 @@ import { color } from './look.ts';
 import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames } from './scene.ts';
 import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
 import { segHits } from './router.ts';
-import { iconBox, tagLayout, textBlock, legible } from './render.ts';
+import { iconBox, tagLayout, textBlock, legible, solidChip } from './render.ts';
 import { chartMarks } from './chart.ts';
 import type { Scene, Box, Pt, Conn, Shape, TextEl } from './scene.ts';
 
@@ -109,7 +109,7 @@ export function check(sc: Scene): Issue[] {
     }
   }
   for (const t of sc.texts) {
-    if (t.p.chip && t.p.chip !== 'none') continue; // a chip (a badge) is the background of its own text
+    if (solidChip(t.p.chip)) continue; // a solid chip is the background of its own text (see legible)
     // the last-drawn filled shape under the middle of the text is what the text sits on
     const mx = t.x + t.w / 2, my = t.y + t.h / 2;
     const under = [...sc.shapes].reverse().find((s) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && fillOf(s) && hasPtIn(s, { x: mx, y: my }));

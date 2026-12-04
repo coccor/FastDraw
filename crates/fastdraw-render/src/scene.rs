@@ -177,12 +177,28 @@ pub struct TextEl {
 /// The lines of `text` no wider than `w`: each written line broken at its spaces; a word wider than w keeps a line to itself.
 /// The look's text styles, for a message: "code, small, note, …" (textStyleNames).
 pub fn text_style_names(look: &Look) -> String {
-    look.styles
-        .values()
-        .filter(|s| s.kind == Kind::Text)
-        .map(|s| s.name.as_str())
+    name_list(
+        &look
+            .styles
+            .values()
+            .filter(|s| s.kind == Kind::Text)
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// Names for a message, at most 40 of them: a look file is untrusted and may define thousands of styles (nameList).
+pub fn name_list(names: &[&str]) -> String {
+    let mut s = names
+        .iter()
+        .take(40)
+        .copied()
         .collect::<Vec<_>>()
-        .join(", ")
+        .join(", ");
+    if names.len() > 40 {
+        s.push_str(&format!(", and {} more", names.len() - 40));
+    }
+    s
 }
 
 /// A {name: words} run is one word here, so a line never breaks inside it (wrapLines).
@@ -193,18 +209,34 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
     let mut out = Vec::new();
     for line in text.split('\n') {
         let kept = run.replace_all(line, |c: &regex::Captures| c[0].replace(' ', "\u{0}"));
-        let all: Vec<String> = kept.split(' ').map(|w| w.replace('\u{0}', " ")).collect();
-        let mut words = all.into_iter();
-        let mut cur = words.next().unwrap_or_default();
-        for word in words {
-            let next = format!("{cur} {word}");
-            if measure(&next) <= w {
-                cur = next;
-            } else {
-                out.push(std::mem::replace(&mut cur, word.to_string()));
+        let words: Vec<String> = kept.split(' ').map(|w| w.replace('\u{0}', " ")).collect();
+        // each line takes its first word and then as many more as fit, found by doubling and then halving: the
+        // same lines as adding one word at a time, without measuring a long line again for every word (wrapLines)
+        let mut i = 0;
+        while i < words.len() {
+            let fits = |k: usize| measure(&words[i..i + k].join(" ")) <= w;
+            let (mut lo, mut hi, mut step) = (1usize, 0usize, 1usize);
+            while i + lo < words.len() {
+                let k = (lo + step).min(words.len() - i);
+                if fits(k) {
+                    lo = k;
+                    step *= 2;
+                } else {
+                    hi = k;
+                    break;
+                }
             }
+            while hi > lo + 1 {
+                let mid = (lo + hi) / 2;
+                if fits(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            out.push(words[i..i + lo].join(" "));
+            i += lo;
         }
-        out.push(cur);
     }
     out
 }
@@ -1495,13 +1527,15 @@ impl Builder {
 
     /// The names of the look's styles of `kind` (or of every kind but lines), joined for a message.
     fn style_names(&self, lines: bool) -> String {
-        self.look
-            .styles
-            .values()
-            .filter(|s| (s.kind == Kind::Line) == lines)
-            .map(|s| s.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+        name_list(
+            &self
+                .look
+                .styles
+                .values()
+                .filter(|s| (s.kind == Kind::Line) == lines)
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+        )
     }
 
     fn register(&mut self, id: Option<&str>, auto: &str, line: u32) -> String {
@@ -1996,13 +2030,20 @@ impl Builder {
         if bw > 0.0 {
             // the lines break where the drawn words reach the box's edge, measured in the look's own font
             let look = self.look.clone();
-            let l = wrap_lines(&t2, bw, |l: &str| {
+            let drawn = |l: &str| {
                 if needs_runs(&look, l, Some(&p)) {
                     runs_width(&look, l, &run_base, Some(&p))
                 } else {
                     measure_text(&look, l, fs, font, weight, spacing)
                 }
-            });
+            };
+            let l = wrap_lines(&t2, bw, drawn);
+            // a word or a styled run wider than the box keeps a line to itself and is drawn past the box's edge
+            let widest = l.iter().map(|x| drawn(x)).fold(f64::NEG_INFINITY, f64::max);
+            if widest > bw + 0.5 {
+                let need = (widest / 4.0).ceil() * 4.0;
+                self.warn(line, format!("a word or styled run in this text is wider than width={}; make it at least width={}", num_str(bw), num_str(need)));
+            }
             n_lines = l.len();
             wrapped = Some(l);
             w = bw;
@@ -2168,7 +2209,7 @@ impl Builder {
             );
         } else if sh.shape == "chart" {
             self.chart(line, &mut sh, rows, size0.is_some());
-        } else if !rows.is_empty() && sh.shape == "legend" {
+        } else if !rows.is_empty() && (sh.shape == "legend" || sh.shape == "icon") {
             self.err(line, format!("rows (the parts starting with \"|\") only work on a box, a table or a chart; \"{style_name}\" is not one"));
         } else if !rows.is_empty() {
             // a card is a box: its rows are laid out in a rectangle. Another outline (a diamond, a look's drum-shaped
@@ -3386,6 +3427,21 @@ mod tests {
     use super::*;
     use crate::iconfiles::with_icon_images;
     use crate::look::{IssueLevel, parse_look};
+
+    #[test]
+    fn a_huge_line_wraps_in_linear_work() {
+        // one line of 50,000 words in a huge box: the Worker draws untrusted files, so this must not hang
+        let text = vec!["word"; 50_000].join(" ");
+        let t0 = std::time::Instant::now();
+        let lines = wrap_lines(&text, 1e9, |s: &str| s.len() as f64 * 6.0);
+        assert_eq!(lines.len(), 1);
+        assert!(t0.elapsed().as_secs() < 5, "took {:?}", t0.elapsed());
+        // the same lines as adding one word at a time
+        assert_eq!(
+            wrap_lines("aa bb cc dd", 30.0, |s: &str| s.len() as f64 * 6.0),
+            ["aa bb", "cc dd"]
+        );
+    }
 
     /// A look file as loadScene hands it over: parsed, with one warning about an icon folder it could not use.
     fn team_look() -> Look {

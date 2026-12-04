@@ -973,6 +973,8 @@ const FAINT = 1.8; // below this contrast text is close to invisible: the checke
 // look fills that box with. So when the fill is the look's own choice for that style and the text's colour would
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
+/** A chip with a fill of its own that hides what is under it: set, not none, and not see-through (ink/0.06). */
+export const solidChip = (c: string | undefined): boolean => !!c && c !== 'none' && !c.includes('/');
 export function legible(sc: Scene): Scene {
   const look = sc.look, paper = rgbOf(look, look.canvas.paper ?? 'paper') ?? [255, 255, 255];
   const filled = (s: Shape) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && s.shape !== 'icon' && !!s.p.fill && s.p.fill !== 'none';
@@ -997,7 +999,9 @@ export function legible(sc: Scene): Scene {
   let changed = false;
   const texts = sc.texts.map((t) => {
     if (/\/0?\.[0-3]\d*$/.test(t.p.color ?? '')) return t; // a watermark is meant to be faint
-    if (t.p.chip && t.p.chip !== 'none') return t; // a chip (a badge) brings its own fill under its text
+    // a solid chip (badge-solid) is the background of its own text; a see-through one (badge's ink/0.06) shows the
+    // box under it, so its text is judged against that box like any other
+    if (solidChip(t.p.chip)) return t;
     const c = swap(under(t.x + t.w / 2, t.y + t.h / 2, sc.shapes.length), t.p.color ?? 'ink');
     if (!c) return t;
     changed = true;
