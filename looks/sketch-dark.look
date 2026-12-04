@@ -96,6 +96,9 @@ style caption text font=sans size=11 color=muted use="small explanatory text"
 style legend extends legend title.font=sans title.size=13 title.caps=0 title.spacing=0 item.font=sans item.size=12
 style note text font=sans size=16 color=accent use="a short handwritten aside; at most two"
 style small text font=mono size=10 color=muted use="technical detail: a port, path or command"
+style code text font=mono size=11 weight=500 color=ink use="a procedure, function or file name, e.g. in a card row"
+style badge text font=mono size=9.5 weight=600 color=ink chip=ink/0.06 chip.border=ink chip.min=22 chip.h=14 use="a chip that sizes itself to a status number or count; inline in any text as {badge: 9}"
+style badge-solid extends badge color=paper chip=ink use="a chip for an end state or the one that matters"
 
 guidance "Everything is drawn by hand (canvas sketch=1). Keep diagrams loose and roomy: the handwriting is wider than a normal sans, so give boxes a little more width."
 guidance "focal, terminal-focal and primary are the accent blue. Use the accent on at most two things in one diagram."

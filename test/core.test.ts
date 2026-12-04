@@ -325,7 +325,7 @@ test('a table sizes itself from its rows, and an arrow can end on a row', () => 
 test('tables and markers report mistakes in words an agent can act on', () => {
   const msgs = (body: string) => check(scene(body)).map((i) => i.msg).join('\n');
   assert.match(msgs(TABLES + 'x: node "X" at 40,300\nx -> users.nope\n'), /"users" has no row called "nope"; its rows: id, email/);
-  assert.match(msgs('x: node "X" at 40,40\n  | "a"\n'), /only work on a table style/);
+  assert.match(msgs('l: legend at 40,40 node="Service"\n  | "a"\n'), /only work on a box, a table or a chart/);
   assert.match(msgs('a: node "A" at 40,40\nb: node "B" at 300,40\na -> b head=fork\n'), /"fork" is not an end marker; use one of: none, arrow/);
   assert.match(msgs('x: node "X" at 40,300\nx -> x.middle\n'), /only a table has rows/);
 });
@@ -917,4 +917,41 @@ test('a text box wraps where its drawn words reach the edge, measured in the loo
     assert.deepEqual(lines(Math.ceil(full) + 1), [words], `${font}: a box just wider than the words keeps one line`);
     assert.equal(lines(Math.floor(full) - 1).length, 2, `${font}: a box just narrower breaks once`);
   }
+});
+
+test('runs: words in braces take a look colour or text style, a chip sizes itself, and unknown names stay as written', () => {
+  const svg = renderSvg(scene('t: text "Rejected {muted:· invalid} and {nope: this}" at 40,40\nb: text "{badge: 9} Rejected" at 40,80\n'));
+  // the muted run is regular weight in the muted colour; an unknown name is left as text, braces and all
+  assert.match(svg, /<tspan font-family="[^"]*" font-size="12" fill="#4f5d75">· invalid<\/tspan>/);
+  assert.ok(svg.includes('> and {nope: this}</tspan>'));
+  // a chip is a box as wide as its text and padding (22 at least), and the words after it start 6pt on
+  assert.match(svg, /<rect x="40" y="[\d.]+" width="22" height="13" rx="2" fill="rgba\(45,49,66,0.06\)" stroke="#2d3142" stroke-width="0.8"\/>/);
+  assert.match(svg, /<tspan x="68" [^>]*>Rejected<\/tspan>/);
+  // a text whose style is a chip draws as one, and the checker measures a run line as drawn
+  assert.match(renderSvg(scene('c: text "10" at 40,40 style=badge-solid\n')), /<rect x="40" [^>]*fill="#2d3142" stroke="#2d3142"[^>]*\/>/);
+  assert.deepEqual(warns('a: node "{badge: 9} Rejected {muted:· a reason}" at 40,40 240x48\n'), []);
+  assert.match(warns('a: node "{badge: 9} Rejected {muted:· a much longer reason than fits}" at 40,40 160x48\n')[0], /text "9 Rejected · a much longer reason than fits" \(~\d+pt\) does not fit in a/);
+});
+
+test('cards: rows under a box are placed for lines to end on, and the checker asks for room', () => {
+  const body = 'vj: node at 40,40 244x96 kicker="ValidationJob"\n  | style=small "picks up 1"\n  | ---\n  | style=code "usp_Request_Reject"\n  | rej "{badge: 9} Rejected" "terminal"\nx: node "X" at 400,40\nvj.rej -> x\n';
+  const sc = scene(body), vj = sc.shapes.find((s) => s.id === 'vj')!;
+  // under the kicker the rows start at 24pt; a divider is 6pt, a line 1.4 times its size
+  assert.deepEqual(vj.rows!.map((r) => [r.y - vj.y, r.h]), [[24, 13], [37, 6], [43, 14], [57, 14]]);
+  assert.equal(sc.conns[0].pts[0].y, vj.y + 57 + 7, 'the line leaves from the middle of its row');
+  const svg = renderSvg(sc);
+  assert.match(svg, /<text x="52" y="55" font-family="[^"]*" font-size="8" fill="#5a6580" letter-spacing="0.96">VALIDATIONJOB<\/text>/);
+  assert.match(svg, /<line x1="52" y1="80" x2="272" y2="80" stroke="rgba\(45,49,66,0.12\)" stroke-width="0.8"\/>/);
+  assert.match(svg, /<text x="272" y="[\d.]+" text-anchor="end" [^>]*fill="#4f5d75"[^>]*>terminal<\/text>/);
+  assert.deepEqual(warns(body), []);
+  assert.match(warns(body.replace('244x96', '244x72')).join('\n'), /the rows of vj need 80pt of height; make it 244x80/);
+  assert.match(warns(body.replace('244x96', '120x96')).join('\n'), /the row "usp_Request_Reject" \(~\d+pt\) does not fit in vj/);
+});
+
+test('a box takes a kicker over its name, more corner tags, and a value at the right of its name', () => {
+  const svg = renderSvg(scene('a: node "Approver" kicker="team" value="p95 2d" tag.br="v2" at 40,40 200x64\n'));
+  assert.ok(svg.includes('>TEAM</text>') && svg.includes('>p95 2d</text>') && svg.includes('>v2</text>'));
+  assert.match(svg, /<text x="228" y="[\d.]+" text-anchor="end" [^>]*>p95 2d<\/text>/);
+  assert.match(warns('a: node "A" value="1" tag.tr="x" at 40,40 200x64\n').join('\n'), /value= and tag.tr= both sit at the top right of a/);
+  assert.match(warns('a: node "A" sub="b" kicker="k" at 40,40 200x40\n').join('\n'), /the kicker and text of a need 64pt of height/);
 });

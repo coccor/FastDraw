@@ -9,6 +9,7 @@ import { leftOutIcon } from './extendedIcons.ts';
 import { isBuiltIn } from './iconStyle.ts';
 import type { Kind } from './look.ts';
 import type { Look, Props, Issue } from './look.ts';
+import { needsRuns, runsWidth } from './runs.ts';
 import { crosses, routeAround } from './router.ts';
 import { FONT_WIDTHS, WIDTH_CHARS } from './fontWidths.ts';
 
@@ -314,6 +315,43 @@ export function makeLabel(c: Conn, avoid: Box[] = []): Label | undefined {
   return hits(other) ? first : other;
 }
 
+// A card: an ordinary box with rows (| "text" lines) under its name. A kicker (kicker="...") sits at the top left,
+// the name and second line follow it left-aligned, and the rows run down from there, 12pt in from either side.
+// The scene places the rows, so a line can end on one (box.rowid); the renderer draws them where they are.
+export const CARD_PAD = 12;
+export function isCard(s: Shape): boolean {
+  return !!s.rows?.length && s.shape !== 'table' && s.shape !== 'chart' && s.shape !== 'legend';
+}
+// Where a card's name starts: under the kicker or tag when it has one.
+export function cardTop(s: Shape): number {
+  return s.y + (s.p.kicker || s.p.tag ? 22 : 10);
+}
+// A row's text style: the look's text style named by style=, with the row's own text keys over it.
+export function rowStyle(look: Look, r: Row): Props {
+  const st = r.p.style ? look.styles.get(r.p.style) : undefined;
+  return { font: 'sans', size: '10', weight: '500', color: 'ink', ...(st?.kind === 'text' ? st.props : {}), ...r.p };
+}
+export function layoutCard(sh: Shape, rows: Row[], look: Look, err: (m: string) => void): void {
+  const p = sh.p, tsize = num(p['title.size'], 12);
+  const block = sh.text || p.sub ? textBlockOf(sh.text, p, tsize) : 0;
+  let y = cardTop(sh) + (block ? block + 6 : 2);
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (r.p.style && look.styles.get(r.p.style)?.kind !== 'text') err(`style=${r.p.style} in a row of ${sh.id}: a row takes a text style of the look (e.g. code, small)`);
+    // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
+    r.y = y; r.h = r.kind === 'rule' ? num(r.p.h, 6) : num(r.p.h, Math.round(num(rowStyle(look, r).size, 10) * 1.4)); y += r.h;
+    if (r.id) { if (seen.has(r.id)) err(`the row id "${r.id}" is used twice in ${sh.id}`); seen.add(r.id); }
+    if (r.cells.length > 2) err(`a card row has its text and at most one value on the right: | "text" "value"`);
+  }
+  sh.rows = rows;
+}
+// How tall a shape's name and second line are, stacked.
+export function textBlockOf(text: string | undefined, p: Props, titleSize: number): number {
+  const subSize = num(p['sub.size'], 9), subs = p.sub ? p.sub.split('\n').length : 0;
+  const lines = text ? text.split('\n').length : 0;
+  return lines * Math.round(titleSize * 1.17) + (subs ? subSize + 7 + (subs - 1) * Math.round(subSize * 1.3) : 0);
+}
+
 // Lays out a table box: a header with the title, then rows of cells in columns. The height always follows the rows.
 export function layoutTable(sh: Shape, rows: Row[], minW: number, err: (m: string) => void, warn: (m: string) => void): void {
   const p = sh.p;
@@ -528,7 +566,9 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       const fs = num(p.size, 12);
       let lines = (text ?? '').split('\n');
       const t2 = p.caps === '1' ? (text ?? '').toUpperCase() : text ?? '';
-      const measure = (l: string) => textWidth(l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0));
+      // a line with runs or a chip is as wide as it is drawn; a plain one gets the usual generous guess
+      const runBase = { font: p.font ?? 'sans', size: fs, weight: num(p.weight, 400), color: p.color ?? 'ink', spacing: num(p.spacing, 0) };
+      const measure = (l: string) => (needsRuns(look, l, p) ? runsWidth(look, l, runBase, p) : textWidth(l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0)));
       let w = Math.max(...lines.map(measure));
       // width=W makes a text box: "at" is its left end, its lines wrap to W and align= places them in it
       const box = num(p.width, 0) > 0 ? num(p.width, 0) : 0;
@@ -611,7 +651,8 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         else if (n && r.vals.length !== n && !r.vals[0].includes(',')) warn(st.line, `the ${r.id} series ${r.cells[0] ? `"${r.cells[0]}" ` : ''}has ${r.vals.length} values but x= names ${n} categories`);
       }
     }
-    else if (rows.length) err(st.line, `rows (the parts starting with "|") only work on a table style; "${styleName}" is not one`);
+    else if (rows.length && (sh.shape === 'legend' || sh.shape === 'icon')) err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
+    else if (rows.length) layoutCard(sh, rows, look, (m) => err(st.line, m));
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry
       const adhoc = (k: string) => /^(swatch|dot|line)\.(.+)$/.exec(k);

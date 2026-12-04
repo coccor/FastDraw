@@ -1,13 +1,15 @@
 // Draws a resolved scene as SVG. The same output feeds PNG export.
 import { color, fontFamily } from './look.ts';
 import type { Look, Props } from './look.ts';
-import { textWidth, measureText, ICON_CAPTION_GAP, turnOf } from './scene.ts';
+import { textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD } from './scene.ts';
 import type { Scene, Shape, Conn, Pt, TextEl } from './scene.ts';
 import { drawChart } from './chart.ts';
 import { isIconUri, iconStandIn } from './iconfiles.ts';
 import { ICON_BOX, isBuiltIn, weightFor, iconLayers } from './iconStyle.ts';
 import type { IconStyle } from './iconStyle.ts';
 import { canSketch, sketchSvg, rectD, ellipseD } from './sketch.ts';
+import { needsRuns, runsSvg } from './runs.ts';
+import type { RunBase } from './runs.ts';
 
 // Per render: how rough the look draws (canvas sketch=, 0 for clean lines) and the fill patterns it needs.
 let R = { amt: 0, defs: new Map<string, string>() };
@@ -468,6 +470,9 @@ export function drawShape(look: Look, s: Shape): string {
     out.push(`<text x="${s.x + s.w - 8}" y="${s.y + s.h - 4}" text-anchor="end" ${t.a}>${esc(p.ghost)}</text>`);
   }
   const title = textAttrs(look, p, 'title.', { font: 'sans', size: 12, weight: 600, color: 'ink' });
+  const card = isCard(s);
+  // a kicker takes the top 20pt, so the name centres in what is left under it
+  if (p.kicker && !card && p['title.pos'] !== 'top') cym += 10;
   let tb = p.tag ? tagLayout(s, look, textBlock(s, title.size), title.size, cym + (iconBox(s)?.dy ?? 0)) : null;
   // with a caption across the top (a zone's), the tag sits on the caption's row at its left end, and a
   // left-aligned caption starts after it, so the two never overlap
@@ -484,12 +489,15 @@ export function drawShape(look: Look, s: Shape): string {
     out.push(`<rect x="${s.x + tb.x}" y="${s.y + tb.y}" width="${tw}" height="${tb.h}" rx="2" fill="none" stroke="${col(look, p['tag.border'] ?? 'muted/0.4')}" stroke-width="0.8"/>`);
     out.push(`<text x="${s.x + tb.x + tw / 2}" y="${r2(s.y + tb.y + tb.h / 2 + t.size * 0.36)}" text-anchor="middle" ${t.a}>${esc(p.tag)}</text>`);
   }
+  out.push(...cornerTags(look, s));
+  if (p.kicker && p['title.pos'] !== 'top') out.push(drawKicker(look, s, tb));
   const ib = iconBox(s);
   if (ib) { cxm += ib.dx; cym += ib.dy; }
   // icon.dx and icon.dy move the icon from where it would sit (a group's badge out onto its corner)
   const idx = num(p['icon.dx'], 0), idy = num(p['icon.dy'], 0);
   if (ib && !(ib.dy > 0)) out.push(drawIcon(look, p, ib.x + idx, ib.y + idy, ib.size));
-  if (s.text && p['title.pos'] === 'top') {
+  if (card) out.push(...drawCard(look, s, title));
+  else if (s.text && p['title.pos'] === 'top') {
     const txt = p['title.caps'] === '1' ? s.text.toUpperCase() : s.text;
     // the plate is the text as drawn in the look's font plus 6px either side
     const tw = Math.ceil(measureText(look, txt, title.size, title.font, title.weight, title.spacing) + 12);
@@ -519,10 +527,87 @@ export function drawShape(look: Look, s: Shape): string {
     const top = tb ? tb.top : cym - block / 2;
     if (ib && ib.dy > 0) { const room = ib.room ?? ib.size; out.push(drawIcon(look, p, ib.x + idx, top - room - 6 + (room - ib.size) / 2 + idy, ib.size)); }
     const al = p['title.align'], tx = al === 'left' ? (ib?.block ? s.x + ib.block + 12 : s.x + 12 + (ib && ib.dx ? ib.size + 8 : 0)) : al === 'right' ? s.x + s.w - 12 : cxm, anchor = al === 'left' ? 'start' : al === 'right' ? 'end' : 'middle';
-    lines.forEach((l, i) => out.push(`<text x="${tx}" y="${r2(top + title.size * 0.86 + i * lh)}" text-anchor="${anchor}" ${title.a}>${esc(l)}</text>`));
-    subs.forEach((l, i) => out.push(`<text x="${tx}" y="${r2(top + lines.length * lh + sub.size + 3 + i * slh)}" text-anchor="${anchor}" ${sub.a}>${esc(l)}</text>`));
+    // a line with runs ({muted: ...}, a chip) is laid out run by run; a plain one is one text, as it always was
+    const tBase: RunBase = { font: title.font, size: title.size, weight: title.weight, color: p['title.color'] ?? 'ink', spacing: title.spacing, italic: p['title.italic'] === '1' };
+    const sBase: RunBase = { font: sub.font, size: sub.size, weight: sub.weight, color: p['sub.color'] ?? 'muted', spacing: sub.spacing, italic: p['sub.italic'] === '1' };
+    lines.forEach((l, i) => {
+      const y = r2(top + title.size * 0.86 + i * lh);
+      out.push(needsRuns(look, l) ? runsSvg(look, l, tx, y, anchor, tBase) : `<text x="${tx}" y="${y}" text-anchor="${anchor}" ${title.a}>${esc(l)}</text>`);
+    });
+    subs.forEach((l, i) => {
+      const y = r2(top + lines.length * lh + sub.size + 3 + i * slh);
+      out.push(needsRuns(look, l) ? runsSvg(look, l, tx, y, anchor, sBase) : `<text x="${tx}" y="${y}" text-anchor="${anchor}" ${sub.a}>${esc(l)}</text>`);
+    });
+    if (p.value) out.push(drawValue(look, s, r2(top + title.size * 0.86)));
   }
   return out.join('\n');
+}
+
+// value="..." on a box: a figure or note at the right end of the name's first line.
+function drawValue(look: Look, s: Shape, y: number): string {
+  const v = textAttrs(look, s.p, 'value.', { font: 'mono', size: 9, weight: 400, color: 'muted' });
+  const base: RunBase = { font: v.font, size: v.size, weight: v.weight, color: s.p['value.color'] ?? 'muted', spacing: v.spacing };
+  const x = s.x + s.w - CARD_PAD, t = s.p.value!;
+  return needsRuns(look, t) ? runsSvg(look, t, x, y, 'end', base) : `<text x="${x}" y="${y}" text-anchor="end" ${v.a}>${esc(t)}</text>`;
+}
+
+// kicker="..." on a box: a small caps line at its top left (after the tag, when it has one), as diagram-design heads a card.
+function drawKicker(look: Look, s: Shape, tb: { x: number; y: number; h: number } | null): string {
+  const k = textAttrs(look, s.p, 'kicker.', { font: 'mono', size: 8, weight: 400, color: look.colors.has('soft') ? 'soft' : 'muted' });
+  const caps = s.p['kicker.caps'] !== '0', spacing = s.p['kicker.spacing'] === undefined ? ` letter-spacing="${r2(0.12 * k.size)}"` : '';
+  const x = tb ? s.x + tb.x + tagWidth(look, s.p) + 6 : s.x + CARD_PAD;
+  const y = tb ? r2(s.y + tb.y + tb.h / 2 + k.size * 0.36) : s.y + 15;
+  return `<text x="${x}" y="${y}" ${k.a}${spacing}>${esc(caps ? s.p.kicker!.toUpperCase() : s.p.kicker!)}</text>`;
+}
+
+// tag.tr=, tag.bl= and tag.br=: more corner tags, at the top right and the bottom corners, drawn like the tag.
+function cornerTags(look: Look, s: Shape): string[] {
+  const out: string[] = [], p = s.p;
+  const t = textAttrs(look, p, 'tag.', { font: 'mono', size: 7, weight: 400, color: 'muted' }), h = Math.max(12, Math.ceil(t.size + 4));
+  for (const corner of ['tr', 'bl', 'br']) {
+    const v = p['tag.' + corner];
+    if (!v) continue;
+    const w = tagWidth(look, { ...p, tag: v });
+    const x = corner === 'bl' ? s.x + 8 : s.x + s.w - 8 - w, y = corner === 'tr' ? s.y + 8 : s.y + s.h - 8 - h;
+    out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="none" stroke="${col(look, p['tag.border'] ?? 'muted/0.4')}" stroke-width="0.8"/>`);
+    out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + t.size * 0.36)}" text-anchor="middle" ${t.a}>${esc(v)}</text>`);
+  }
+  return out;
+}
+
+// A card's name, second line and rows, left-aligned from its top (see layoutCard). A row is a line of text in its
+// text style (style=, sans 10 by default), with an optional second "value" at the right end; --- is a hairline.
+function drawCard(look: Look, s: Shape, title: ReturnType<typeof textAttrs>): string[] {
+  const p = s.p, out: string[] = [], x = s.x + CARD_PAD, x2 = s.x + s.w - CARD_PAD;
+  const sub = textAttrs(look, p, 'sub.', { font: 'mono', size: 9, weight: 400, color: 'muted' });
+  const lines = s.text ? (p['title.caps'] === '1' ? s.text.toUpperCase() : s.text).split('\n') : [];
+  const lh = Math.round(title.size * 1.17), slh = Math.round(sub.size * 1.3), top = cardTop(s);
+  const tBase: RunBase = { font: title.font, size: title.size, weight: title.weight, color: p['title.color'] ?? 'ink', spacing: title.spacing };
+  const sBase: RunBase = { font: sub.font, size: sub.size, weight: sub.weight, color: p['sub.color'] ?? 'muted', spacing: sub.spacing };
+  lines.forEach((l, i) => out.push(runsSvgOr(look, l, x, r2(top + title.size * 0.86 + i * lh), tBase, title.a)));
+  (p.sub ? p.sub.split('\n') : []).forEach((l, i) => out.push(runsSvgOr(look, l, x, r2(top + lines.length * lh + sub.size + 3 + i * slh), sBase, sub.a)));
+  if (p.value && lines.length) out.push(drawValue(look, s, r2(top + title.size * 0.86)));
+  for (const r of s.rows ?? []) {
+    if (r.kind === 'rule') {
+      const y = r2(r.y + r.h / 2);
+      out.push(`<line x1="${x}" y1="${y}" x2="${x2}" y2="${y}" stroke="${col(look, p.rule ?? 'ink/0.12')}" stroke-width="0.8"/>`);
+      continue;
+    }
+    const rp = rowStyle(look, r), a = textAttrs(look, rp, '', { font: 'sans', size: 10, weight: 500, color: 'ink' });
+    const base: RunBase = { font: a.font, size: a.size, weight: a.weight, color: rp.color ?? 'ink', spacing: a.spacing, italic: rp.italic === '1' };
+    const y = r2(r.y + a.size * 1.05), caps = (t: string) => (rp.caps === '1' ? t.toUpperCase() : t);
+    if (r.cells[0]) out.push(runsSvgOr(look, caps(r.cells[0]), x, y, base, a.a));
+    if (r.cells[1]) {
+      const v = { ...base, color: rp['value.color'] ?? 'muted', weight: 400 };
+      out.push(needsRuns(look, r.cells[1]) ? runsSvg(look, r.cells[1], x2, y, 'end', v) : `<text x="${x2}" y="${y}" text-anchor="end" ${a.a.replace(/fill="[^"]*"/, () => `fill="${col(look, v.color)}"`).replace(/ font-weight="[^"]*"/, '')}>${esc(r.cells[1])}</text>`);
+    }
+  }
+  return out;
+}
+
+// One left-aligned line: with its runs when it has any, else a plain text with the given attributes.
+function runsSvgOr(look: Look, l: string, x: number, y: number, base: RunBase, attrs: string): string {
+  return needsRuns(look, l) ? runsSvg(look, l, x, y, 'start', base) : `<text x="${x}" y="${y}" ${attrs}>${esc(l)}</text>`;
 }
 
 // hop=1: where a line crosses another line's straight run at right angles it bumps over it in a half circle of
@@ -580,9 +665,7 @@ function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number, ho
 
 // How tall a shape's title and sub lines are together.
 export function textBlock(s: Shape, titleSize: number): number {
-  const p = s.p, subSize = num(p['sub.size'], 9), subs = p.sub ? p.sub.split('\n').length : 0;
-  const lines = s.text ? s.text.split('\n').length : 0;
-  return lines * Math.round(titleSize * 1.17) + (subs ? subSize + 7 + (subs - 1) * Math.round(subSize * 1.3) : 0);
+  return textBlockOf(s.text, s.p, titleSize);
 }
 
 // Where a corner tag and the text under it sit on a shape. The tag keeps clear of the outline (further
@@ -842,7 +925,11 @@ export function drawText(look: Look, t: TextEl): string {
   const x0 = boxed ? t.ax + (al === 'center' ? bw / 2 : al === 'right' ? bw : 0) : t.ax;
   const rot = turnOf(t.p);
   const lines = t.lines ?? t.text.split('\n'), blend = blendOf(t.p), y0 = t.ay + num(t.p.dy, 0);
-  let body = lines.map((l, i) => `<text x="${x0}" y="${r2(y0 + i * a.size * 1.3)}"${anchor} ${a.a}${blend}>${esc(l)}</text>`).join('\n');
+  // a line with runs, or a text whose style is a chip (a badge), is laid out run by run
+  const base: RunBase = { font: a.font, size: a.size, weight: a.weight, color: t.p.color ?? 'ink', spacing: a.spacing, italic: t.p.italic === '1' };
+  let body = lines.map((l, i) => needsRuns(look, l, t.p)
+    ? runsSvg(look, l, x0, r2(y0 + i * a.size * 1.3), ta, base, blend, t.p)
+    : `<text x="${x0}" y="${r2(y0 + i * a.size * 1.3)}"${anchor} ${a.a}${blend}>${esc(l)}</text>`).join('\n');
   if (t.p.echo && t.p.echo !== 'none') {
     // echo=colour prints the text a second time underneath, a little off (echo.dx, echo.dy)
     const dx = num(t.p['echo.dx'], 3), dy = num(t.p['echo.dy'], 3), ea = a.a.replace(/fill="[^"]*"/, () => `fill="${col(look, t.p.echo)}"`);

@@ -1,7 +1,8 @@
 // Geometry and reference checks. Messages are written for an agent to act on.
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
-import { textWidth, turnOf, turnPt } from './scene.ts';
+import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD } from './scene.ts';
+import { needsRuns, runsWidth, plainText } from './runs.ts';
 import { segHits } from './router.ts';
 import { iconBox, tagLayout, textBlock, legible } from './render.ts';
 import { chartMarks } from './chart.ts';
@@ -117,8 +118,10 @@ export function check(sc: Scene): Issue[] {
     if (s.text && p['title.pos'] !== 'top') {
       const size = num(p['title.size'], 12), ib = iconBox(s), room = (s.shape === 'diamond' || s.shape === 'ellipse' ? s.w * 0.72 : s.w - 16) - (ib?.block ? ib.block + 4 : ib && ib.dx ? ib.size + 8 + 8 : 0);
       for (const l of s.text.split('\n')) {
-        const tw = textWidth(l, size, p['title.font'] ?? 'sans', num(p['title.weight'], 600), num(p['title.spacing'], 0));
-        if (tw > room) warn(s.line, `text "${l}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${Math.round(room)}pt of room); widen it or break the line with \\n`);
+        // a line with runs is measured as drawn, run by run; a plain one by the usual generous guess
+        const font = p['title.font'] ?? 'sans', weight = num(p['title.weight'], 600), spacing = num(p['title.spacing'], 0);
+        const tw = needsRuns(sc.look, l) ? runsWidth(sc.look, l, { font, size, weight, color: 'ink', spacing }) : textWidth(l, size, font, weight, spacing);
+        if (tw > room) warn(s.line, `text "${plainText(sc.look, l)}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${Math.round(room)}pt of room); widen it or break the line with \\n`);
       }
     }
     const ic = iconBox(s);
@@ -128,8 +131,9 @@ export function check(sc: Scene): Issue[] {
       if (s.h < need) warn(s.line, `the icon and text of ${s.id} need ${need}pt of height; make it taller or use icon.pos=left`);
     } else if (ic && ic.size + 8 > Math.min(s.w, s.h) && s.style !== 'icon') warn(s.line, `the ${ic.size}pt icon does not fit in ${s.id}; make the box bigger or set icon.size=`);
     for (const l of p.sub ? p.sub.split('\n') : []) {
-      const tw = textWidth(l, num(p['sub.size'], 9), p['sub.font'] ?? 'mono', 400, 0);
-      if (tw > s.w - 12) warn(s.line, `sub text "${l}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${s.w - 12}pt of room)`);
+      const sz = num(p['sub.size'], 9), font = p['sub.font'] ?? 'mono';
+      const tw = needsRuns(sc.look, l) ? runsWidth(sc.look, l, { font, size: sz, weight: 400, color: 'muted', spacing: 0 }) : textWidth(l, sz, font, 400, 0);
+      if (tw > s.w - 12) warn(s.line, `sub text "${plainText(sc.look, l)}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${s.w - 12}pt of room)`);
     }
     if (p.tag && (s.text || p.sub) && p['title.pos'] !== 'top' && !s.rows && s.shape !== 'chart') {
       // the same layout the renderer uses; short of room, say how tall the box would need to be
@@ -137,6 +141,24 @@ export function check(sc: Scene): Issue[] {
       const fits = (h: number) => tagLayout({ ...s, h }, sc.look, block, size, s.y + h / 2).fits;
       let need = Math.ceil(s.h / 4) * 4; while (!fits(need) && need < s.h + 400) need += 4;
       if (!fits(s.h)) warn(s.line, `the tag "${p.tag}" sits on the text of ${s.id}; make it at least ${need}pt tall or drop the tag`);
+    }
+    if (p.value && p['tag.tr']) warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
+    if (p.kicker && !isCard(s) && (s.text || p.sub)) {
+      const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;
+      if (s.h < need) warn(s.line, `the kicker and text of ${s.id} need ${need}pt of height; make it taller`);
+    }
+    if (isCard(s)) {
+      // each row must fit between the card's sides, its value (the second text) included
+      for (const r of s.rows!) {
+        if (r.kind === 'rule' || !r.cells[0]) continue;
+        const rp = rowStyle(sc.look, r), size = num(rp.size, 10), font = rp.font ?? 'sans', weight = num(rp.weight, 500), spacing = num(rp.spacing, 0);
+        const base = { font, size, weight, color: 'ink', spacing };
+        const w = (t: string) => (needsRuns(sc.look, t) ? runsWidth(sc.look, t, base) : textWidth(t, size, font, weight, spacing));
+        const tw = w(r.cells[0]) + (r.cells[1] ? w(r.cells[1]) + 8 : 0), room = s.w - CARD_PAD * 2;
+        if (tw > room) warn(s.line, `the row "${plainText(sc.look, r.cells[0])}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${room}pt of room); widen it or shorten the row`);
+      }
+      const last = s.rows![s.rows!.length - 1], need = Math.ceil((last.y + last.h + 8 - s.y) / 4) * 4;
+      if (s.h < need) warn(s.line, `the rows of ${s.id} need ${need}pt of height; make it ${s.w}x${need}`);
     }
   }
 
