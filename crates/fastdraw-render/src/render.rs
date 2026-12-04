@@ -999,7 +999,7 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
             weight: t.weight,
             color: g(p, "title.color").unwrap_or("ink").to_string(),
             spacing: t.spacing,
-            italic: false,
+            italic: g(p, "title.italic") == Some("1"),
         };
         for (i, l) in tl.iter().enumerate() {
             let y = r2(hy - (head_h - kh) / 2.0
@@ -1173,7 +1173,7 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
                     weight: base.weight,
                     color: colour.to_string(),
                     spacing: base.spacing,
-                    italic: false,
+                    italic: g(p, "cell.italic") == Some("1"),
                 };
                 let anchor = if mid { "middle" } else { "start" };
                 out.push(runs_svg(look, cell, cx, cy, Some(anchor), &rb, "", None));
@@ -1961,7 +1961,7 @@ fn draw_value(look: &Look, s: &Shape, y: f64) -> String {
         weight: v.weight,
         color: g(&s.p, "value.color").unwrap_or("muted").to_string(),
         spacing: v.spacing,
-        italic: false,
+        italic: g(&s.p, "value.italic") == Some("1"),
     };
     let x = s.x + s.w - CARD_PAD;
     let t = g(&s.p, "value").unwrap_or("");
@@ -2150,7 +2150,7 @@ fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
         weight: title.weight,
         color: g(p, "title.color").unwrap_or("ink").to_string(),
         spacing: title.spacing,
-        italic: false,
+        italic: g(p, "title.italic") == Some("1"),
     };
     let s_base = RunBase {
         font: sub.font.clone(),
@@ -2158,7 +2158,7 @@ fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
         weight: sub.weight,
         color: g(p, "sub.color").unwrap_or("muted").to_string(),
         spacing: sub.spacing,
-        italic: false,
+        italic: g(p, "sub.italic") == Some("1"),
     };
     for (i, l) in lines.iter().enumerate() {
         out.push(runs_svg_or(
