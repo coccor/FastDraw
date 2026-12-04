@@ -86,6 +86,12 @@ test('fastdraw render --look and --dark', () => {
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /d-dark\.png .*look sketch-dark/, 'a look that ships draws its dark image with its dark version');
 
+  // look reference shipped in 0.7.0 and stands for the built-in look now: its dark image is Night's
+  writeFileSync(f, 'look reference\na: node "A" at 40,40\n');
+  r = fastdraw('render', f, '--dark', '--scale', '1');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /d-dark\.png .*look night/);
+
   writeFileSync(join(dir, 'bare.look'), 'color paper #ffffff\nstyle node shape=rect');
   writeFileSync(f, 'look "./bare.look"\na: node "A" at 40,40\n');
   r = fastdraw('render', f, '--dark');
