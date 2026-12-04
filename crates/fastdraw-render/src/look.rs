@@ -403,10 +403,7 @@ pub fn parse_look(src: &str, path: &str) -> Look {
                 // dark night | dark "./team-night.look": the look `fastdraw render --dark` uses for the dark image
                 let v = rest.first().map(|t| t.v.as_str()).filter(|v| !v.is_empty());
                 match v {
-                    Some(v)
-                        if rest.len() == 1
-                            && (bundled_looks().contains_key(v) || ends_with_look(v)) =>
-                    {
+                    Some(v) if rest.len() == 1 && (is_bundled_look(v) || ends_with_look(v)) => {
                         look.dark = Some(v.to_string());
                     }
                     _ => {
@@ -1092,6 +1089,9 @@ mod tests {
             &bundled_look("night").unwrap()
         ));
         assert!(bundled_look_source("reference").is_none());
+        // a team look copied from 0.7.0's reference look names its dark version by the old name
+        let team = parse_look("dark reference-dark\n", "team");
+        assert!(team.issues.is_empty() && team.dark.as_deref() == Some("reference-dark"));
         let (a, b) = (
             bundled_look("night").unwrap(),
             bundled_look("night").unwrap(),

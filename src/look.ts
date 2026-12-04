@@ -104,7 +104,7 @@ export function parseLook(src: string, path = 'look'): Look {
     if (head.v === 'dark') {
       // dark night | dark "./team-night.look": the look `fastdraw render --dark` uses for the dark image
       const v = rest[0]?.v;
-      if (!v || rest.length > 1 || !(Object.hasOwn(BUNDLED_LOOKS, v) || /\.look$/i.test(v))) err(`dark needs one look: the name of a look that ships with FastDraw or a path to a .look file, e.g. dark night or dark "./team-night.look" (named looks: ${Object.keys(BUNDLED_LOOKS).join(', ')})`);
+      if (!v || rest.length > 1 || !(isBundledLook(v) || /\.look$/i.test(v))) err(`dark needs one look: the name of a look that ships with FastDraw or a path to a .look file, e.g. dark night or dark "./team-night.look" (named looks: ${Object.keys(BUNDLED_LOOKS).join(', ')})`);
       else look.dark = v;
       continue;
     }
