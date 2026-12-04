@@ -60,7 +60,10 @@ test('darkLookOf follows the dark line, from the look file\'s folder', () => {
 test('the kind guides are retired: guide list and a former kind say where choosing what to draw went', () => {
   let r = fastdraw('guide', 'list');
   assert.equal(r.code, 0);
-  assert.match(r.out, /retired in fastdraw 0\.8.*npx skills add coccor\/fastdraw/);
+  assert.match(r.out, /retired in fastdraw 0\.8.*plugins\/fastdraw\/skills\/fastdraw/);
+  // an agent reads this: it tells the person how to update the skill instead of installing it itself
+  assert.match(r.out, /Do not install or update it yourself: tell the person/);
+  assert.doesNotMatch(r.out, /npx skills add/);
   r = fastdraw('guide', 'flowchart');
   assert.equal(r.code, 1);
   assert.match(r.out, /no guide called "flowchart"\. Topics: look\. The guides for each kind of diagram were retired/);

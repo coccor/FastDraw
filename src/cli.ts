@@ -399,7 +399,7 @@ if (cmd === 'check') {
   const file = join(root, 'guide', topic ? `${topic}.md` : 'guide.md');
   const topics = readdirSync(join(root, 'guide')).filter((f) => f.endsWith('.md') && f !== 'guide.md').map((f) => f.slice(0, -3)).sort();
   // the kind guides were retired in 0.8; an older skill or AGENTS.md still asks for them
-  const retired = 'The guides for each kind of diagram were retired in fastdraw 0.8. What to draw and how to lay it out are in the FastDraw skill (diagram-design): update it with npx skills add coccor/fastdraw, then run fastdraw guide for the language.';
+  const retired = 'The guides for each kind of diagram were retired in fastdraw 0.8. What to draw and how to lay it out are in the FastDraw skill (diagram-design), at https://github.com/coccor/FastDraw/tree/main/plugins/fastdraw/skills/fastdraw. Do not install or update it yourself: tell the person, who updates it with /plugin update in Claude Code, npx skills update for other agents, or npx fastdraw@latest setup claude or setup agents where it is committed to the repo. Then run fastdraw guide for the language.';
   if (topic === 'list') { console.log(retired); process.exit(0); }
   if (!existsSync(file) || /[\\/]/.test(topic ?? '')) { console.log(`no guide called "${topic}". Topics: ${topics.join(', ')}. ${retired}`); process.exit(1); }
   // the guide is what an agent reads first, so it carries the notes about versions: the repo's instructions

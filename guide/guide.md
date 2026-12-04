@@ -4,7 +4,7 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 ## How to work
 
-This guide is the language: how to write a `.fdraw` file, check it and render it. What to draw, how to lay it out, how big to make it and how to review it are in FastDraw's skill, which is diagram-design by Cathryn Lavery with FastDraw as its output. Install it with `npx skills add coccor/fastdraw` (or in Claude Code `/plugin install fastdraw --marketplace coccor/fastdraw`); without it, read its `SKILL.md` and the references it points to at https://github.com/coccor/FastDraw/tree/main/plugins/fastdraw/skills/fastdraw and follow them.
+This guide is the language: how to write a `.fdraw` file, check it and render it. What to draw, how to lay it out, how big to make it and how to review it are in FastDraw's skill, which is diagram-design by Cathryn Lavery with FastDraw as its output. If it is not installed, do not install it yourself: tell the person, who can add it in Claude Code with `/plugin install fastdraw --marketplace coccor/fastdraw`, for other agents with `npx skills add coccor/fastdraw`, or committed to the repo with `npx fastdraw@latest setup claude` or `setup agents`. Meanwhile read its `SKILL.md` and the references it points to at https://github.com/coccor/FastDraw/tree/main/plugins/fastdraw/skills/fastdraw and follow them.
 
 1. To create or change a look (how styles are drawn), run `fastdraw guide look` instead of the steps below.
 2. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. A diagram with no `look` line uses the built-in look, diagram-design's: run `fastdraw sizes` with no file to see it.
