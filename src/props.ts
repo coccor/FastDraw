@@ -3,10 +3,10 @@
 const PROPS = new Set([
   'align', 'anchor', 'axis.color', 'axis.font', 'axis.italic', 'axis.size', 'axis.spacing', 'axis.weight',
   'bar.radius', 'bar.tint', 'bar.width', 'bend', 'blend', 'cap', 'caps', 'casing', 'casing.width', 'cell.color',
-  'cell.font', 'cell.gap', 'cell.italic', 'cell.pad', 'cell.size', 'cell.spacing', 'cell.weight', 'chip', 'color',
+  'cell.font', 'cell.gap', 'cell.italic', 'cell.pad', 'cell.size', 'cell.spacing', 'cell.weight', 'chip', 'chip.border', 'chip.gap', 'chip.h', 'chip.min', 'chip.pad', 'chip.radius', 'chip.sw', 'color',
   'corners', 'corners.color', 'corners.size', 'dash', 'depth', 'depth.fill', 'depth.stroke', 'detail.color', 'dots',
   'double', 'double.sw', 'dy', 'echo', 'echo.dx', 'echo.dy', 'fill', 'font', 'from', 'ghost', 'ghost.color',
-  'ghost.font', 'ghost.italic', 'ghost.size', 'ghost.spacing', 'ghost.weight', 'grid', 'grid.color', 'h', 'halftone',
+  'ghost.font', 'ghost.italic', 'ghost.size', 'ghost.spacing', 'ghost.weight', 'grid', 'group', 'grid.color', 'h', 'halftone',
   'halftone.gap', 'halftone.r', 'hatch', 'hatch.gap', 'hatch.sw', 'head', 'head.color', 'head.fill', 'head.h',
   'head.len', 'head.r', 'head.size', 'head.width', 'hop', 'icon', 'icon.bg', 'icon.bg.shadow', 'icon.bg.shadow.dx',
   'icon.bg.shadow.dy', 'icon.bg.shadow.size', 'icon.bg.shape', 'icon.bg.size', 'icon.block', 'icon.block.w',

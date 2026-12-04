@@ -31,7 +31,12 @@ const corners = (b: Box, turn = 0): Pt[] => {
 // slope, inside a curve), so a thing there is not on it. A closed arc (a slice) and a turned shape keep their box:
 // a slice fills most of it, and a turned polygon is rare enough that the box's extra caution costs little. A smoothed
 // polygon is measured by its straight corners, which its curve stays close to.
+const outlines = new WeakMap<Shape, Pt[] | null>();
 function outline(s: Shape): Pt[] | null {
+  if (!outlines.has(s)) outlines.set(s, makeOutline(s));
+  return outlines.get(s)!;
+}
+function makeOutline(s: Shape): Pt[] | null {
   if (turned(s)) return null;
   if (s.poly && s.poly.length > 1) return s.p.open === '1' ? s.poly : [...s.poly, s.poly[0]];
   if (s.shape === 'arc' && s.p.open === '1') {
@@ -56,6 +61,7 @@ function inOutline(o: Pt[], p: Pt): boolean {
 function meets(b: Box, bTurn: number, s: Shape, pad: number): boolean {
   const o = bTurn ? null : outline(s);
   if (o) {
+    if (!inter(b, s, pad)) return false; // the outline is inside the shape's box
     const r = inset(b, pad);
     if (o.slice(1).some((q, i) => segHits(o[i], q, r))) return true;
     return !(s.p.open === '1') && inOutline(o, { x: r.x + r.w / 2, y: r.y + r.h / 2 });
@@ -142,6 +148,10 @@ export function check(sc: Scene): Issue[] {
     // one beside a slope or inside a curve is clear of it, though both are inside its box
     const oa = outline(a), ob = outline(b);
     if (oa || ob) {
+      if (!inter(a, b, 0.5)) continue; // each outline lies inside its own box
+      // an outline shape inside another's box is drawn in it (a sparkline in a card, a gauge's two arcs), as a box
+      // inside a box is below; a chart is not a container, as there
+      if ((oa && contains(b, a) && b.shape !== 'chart') || (ob && contains(a, b) && a.shape !== 'chart')) continue;
       const crosses = (o: Pt[] | null, r: Box) => !!o && o.slice(1).some((q, i) => segHits(o[i], q, inset(r, 0.5)));
       if (crosses(oa, b) || crosses(ob, a)) warn(b.line, `${b.id} overlaps ${a.id}; move one of them`);
       continue;
@@ -308,7 +318,9 @@ export function check(sc: Scene): Issue[] {
         const end = c.pts[from];
         let k = from;
         while (k + step >= 0 && k + step < c.pts.length && Math.hypot(c.pts[k].x - end.x, c.pts[k].y - end.y) < 8) k += step;
-        const dx = end.x - c.pts[k].x, dy = end.y - c.pts[k].y, len = Math.hypot(dx, dy) || 1, n = INWARD[e.side];
+        const dx = end.x - c.pts[k].x, dy = end.y - c.pts[k].y, len = Math.hypot(dx, dy) || 1;
+        // on a turned shape the side faces the way the scene turned the end's direction to
+        const n = e.dir ? { x: -e.dir.x, y: -e.dir.y } : INWARD[e.side];
         if ((dx * n.x + dy * n.y) / len < 0.5) warn(c.line, `the arrowhead of ${name(c)} meets the ${e.side} side of ${e.id} almost along it, so the box covers it; drop bend= or make it smaller, or end the line on another side`);
       }
     }
@@ -376,7 +388,7 @@ export function check(sc: Scene): Issue[] {
 
   for (const t of sc.texts) {
     const [tb, tt] = textFrame(t), tc = corners(tb, tt);
-    for (const s of front) if (!tiny(s) && s.shape !== 'chart' && s.p.overlap !== 'ok' && t.p.overlap !== 'ok' && meets(tb, tt, s, 1) && !tc.every((p) => holds(s, p))) warn(t.line, `text ${t.id} overlaps ${s.id}`);
+    for (const s of front) if (!tiny(s) && s.shape !== 'chart' && s.p.overlap !== 'ok' && t.p.overlap !== 'ok' && meets(tb, tt, s, 1) && !tc.every((p) => (tt ? hasPtIn(s, p) : holds(s, p)))) warn(t.line, `text ${t.id} overlaps ${s.id}`);
     // a text in the empty part of a chart names a line or a point; one on a bar or a dot is in the way of the data
     for (const s of front) if (s.shape === 'chart' && !turned(s) && s.p.overlap !== 'ok' && t.p.overlap !== 'ok' && chartMarks(s).some((m) => meets(tb, tt, { ...s, ...m, p: {} }, 1))) warn(t.line, `text ${t.id} sits on the bars or dots of chart ${s.id}; move it to a clear part of the chart or outside it`);
     for (const o of sc.texts) if (o.line > t.line && inter(t, o, 1) && t.p.overlap !== 'ok' && o.p.overlap !== 'ok') warn(o.line, `text ${o.id} overlaps text ${t.id}`);

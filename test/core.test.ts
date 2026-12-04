@@ -1265,3 +1265,16 @@ test('check: a property one slip from a known one is hinted with the key it like
   // a key near nothing, a legend's entries and the corner keys are not hinted
   assert.doesNotMatch(msgs('n: node "N" at 40,40 mykey=1 tag.tr.fill=accent fill.2=ink\nlegend at 40,200 like.n="N" swatch.ink="Ink" node="Node"\n'), /not a property/);
 });
+
+test('check: a polygon or arc drawn inside a box, a turned text by a slope and a curve into a turned shape are not reported (round 24)', () => {
+  const msgs = (b: string) => check(scene(b)).map((i) => i.msg).join('\n');
+  // a sparkline in a card, and a gauge's two arcs in one box, are drawn in them
+  assert.doesNotMatch(msgs('kpi: node "Revenue" sub="+12% QoQ" at 40,40 240x120\nspark: polygon at 64,100 points=0,24;40,12;80,18;120,0;160,8 open=1 stroke=accent sw=1.5\n'), /spark overlaps kpi/);
+  assert.doesNotMatch(msgs('track: arc at 40,40 120x120 open=1 from=225 to=495\nval: arc at 40,40 120x120 open=1 from=225 to=380\n'), /overlaps/);
+  // a turned text above a slope, inside its box but clear of the line
+  assert.doesNotMatch(msgs('trend: polygon at 60,40 points=0,120;80,60;160,90;240,0 open=1 stroke=accent sw=2\ntext "peak" at 200,100 rotate=-45\n'), /overlaps trend/);
+  // a curve into a turned shape arrives square to its turned side
+  for (const r of [90, 180]) assert.doesNotMatch(msgs(`a: node "A" at 40,60\nd: node "D" at 260,240 rotate=${r}\na -> d route=curve\n`), /almost along it/, `rotate=${r}`);
+  // and a polygon that crosses a box is still reported
+  assert.match(msgs('n: node "N" at 40,40\nz: polygon at 100,20 points=0,0;120,120 open=1\n'), /overlaps/);
+});

@@ -372,7 +372,16 @@ function coverageReport(): number {
   for (const k of [...keys].sort()) add(`prop ${k}`, usedKey(k));
   // check's list of known properties (src/props.ts) must hold every key the code reads, or its "did you mean" hint
   // could send a writer away from a key that works
-  const unlisted = [...keys].filter((k) => !k.endsWith('.*') && !knownProp(k.replace(/\.N$/, '.0')));
+  // the "did you mean" hint must know every key read anywhere, or it tells an agent to rename one that works: a chip's
+  // keys are read in runs.ts as c['chip.pad'], and the editor reads x.p.group; these are not parity entries, as the
+  // Rust port draws chips from the same rows and has no editor
+  const more = new Set(keys);
+  for (const m of src('runs.ts').matchAll(/\bc\[\s*'([^']+)'\s*\]/g)) more.add(m[1]);
+  for (const f of readdirSync(join(root, 'editor', 'src'), { recursive: true }) as string[]) {
+    if (!/\.tsx?$/.test(f)) continue;
+    for (const m of readFileSync(join(root, 'editor', 'src', f), 'utf8').matchAll(/\b\w+\.p\??\.(group)\b/g)) more.add(m[1]);
+  }
+  const unlisted = [...more].filter((k) => !k.endsWith('.*') && !knownProp(k.replace(/\.N$/, '.0')));
   for (const k of [...canvasKeys].sort()) add(`canvas ${k}`, seen.canvas.has(k));
 
   // (b) look statements: every head parseLook knows, dark by name and by path, and style's extends and kinds
