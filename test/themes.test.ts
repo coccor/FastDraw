@@ -7,7 +7,7 @@ import { buildScene } from '../src/scene.ts';
 import { inTheme } from '../editor/src/landing/inTheme.ts';
 
 test('every look in the menu has a dark version, and the dark versions are not in the menu', () => {
-  assert.deepEqual(menuLookNames(), [null, 'reference', 'shade', 'sketch', 'whiteboard']);
+  assert.deepEqual(menuLookNames(), [null, 'classic', 'shade', 'sketch', 'whiteboard']);
   for (const n of menuLookNames()) {
     const l = n === null ? defaultLook() : bundledLook(n)!;
     assert.ok(l.dark && isDarkVersion(l.dark), `${n ?? 'built-in'} names a dark version`);

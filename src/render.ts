@@ -261,7 +261,7 @@ function drawLegend(look: Look, s: Shape): string {
     if (e.kind === 'line') {
       const sw = Math.min(num(sp.sw, 1.2), 1.6), stroke = col(look, sp.stroke ?? 'muted');
       const mk = sp.head === 'none' || sp.route === 'straight' ? 'none' : sp.head ?? 'arrow', head = mk !== 'none';
-      const hm = marker(mk, { x: e.x + 28, y: y - 3 }, { x: e.x, y: y - 3 }, sw, stroke, col(look, look.canvas.paper ?? 'paper'));
+      const hm = marker(mk, { x: e.x + 28, y: y - 3 }, { x: e.x, y: y - 3 }, sw, stroke, col(look, look.canvas.paper ?? 'paper'), 1, stroke, headDims(sp));
       const dash = sp.dash && sp.dash !== 'none' ? ` stroke-dasharray="${esc(sp.dash)}"` : '';
       out.push(R.amt ? sketchSvg(`M ${e.x},${y - 3} L ${r2(e.x + 28 - hm.trim)},${y - 3}`, `fill="none" stroke="${stroke}" stroke-width="${sw}"${dash}`, R.amt * 0.6)
         : `<line x1="${e.x}" y1="${y - 3}" x2="${r2(e.x + 28 - hm.trim)}" y2="${y - 3}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`);
@@ -525,7 +525,28 @@ export function drawShape(look: Look, s: Shape): string {
   return out.join('\n');
 }
 
-function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number): string {
+// hop=1: where a line crosses another line's straight run at right angles it bumps over it in a half circle of
+// this radius (diagram-design's bridge). Both runs keep this far plus 8 clear of their ends, so a hop never meets
+// a bend, a head or a box edge. The author puts it on the less important of the two lines.
+const HOP = 8;
+function hopsOf(c: Conn, all: Conn[]): Pt[] {
+  if (c.p.hop !== '1' || c.curve) return [];
+  const runs = (pts: Pt[]) => pts.slice(1).map((b, i) => [pts[i], b] as const).filter(([a, b]) => (a.x === b.x) !== (a.y === b.y));
+  const inside = (u: number, v: number, w: number) => w > Math.min(u, v) + HOP + 8 && w < Math.max(u, v) - HOP - 8;
+  const mine = runs(c.pts), out: Pt[] = [];
+  for (const o of all) {
+    if (o === c || o.curve) continue;
+    for (const [p, q] of runs(o.pts)) for (const [a, b] of mine) {
+      const flat = a.y === b.y;
+      if (flat === (p.y === q.y)) continue;
+      const x = flat ? p.x : a.x, y = flat ? a.y : p.y;
+      if (flat ? inside(a.x, b.x, x) && inside(p.y, q.y, y) : inside(a.y, b.y, y) && inside(p.x, q.x, x)) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number, hops: Pt[] = []): string {
   const P = pts.map((p) => ({ ...p }));
   const trim = (i: number, j: number, by: number) => {
     const dx = P[j].x - P[i].x, dy = P[j].y - P[i].y, len = Math.hypot(dx, dy);
@@ -536,6 +557,17 @@ function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number): s
   let d = `M ${r2(P[0].x)},${r2(P[0].y)}`;
   for (let i = 1; i < P.length; i++) {
     const cur = P[i], prev = P[i - 1], next = P[i + 1];
+    // the hops on this run, nearest first: a horizontal run bumps up, a vertical one to the left
+    const flat = prev.y === cur.y, len = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+    if (hops.length && len) {
+      const ux = (cur.x - prev.x) / len, uy = (cur.y - prev.y) / len;
+      const on = hops.filter((h) => (flat ? h.y === prev.y && (h.x - prev.x) * ux > 0 && (cur.x - h.x) * ux > 0 : prev.x === cur.x && h.x === prev.x && (h.y - prev.y) * uy > 0 && (cur.y - h.y) * uy > 0));
+      on.sort((a, b) => Math.hypot(a.x - prev.x, a.y - prev.y) - Math.hypot(b.x - prev.x, b.y - prev.y));
+      for (const h of on) {
+        const sweep = flat ? (ux > 0 ? 1 : 0) : uy > 0 ? 0 : 1;
+        d += ` L ${r2(h.x - ux * HOP)},${r2(h.y - uy * HOP)} A ${HOP} ${HOP} 0 0 ${sweep} ${r2(h.x + ux * HOP)},${r2(h.y + uy * HOP)}`;
+      }
+    }
     if (!next || !radius) { d += ` L ${r2(cur.x)},${r2(cur.y)}`; continue; }
     const l1 = Math.hypot(cur.x - prev.x, cur.y - prev.y), l2 = Math.hypot(next.x - cur.x, next.y - cur.y);
     const r = Math.min(radius, l1 / 2, l2 / 2);
@@ -654,7 +686,11 @@ function outlineClear(s: Shape, x: number, w: number, h: number, from: number, g
 
 // An end marker drawn at tip, pointing away from `from`. trim is how much of the line to cut back so it
 // does not show through the marker.
-function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, paper: string, k = 1, ring2 = stroke): { svg: string; trim: number } {
+// dims: head.len and head.width give the plain and open arrowheads other proportions (10 long, 8 or 10 wide), and
+// head.r the dot's radius (3.5); a look that leaves them out draws the heads as they always were
+type HeadDims = { len?: number; width?: number; r?: number };
+const headDims = (p: Props): HeadDims => ({ len: p['head.len'] ? num(p['head.len'], 10) : undefined, width: p['head.width'] ? num(p['head.width'], 8) : undefined, r: p['head.r'] ? num(p['head.r'], 3.5) : undefined });
+function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, paper: string, k = 1, ring2 = stroke, dims: HeadDims = {}): { svg: string; trim: number } {
   const dx = tip.x - from.x, dy = tip.y - from.y, len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
   // heads are one size whatever the line's weight, so a bold line and a thin one in the same diagram
@@ -673,7 +709,7 @@ function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, pap
   }
   switch (kind) {
     case 'none': return { svg: '', trim: 0 };
-    case 'open': return { svg: `<path d="M ${at(10 * k, 5 * k)} L ${at(0, 0)} L ${at(10 * k, -5 * k)}" ${line}/>`, trim: 0 };
+    case 'open': { const l = dims.len ?? 10, w = dims.width !== undefined ? dims.width / 2 : 5; return { svg: `<path d="M ${at(l * k, w * k)} L ${at(0, 0)} L ${at(l * k, -w * k)}" ${line}/>`, trim: 0 }; }
     // swept back, with a notch where the line goes in
     case 'stealth': return { svg: `<polygon points="${at(0, 0)} ${at(12 * k, 5 * k)} ${at(8 * k, 0)} ${at(12 * k, -5 * k)}" fill="${stroke}"/>`, trim: 8 * k };
     // two heads one behind the other
@@ -691,7 +727,7 @@ function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, pap
     case 'stop': { const r = Math.max(4, sw / 2 + 3); return { svg: `<circle cx="${r2(tip.x)}" cy="${r2(tip.y)}" r="${r}" fill="${paper}" stroke="${ring2}" stroke-width="${Math.max(2, r2(sw * 0.45))}"/>`, trim: 0 }; }
     case 'diamond': return { svg: `<polygon points="${at(0, 0)} ${at(8, 4.5)} ${at(16, 0)} ${at(8, -4.5)}" ${hollow}/>`, trim: 16 };
     case 'diamond-solid': return { svg: `<polygon points="${at(0, 0)} ${at(8, 4.5)} ${at(16, 0)} ${at(8, -4.5)}" fill="${stroke}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`, trim: 16 };
-    case 'dot': return { svg: ring(3.5, 3.5, `fill="${stroke}"`), trim: 3.5 };
+    case 'dot': { const r = dims.r ?? 3.5; return { svg: ring(r, r, `fill="${stroke}"`), trim: r }; }
     case 'circle': return { svg: ring(4, 4, hollow), trim: 8 };
     case 'one': return { svg: bar(8), trim: 0 };
     case 'only-one': return { svg: bar(7) + bar(12), trim: 0 };
@@ -699,7 +735,7 @@ function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, pap
     case 'one-many': return { svg: crow + bar(16), trim: 0 };
     case 'zero-one': return { svg: bar(8) + ring(16, 4, hollow), trim: 0 };
     case 'zero-many': return { svg: crow + ring(17, 4, hollow), trim: 0 };
-    default: return { svg: `<polygon points="${at(0, 0)} ${at(10 * k, 4 * k)} ${at(10 * k, -4 * k)}" fill="${stroke}"/>`, trim: 7 * k };
+    default: { const l = dims.len ?? 10, w = dims.width !== undefined ? dims.width / 2 : 4; return { svg: `<polygon points="${at(0, 0)} ${at(l * k, w * k)} ${at(l * k, -w * k)}" fill="${stroke}"/>`, trim: 0.7 * l * k }; }
   }
 }
 
@@ -750,7 +786,7 @@ function seeThrough(c: string): { solid: string; a: number } | null {
   return a < 1 ? { solid: `rgb(${v[0]},${v[1]},${v[2]})`, a } : null;
 }
 
-function drawConn(look: Look, c: Conn): string {
+function drawConn(look: Look, c: Conn, all: Conn[] = []): string {
   // a line with fewer than two points (a route that simplified down to one) has nothing to draw
   if (c.pts.length < 2) return '';
   const p = c.p, sw = num(p.sw, 1.2), stroke = col(look, p.stroke ?? 'muted');
@@ -762,18 +798,23 @@ function drawConn(look: Look, c: Conn): string {
   // strokes cross, the overlap is no darker than the rest
   const see = seeThrough(stroke), ink = see ? see.solid : stroke;
   const hk = Math.max(0.5, Math.min(num(p['head.size'], 1), 4)), ringCol = p['stop.color'] ? col(look, p['stop.color']) : ink;
-  const head = marker(c.headM, c.pts[n - 1], hFrom, sw, ink, paper, hk, ringCol), tail = marker(c.tailM, c.pts[0], tFrom, sw, ink, paper, hk, ringCol);
+  // head.color draws the ends in their own colour, solid even on a see-through line (a leader's ink dot)
+  const own = p['head.color'] && p['head.color'] !== 'none' ? col(look, p['head.color']) : null, endInk = own ?? ink;
+  const dims = headDims(p);
+  const head = marker(c.headM, c.pts[n - 1], hFrom, sw, endInk, paper, hk, ringCol, dims), tail = marker(c.tailM, c.pts[0], tFrom, sw, endInk, paper, hk, ringCol, dims);
   const d = c.curve
     ? pathD(cutEnd([...cutEnd(c.pts, head.trim)].reverse(), tail.trim).reverse(), 0, 0, 0) // a copy: the scene's own points stay as they are
-    : pathD(c.pts, c.ortho ? num(p.radius, 8) : 0, head.trim, tail.trim);
+    : pathD(c.pts, c.ortho ? num(p.radius, 8) : 0, head.trim, tail.trim, roughOf(p) ? [] : hopsOf(c, all));
   const cap = p.cap === 'round' ? ' stroke-linecap="round" stroke-linejoin="round"' : '';
   const a = `fill="none" stroke="${ink}" stroke-width="${sw}"${p.dash && p.dash !== 'none' ? ` stroke-dasharray="${esc(p.dash)}"` : ''}${cap}${see ? '' : blendOf(p)}`;
   let s = roughOf(p) ? sketchSvg(d, a, roughOf(p)) : `<path d="${d}" ${a}/>`;
   // double=colour is a finer line on top, making two rails
   if (p.double && p.double !== 'none') s += `\n<path d="${d}" fill="none" stroke="${col(look, p.double)}" stroke-width="${num(p['double.sw'], r2(sw * 0.42))}"${cap}/>`;
-  if (head.svg) s += '\n' + head.svg;
-  if (tail.svg) s += '\n' + tail.svg;
+  if (head.svg && !own) s += '\n' + head.svg;
+  if (tail.svg && !own) s += '\n' + tail.svg;
   if (see) s = `<g opacity="${see.a}"${blendOf(p)}>${s}</g>`;
+  if (head.svg && own) s += '\n' + head.svg;
+  if (tail.svg && own) s += '\n' + tail.svg;
   // casing=colour is a wider line underneath, so routes cross cleanly
   if (p.casing && p.casing !== 'none') s = `<path d="${d}" fill="none" stroke="${col(look, p.casing)}" stroke-width="${r2(sw + 2 * num(p['casing.width'], 2.5))}"${cap}/>\n` + s;
   return s;
@@ -990,10 +1031,10 @@ export function renderBody(sc: Scene, background = true): string {
   // lines go under the shapes, except those marked layer=front (an edge drawn on a face)
   const conns = sc.shapes.some((s) => num(s.p.depth, 0) > 0) ? sc.conns.map((c) => footed(c, sc.shapes)) : sc.conns;
   const under = conns.filter((c) => c.p.layer !== 'front'), over = conns.filter((c) => c.p.layer === 'front');
-  for (const c of under) out.push(faded(c.p, drawConn(look, c)));
+  for (const c of under) out.push(faded(c.p, drawConn(look, c, conns)));
   for (const c of under) if (c.label) out.push(faded(c.p, drawLabel(look, c)));
   for (const s of sc.shapes) if (!s.back) out.push(faded(s.p, turned(s, drawShape(look, s))));
-  for (const c of over) out.push(faded(c.p, drawConn(look, c)));
+  for (const c of over) out.push(faded(c.p, drawConn(look, c, conns)));
   for (const c of over) if (c.label) out.push(faded(c.p, drawLabel(look, c)));
   for (const t of sc.texts) out.push(faded(t.p, drawText(look, t)));
   if (background && num(cv.grain, 0) > 0) {

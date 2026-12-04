@@ -114,12 +114,20 @@ export function drawChart(look: Look, s: Shape): string {
   const lab = textAttrs(look, p, 'value.', { font: 'mono', size: 9, weight: 400, color: 'ink' });
   const labels = p.labels === '1';
   const value = (cx: number, cy: number, v: number, plus = false) => labels && out.push(`<text x="${cx}" y="${r2(cy)}" text-anchor="middle" ${lab.a}>${esc((plus ? '+' : '') + pre + fmt(v) + unit)}</text>`);
-  const colour = (r: (typeof rows)[number], k: 'fill' | 'stroke') => r.p[k] ?? r.p.fill ?? r.p.stroke ?? PALETTE[rows.indexOf(r) % PALETTE.length];
+  // series="a,b,c": the look's colours for the series in order, in place of the built-in list
+  const palette = p.series ? p.series.split(/[\s,]+/).filter(Boolean) : [];
+  const pal = palette.length ? palette : PALETTE;
+  const colour = (r: (typeof rows)[number], k: 'fill' | 'stroke') => r.p[k] ?? r.p.fill ?? r.p.stroke ?? pal[rows.indexOf(r) % pal.length];
   const rad = num(p['bar.radius'], 2);
+  // bar.tint=0.15: a bar is a light tint of its colour with an outline in the colour itself
+  const tint = p['bar.tint'] ? num(p['bar.tint'], 0) : 0;
   for (const { r, i, q, lo, hi, top, bh, bx, ww } of barBoxes) {
     // fill.3=accent colours the third bar of the series on its own
-    const outline = r.p.stroke && r.p.fill ? ` stroke="${col(look, r.p.stroke)}" stroke-width="${num(r.p.sw, 1)}"` : '';
-    out.push(`<rect x="${bx}" y="${top}" width="${ww}" height="${r2(Math.max(bh, 0.5))}"${rad && bh > rad * 2 && !stacked ? ` rx="${rad}"` : ''} fill="${col(look, r.p[`fill.${i + 1}`] ?? colour(r, 'fill'))}"${outline}/>`);
+    const own = r.p.stroke && r.p.fill ? ` stroke="${col(look, r.p.stroke)}" stroke-width="${num(r.p.sw, 1)}"` : '';
+    // a colour that already has its own opacity, or a row with its own outline, is drawn as given
+    const c = r.p[`fill.${i + 1}`] ?? colour(r, 'fill'), tinted = tint > 0 && !own && !/\/[\d.]+$/.test(c);
+    const outline = tinted ? ` stroke="${col(look, c)}" stroke-width="1"` : own;
+    out.push(`<rect x="${bx}" y="${top}" width="${ww}" height="${r2(Math.max(bh, 0.5))}"${rad && bh > rad * 2 && !stacked ? ` rx="${rad}"` : ''} fill="${col(look, tinted ? `${c}/${tint}` : c)}"${outline}/>`);
     // a floating step that does not start at zero is a change: say so with a sign
     value(r2(bx + ww / 2), hi >= lo ? top - 4 : top + bh + lab.size + 2, q.length === 2 ? hi - lo : q[0], q.length === 2 && lo !== 0 && hi > lo);
   }

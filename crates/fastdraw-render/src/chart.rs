@@ -289,12 +289,25 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
     };
     // rows.indexOf(r): each series' place among the drawn rows
+    // series="a,b,c": the look's colours for the series in order, in place of the built-in list
+    let palette: Vec<&str> = g(p, "series")
+        .map(|v| {
+            v.split(|ch: char| ch == ',' || ch.is_whitespace())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let pal: Vec<&str> = if palette.is_empty() {
+        PALETTE.to_vec()
+    } else {
+        palette
+    };
     let colour = |ri: usize, k: &str| -> String {
         let r = rows[ri];
         g(&r.p, k)
             .or(g(&r.p, "fill"))
             .or(g(&r.p, "stroke"))
-            .unwrap_or(PALETTE[ri % PALETTE.len()])
+            .unwrap_or(pal[ri % pal.len()])
             .to_string()
     };
     let bars: Vec<usize> = (0..rows.len()).filter(|&i| id(rows[i]) == "bars").collect();
@@ -308,8 +321,14 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
     for (k, &ri) in bars.iter().enumerate() {
         let r = rows[ri];
         let rad = num(g(p, "bar.radius"), 2.0);
+        // bar.tint=0.15: a bar is a light tint of its colour with an outline in the colour itself
+        let tint = if truthy(g(p, "bar.tint")) {
+            num(g(p, "bar.tint"), 0.0)
+        } else {
+            0.0
+        };
         // fill.3=accent colours the third bar of the series on its own
-        let outline = if truthy(g(&r.p, "stroke")) && truthy(g(&r.p, "fill")) {
+        let own = if truthy(g(&r.p, "stroke")) && truthy(g(&r.p, "fill")) {
             format!(
                 " stroke=\"{}\" stroke-width=\"{}\"",
                 col(look, g(&r.p, "stroke"), None),
@@ -348,13 +367,31 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             let fill = g(&r.p, &fill_key)
                 .map(str::to_string)
                 .unwrap_or_else(|| colour(ri, "fill"));
+            // a colour that already has its own opacity, or a row with its own outline, is drawn as given
+            let has_alpha = fill.rsplit_once('/').is_some_and(|(_, a)| {
+                !a.is_empty() && a.chars().all(|ch| ch.is_ascii_digit() || ch == '.')
+            });
+            let tinted = tint > 0.0 && own.is_empty() && !has_alpha;
+            let outline = if tinted {
+                format!(
+                    " stroke=\"{}\" stroke-width=\"1\"",
+                    col(look, Some(&fill), None)
+                )
+            } else {
+                own.clone()
+            };
+            let shown = if tinted {
+                format!("{fill}/{}", n(tint))
+            } else {
+                fill.clone()
+            };
             out.push(format!(
                 "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{rx} fill=\"{}\"{outline}/>",
                 n(bx),
                 n(top),
                 n(ww),
                 n(r2(js::max(bh, 0.5))),
-                col(look, Some(&fill), None)
+                col(look, Some(&shown), None)
             ));
             // a floating step that does not start at zero is a change: say so with a sign
             value(

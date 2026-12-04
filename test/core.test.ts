@@ -19,7 +19,7 @@ import { ICONS } from '../src/icons.ts';
 import { ICON_WEIGHTS, DUOTONE_TINT } from '../src/iconSet.ts';
 const SOLID_ICONS = ICON_WEIGHTS.fill;
 
-const look = parseLook(readFileSync(new URL('../looks/reference.look', import.meta.url), 'utf8'));
+const look = defaultLook();
 const scene = (body: string) => buildScene(`look "x.look"\n${body}`, look);
 const warns = (body: string) => check(scene(body)).filter((i) => i.level !== 'hint').map((i) => i.msg);
 
@@ -416,7 +416,7 @@ test('route=curve draws a smooth line: bend bows it, via points are passed throu
   const drawn = /<path d="M [^"]* L ([\d.]+),([\d.]+)" fill="none"/.exec(renderSvg(back))!.slice(1).map(Number);
   assert.ok(drawn[1] - tri[0][1] >= 10, `line ends at ${drawn}`);
   // a bold line and a thin one carry the same arrowhead, in every look
-  for (const name of ['headline', 'reference', 'whiteboard']) {
+  for (const name of ['headline', 'classic', 'whiteboard']) {
     const lk = loadLook(name === 'headline' ? `test/fixtures/looks/${name}.look` : `looks/${name}.look`);
     const svg = renderSvg(buildScene(`look "${name}.look"\na: node "A" at 40,40\nb: node "B" at 400,40\nc: node "C" at 40,200\nd: node "D" at 400,200\na -> b\nc -> d style=primary\n`, lk));
     const heads = [...svg.matchAll(/<polygon points="([^"]+)" fill=/g)].map((m) => m[1].split(' ').map((p) => p.split(',').map(Number)))
@@ -455,7 +455,8 @@ test('a chart draws axes and its series from the numbers given', async () => {
   const svg = renderSvg(sc);
   // the scale runs 0..100 over 200px: a bar of 40 is 80px tall and stands on the axis at y=280
   assert.ok(svg.includes('y="200" width="62" height="80"'), svg.match(/<rect[^>]*height="80"[^>]*>/)?.[0] ?? svg);
-  assert.equal((svg.match(/rx="2" fill="#/g) ?? []).length >= 3, true);
+  // the built-in look's bars are diagram-design's: square, a 0.15 tint of their colour with an outline in it
+  assert.equal((svg.match(/fill="rgba\(79,93,117,0\.15\)" stroke="#4f5d75" stroke-width="1"\/>/g) ?? []).length, 3, svg);
   assert.ok(svg.includes('>100k<') && svg.includes('>Q3<') && svg.includes('>Plan<') && svg.includes('>Revenue<'));
   assert.ok(svg.includes('points="130,180 230,180 330,180 430,180"')); // the plan line at 50, through the middle of each category
   const msgs = (b: string) => check(scene(b)).map((i) => i.msg).join('\n');
@@ -544,7 +545,7 @@ test('sub text can run over several lines, and a tag on a short box is reported'
     assert.ok(!check(sc).some((i) => /sits on the text/.test(i.msg)), name);
   }
   // in every look a corner tag stays clear of the outline and of the title under it, even on a short box
-  for (const name of ['headline', 'reference', 'sketch', 'whiteboard']) {
+  for (const name of ['headline', 'classic', 'sketch', 'whiteboard']) {
     const lk = loadLook(name === 'headline' ? `test/fixtures/looks/${name}.look` : `looks/${name}.look`);
     const sc = buildScene(`look "${name}.look"\nd: external "DB Connection" sub="CDC · SQL · API" tag="EXT" at 72,316 160x56\n`, lk);
     assert.ok(!check(sc).some((i) => /sits on the text/.test(i.msg)), name);
@@ -702,7 +703,7 @@ test('icon files from a look folder: named from the file, drawn as images, carri
   const payload = readSources(file, sc);
   assert.deepEqual(Object.keys(payload.icons ?? {}).sort(), ['hostile', 'sample-grid', 'sample-screen']);
   // an image someone hands you can carry icons: only well-formed SVG data URIs under sane names are taken
-  const look = withIconImages(loadLook('looks/reference.look'), [{ name: 'not-svg.svg', bytes: new TextEncoder().encode('hello') }, { name: 'big.svg', bytes: new Uint8Array(400_000) }], {
+  const look = withIconImages(loadLook('looks/classic.look'), [{ name: 'not-svg.svg', bytes: new TextEncoder().encode('hello') }, { name: 'big.svg', bytes: new Uint8Array(400_000) }], {
     ok: svgDataUri(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>')), js: 'javascript:alert(1)', html: 'data:text/html;base64,PHNjcmlwdD4=',
     'bad name"': 'data:image/svg+xml;base64,AAAA', quote: 'data:image/svg+xml;base64,AAAA" onload="alert(1)', num: 5,
   });

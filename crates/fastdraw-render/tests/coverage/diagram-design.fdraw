@@ -1,0 +1,18 @@
+// diagram-design's details: arrowhead proportions, a leader's ink dot, line hops, chart series and tinted bars
+title: text "How an order is placed" at 40,52 style=h1
+a: node "A" tag="API" at 40,96
+b: node "B" at 40,296
+c: focal "C" at 360,196
+s: security "WAF" at 360,360
+a.bottom -> b.top
+c.left -> 0,228 hop=1
+c.bottom -> s.top head=open head.len=8 head.width=6 head.size=1.2
+note: text "Never twice." at 560,120 style=note
+560,126 -> c.top style=leader
+600,140 -> c.right head=dot head.r=2 head.color=accent stroke=ink/0.4 dash=4,3
+t: terminal "Done" at 600,260
+ch: chart at 560,420 240x120 x="Q1,Q2,Q3" y=0..100 labels=1 series="muted,#5e7a9b" bar.tint=0.15
+  | bars "Orders" 42 61 75 fill.3=accent
+  | bars "Returns" 10 12 8
+  | line "Trend" 30 50 70
+legend at 40,600 primary="path" return="reply" leader="note"

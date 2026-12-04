@@ -130,7 +130,7 @@ test('follows the page into dark mode, drawn in the night look', async ({ page }
   // night's page is dark
   const fill = (await paper(page, 'good'))!;
   const [r, g, bl] = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16));
-  expect(r + g + bl).toBeLessThan(150);
+  expect(r + g + bl).toBeLessThan(200); // #2d3142
   // a look with no dark counterpart stays as it is
   expect(await page.locator('#teamed .view svg').innerHTML()).toContain('#0d9488');
   await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });

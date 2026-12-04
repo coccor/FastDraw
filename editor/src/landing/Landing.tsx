@@ -1,5 +1,5 @@
 // fastdraw.dev: says what FastDraw is, puts a small editor under it to try with the looks as pills beneath,
-// then the kinds of diagram, how to set an agent up, and the checker. The full editor lives at /edit/.
+// then the example diagrams, how to set an agent up, and the checker. The full editor lives at /edit/.
 import React, { useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { buildScene } from '../../../src/scene.ts';
@@ -106,11 +106,11 @@ function Setup() {
 
 // '' is the built-in look, which needs no line in the file
 const LOOKS: { id: string; name: string; about: string }[] = [
-  { id: '', name: 'Built-in', about: 'Rounded cards, tinted zones and one tomato red. Used when the file names no look.' },
+  { id: '', name: 'Built-in', about: 'White boxes with a thin outline, one orange accent and a serif title, from diagram-design. Used when the file names no look.' },
   { id: 'whiteboard', name: 'Whiteboard', about: 'Sticky-note colours, rounded boxes and curved lines.' },
   { id: 'sketch', name: 'Sketch', about: 'Outlines and lettering drawn by hand, for early ideas.' },
   { id: 'shade', name: 'Shade', about: 'Hairline boxes that cast a hatched shadow.' },
-  { id: 'reference', name: 'Reference', about: 'The palette of diagram-design, the project FastDraw follows.' },
+  { id: 'classic', name: 'Classic', about: 'Rounded cards, tinted zones and one tomato red: the built-in look before 0.8.' },
 ];
 
 // Under the editor: one pill per look, each with the diagram drawn small in it. Choosing one writes the look line.
@@ -142,10 +142,10 @@ function Kinds({ current, pick }: { current: string | null; pick: (kind: string)
   return (
     <section id="kinds" className="band grey" aria-labelledby="kinds-title">
       <div className="wrap">
-        <h2 id="kinds-title">A guide for <em>{TEMPLATES.length} kinds of diagram.</em></h2>
+        <h2 id="kinds-title"><em>{TEMPLATES.length} example diagrams</em> to start from.</h2>
         <p className="lede">
-          The agent reads the guide for the kind you ask for. Every example was written by an agent from its guide
-          and is in the repository unchanged. Choose one to load it into the editor above.
+          Every example was written by an agent and is in the repository unchanged. Choose one to load it into
+          the editor above.
         </p>
         {/* the large drawings repeat names from the list below, so they are a mouse shortcut only */}
         <div className="kindgrid" aria-hidden="true">
@@ -159,7 +159,7 @@ function Kinds({ current, pick }: { current: string | null; pick: (kind: string)
         <ul className="kinds">
           {TEMPLATES.map((t) => (
             <li key={t.kind}>
-              <button className={current === t.kind ? 'on' : ''} aria-pressed={current === t.kind} onClick={() => pick(t.kind)} title={t.about}>{t.title}</button>
+              <button className={current === t.kind ? 'on' : ''} aria-pressed={current === t.kind} onClick={() => pick(t.kind)}>{t.title}</button>
             </li>
           ))}
         </ul>
@@ -254,12 +254,13 @@ export function Landing() {
         <div className="wrap">
           <h2 id="setup-title">Set up <em>in three steps.</em></h2>
           <p className="lede">
-            One command installs a short skill that points your agent at the guide, once for every repository. The
-            tool runs through <code>npx</code>, so there is nothing else to install. It needs Node 20 or later.
+            One command installs the FastDraw skill, once for every repository. It tells your agent how to choose
+            what to draw and how to lay it out, and how to write it as a FastDraw file. The tool runs through
+            <code>npx</code>, so there is nothing else to install. It needs Node 20 or later.
           </p>
           <ol className="steps">
-            <li><i>1</i><h3>Install the skill</h3><p>Choose your agent below. Each command installs one short skill file and nothing else.</p></li>
-            <li><i>2</i><h3>Ask for a diagram</h3><p>“Draw this repo's architecture as docs/architecture.fdraw.” The agent reads the guide for that kind of diagram, writes the file and checks it.</p></li>
+            <li><i>1</i><h3>Install the skill</h3><p>Choose your agent below. Each command installs the skill and nothing else.</p></li>
+            <li><i>2</i><h3>Ask for a diagram</h3><p>“Draw this repo's architecture as docs/architecture.fdraw.” The agent decides what the reader needs to see, writes the file and checks it.</p></li>
             <li><i>3</i><h3>Open it and move things</h3><p><code>npx fastdraw open docs/architecture.fdraw</code> opens the editor. What you change is saved into the file, and the agent reads it before its next edit.</p></li>
           </ol>
           <Setup />
@@ -282,7 +283,7 @@ export function Landing() {
 
       <footer>
         <p>FastDraw is open source under the MIT licence. <a href={REPO}>Source on GitHub</a>. The guide for agents is at <a href="llms.txt">llms.txt</a>.</p>
-        <p className="muted">The kinds of diagram and many composition ideas follow <a href="https://github.com/cathrynlavery/diagram-design">diagram-design</a> by Cathryn Lavery.</p>
+        <p className="muted">The skill and the built-in look are <a href="https://github.com/cathrynlavery/diagram-design">diagram-design</a> by Cathryn Lavery, used under the MIT licence.</p>
       </footer>
     </>
   );

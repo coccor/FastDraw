@@ -1028,7 +1028,8 @@ mod tests {
 
     #[test]
     fn colours_match_node() {
-        let d = default_look();
+        // the classic look's colours: the values below are its ink and accent
+        let d = bundled_look("classic").unwrap();
         let c = |v, over| color(&d, Some(v), over);
         assert_eq!(c("ink/0.5", None), "rgba(18,19,24,0.5)");
         assert_eq!(c("accent", Some("paper")), "#dc2f2f");
@@ -1045,7 +1046,8 @@ mod tests {
 
     #[test]
     fn hue_tints_match_node() {
-        let n = bundled_look("night").unwrap();
+        // classic-dark's navy page: the values below are mixed over it
+        let n = bundled_look("classic-dark").unwrap();
         let c = |v, over| color(&n, Some(v), over);
         assert!(tint_keeps_hue(&n) && !tint_keeps_hue(&default_look()));
         assert_eq!(c("accent/0.1", None), "rgba(129,37,0,0.415)");

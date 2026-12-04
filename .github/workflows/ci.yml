@@ -107,7 +107,8 @@ jobs:
           npx fastdraw render example.fdraw
           npx fastdraw render example.fdraw -o example.svg
           test -s example.png && test -s example.svg
-          npx fastdraw guide list > /dev/null
+          npx fastdraw guide > /dev/null
+          npx fastdraw guide look > /dev/null
           # the local editor ships in the package, and `fastdraw open --editor local` serves it
           test -s node_modules/fastdraw/dist-local/edit/index.html
           XDG_CONFIG_HOME="$PWD/cfg" npx fastdraw open example.fdraw --editor local --no-browser > open.log &

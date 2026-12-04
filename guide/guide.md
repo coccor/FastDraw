@@ -4,15 +4,14 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 ## How to work
 
+This guide is the language: how to write a `.fdraw` file, check it and render it. What to draw, how to lay it out, how big to make it and how to review it are in FastDraw's skill, which is diagram-design by Cathryn Lavery with FastDraw as its output. Install it with `npx skills add coccor/fastdraw` (or in Claude Code `/plugin install fastdraw --marketplace coccor/fastdraw`); without it, read its `SKILL.md` and the references it points to at https://github.com/coccor/FastDraw/tree/main/plugins/fastdraw/skills/fastdraw and follow them.
+
 1. To create or change a look (how styles are drawn), run `fastdraw guide look` instead of the steps below.
-2. When the diagram is of something in the code (a system, a request, a pipeline), first learn it as described in "Know the system first" below. Do not pick a kind from the request's wording alone.
-3. Choose the kind of diagram and its scope as described in "Choosing the kind" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. If the kind has its own guide, run `fastdraw guide <kind>` and follow it; where it differs from the general rules in this guide, the kind's guide wins.
-4. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. Follow that guidance. A diagram with no `look` line uses the built-in look: run `fastdraw sizes` with no file to see it.
-5. Plan the composition on paper first: rows and columns, where the main thing sits.
-6. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
-7. Run `fastdraw check <file>`. Fix every error and warning. Read the hints and fix the ones that are real.
-8. Run `fastdraw render <file>` and **look at the PNG**. Fix what looks wrong: cramped labels, uneven gaps, lopsided composition, a label sitting on a border. Repeat from 7 until it is clean and looks good.
-9. When the diagram is done, tell the person where the file is and **ask what they want to do next**, with these three choices (use your tool for asking a question if you have one). Always ask; do not stop without it.
+2. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. A diagram with no `look` line uses the built-in look, diagram-design's: run `fastdraw sizes` with no file to see it.
+3. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
+4. Run `fastdraw check <file>`. Fix every error and warning. Read the hints and fix the ones that are real.
+5. Run `fastdraw render <file>` and **look at the PNG**. Fix what looks wrong. Repeat from 4 until it is clean and looks good.
+6. When the diagram is done, tell the person where the file is and **ask what they want to do next**, with these three choices (use your tool for asking a question if you have one). Always ask; do not stop without it.
    - **Open in the editor**: run `fastdraw open <file>` in the background. It opens the editor at the diagram, with its look, and saves their edits into the same file. Read its output and give the person the link it prints, in case no browser window appeared. Read the file again before you change it after that. The first time, `fastdraw open` may stop and print a question instead: which editor to use, the one at fastdraw.dev (hosted) or a smaller local one. Then ask the person with your tool for asking a question, hosted first as the recommended option, each with what the output says about it, and run it again with `--editor hosted` or `--editor local`; the answer is remembered.
    - **Preview as PNG**: open the PNG from `fastdraw render` in their image viewer (`xdg-open <file.png>` on Linux, `wslview` or `explorer.exe` under WSL, `open` on macOS, `start ""` on Windows).
    - **Nothing**: stop there.
@@ -21,49 +20,7 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 When you change an existing diagram: do not move, resize or restyle anything that is already there unless asked. Place only what you add, in free space.
 
-When the diagram already exists as Mermaid (a `.mmd` file, or a ` ```mermaid ` block in a Markdown file) and the person wants it in FastDraw, start from `fastdraw import <file> --dir docs/diagrams` instead of redrawing it. It reads flowcharts, sequence, ER, state and class diagrams. The result has the look's styles and nothing overlapping, but its layout is worked out by rule, so treat it as a first draft: read the kind's guide, then go on from step 7 (check, render, look at the PNG) and improve the composition. Mermaid's colours (`classDef`, `style`) are not carried over; give the one or two boxes that matter the accent style yourself.
-
-## Know the system first
-
-A diagram of a real system is only as good as your knowledge of it. Before choosing a kind, read enough of the code to list:
-
-- **The parts.** Every project, service, app, worker, job and store involved, and what each is for. A repo with several projects (a `src/` per service, a solution with many projects, a monorepo's `apps/` and `packages/`) means several parts: open each one, not only the first.
-- **How they talk.** For each connection: who calls whom, and how (HTTP or gRPC client, queue or topic, shared database, file, webhook, SDK of an outside service). Find it in the code that sends: HTTP clients and their base URLs, message publishers and subscribers, connection strings, configuration and deployment files.
-- **The paths through it.** Where a request or event enters, which parts it passes in which order, and where it ends. A system usually has several (a user request, a background job, an incoming webhook); note each one.
-
-If you can hand work to helpers that read code, give each project to one. Keep the list in your notes; the diagram is drawn from it.
-
-Then judge the size. When the list has more parts or paths than one readable picture holds (about a dozen boxes), do not shrink it to a few vague boxes such as "Backend" and "Services". Propose either an overview that names every part plus one diagram per main path, or one diagram of the path the person cares about.
-
-## Choosing the kind
-
-Choose by what the reader has to understand, not by a word in the request: a "request flow" or a "user flow" is not a flowchart, and "architecture diagram" is often said of any picture of a system. `fastdraw guide list` says what every kind shows. The usual choices:
-
-| The reader has to see | Kind |
-|---|---|
-| how a request moves through the parts of a system, step by step | `swimlane` with columns; `sequence` when the exact messages and replies matter; `architecture` when the parts and their connections matter more than the order |
-| decisions: yes/no questions and where each answer leads | `flowchart` |
-| work passing between people or teams | `swimlane` with rows; `process` when inputs, outputs and tools matter |
-| the parts of a system and what talks to what | `architecture`; where it runs: `deployment`; what plugs into a platform: `integration` |
-| a change to a system, before and after | `architecture-delta` |
-| data moving through a pipeline | `data-flow`; storage tiers: `medallion`; a whole data stack: `high-level` |
-| the states one thing goes through | `state` |
-| events in order, or a plan | `timeline`; `gantt` |
-| a hierarchy | `tree`; owners: `org-chart`; containment: `nested`; stacked levels: `layers` |
-| a data model | `er`; real tables: `db-schema`; classes: `uml-class` |
-| numbers | `bar`, `line`, `scatter`, `heatmap`, `sankey`, `treemap`, `waterfall` |
-
-- Name at least two kinds that could fit before you pick. When two fit, pick the one whose main axis is what the person asked about: order over time, structure, or decisions.
-- Draw a flowchart only when there are real yes/no questions. Steps in a row with no decision are a swimlane, or a process.
-- If a three-column table would say the same thing, write the table instead.
-
-**Agree the kind and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
-
-- the kind you would draw and the closest other kind, with a line on what each would show of *this* system;
-- when the system has several paths, which one to draw (name them);
-- when it is too big for one picture, the split you propose (an overview plus one per path).
-
-Use your tool for asking a question if you have one, your pick first. If you cannot ask, draw your pick and say which other kind, path or split would also have worked.
+When the diagram already exists as Mermaid (a `.mmd` file, or a ` ```mermaid ` block in a Markdown file) and the person wants it in FastDraw, start from `fastdraw import <file> --dir docs/diagrams` instead of redrawing it. It reads flowcharts, sequence, ER, state and class diagrams. The result has the look's styles and nothing overlapping, but its layout is worked out by rule, so treat it as a first draft: go on from step 4 (check, render, look at the PNG) and improve the composition. Mermaid's colours (`classDef`, `style`) are not carried over; give the one or two boxes that matter the accent style yourself.
 
 ## The file
 
@@ -71,7 +28,7 @@ Every position and size is in points (pt): `at 40,40` is 40pt in from the left a
 
 ```
 look "./team.look"          // path relative to this file; leave the line out to use the built-in look
-                            // or a look that ships with FastDraw: look reference | shade | sketch | whiteboard
+                            // or a look that ships with FastDraw: look classic | shade | sketch | whiteboard
                             //   (each has a dark version, drawn in the dark theme and by render --dark; name the light one)
                             // or one on GitHub, by its address: look "https://raw.githubusercontent.com/coccor/fastdraw-looks/main/engraved.look"
                             //   (coccor/fastdraw-looks also has headline, keys, listing, offset and transit; azure, aws, gcp and kubernetes:
@@ -250,6 +207,8 @@ Any appearance property can be overridden on one element: `fill=`, `stroke=`, `s
 
 `head=` and `tail=` put a marker of your choice on the `to` end and the `from` end. They work with any operator; with `--` they are the only markers drawn.
 
+`hop=1` makes a line bump over the lines it crosses at right angles, in an 8pt half circle, so both stay traceable. Put it on the less important of two crossing lines (the reply, the async one), never on both.
+
 | Marker | Looks like | Usual meaning |
 |---|---|---|
 | `arrow` | filled arrowhead | the default head |
@@ -325,23 +284,13 @@ Shapes whose style is marked "drawn behind everything" (zones) come first, then 
 
 ### Title
 
-A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. When a kind's guide gives positions that start nearer the top, they are for a diagram with no title: add 56 to every y to make room for one.
+A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower.
 
 ### Plain lines
 
 A separator, an axis without a head, a grid line: write these with `--` between two points (`40,380 -- 960,380 style=rule`). `->` is for arrows.
 
-## Composition rules
+## Margins and what check enforces
 
-These are what make a diagram look designed. `check` enforces the mechanical ones; the rest are yours.
-
-- **Fewer elements.** Aim for nine boxes or fewer and twelve arrows or fewer. If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
-- **One focus.** Use the look's accent style on one or two things only.
-- **A grid you can name.** Pick column x-positions and row y-positions and reuse them. Boxes in a row share a top edge and height; boxes in a column share a left edge or centre.
-- **Even gaps.** Use the same gap between neighbours along a row (48–56pt between boxes that an arrow with a label connects; at least 40pt otherwise).
-- **Margins.** There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52).
-- **Straight arrows where possible.** Line things up so the main path is straight lines. Use elbows for branches.
-- **No arrow through a box, no arrow on top of another, no label touching a box or another line.** `check` reports these.
-- **Labels fit their line.** A horizontal arrow needs to be longer than its label. Make the gap wider or the label shorter.
-- **Centre the composition.** The drawing should sit balanced, not lean to one side: centre rows, titles and branches over the width of the drawing (left edge of the leftmost element to right edge of the rightmost).
-- **Legend.** End with a `legend` statement listing only the styles you used.
+- There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52). `fastdraw render` prints the size in points, margins included.
+- `fastdraw check` reports overlapping boxes, an arrow through a box or on top of another, a label touching a box or another line, a label longer than its line, and text that overflows its box. Fix them by moving things, not by shrinking text.
