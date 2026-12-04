@@ -1081,6 +1081,11 @@ test('a chip is see-through only when the look resolves it under half opacity; a
   assert.equal(on('ink/0.9'), 'paper', 'nearly solid: the chip is the background');
   assert.equal(on('ink/50%'), 'paper', 'a colour the look cannot read is passed on and counts as solid, as in Rust');
   assert.notEqual(on('ink/0.2'), 'paper', 'see-through: judged against the box');
+  // rgba() as the contrast checks read it: spaces after the commas count, a space before the ) does not parse
+  assert.notEqual(on('"rgba(0, 0, 0, 0.2)"'), 'paper');
+  assert.equal(on('"rgba(0,0,0,0.2 )"'), 'paper');
+  // a transparent chip is an outline only: its text is judged against the box, so paper on white is made readable
+  assert.notEqual(on('transparent chip.border=ink'), 'paper');
   // a card row's value is drawn as written, so a mixed-case name there is reported
   assert.equal(check(scene('c: node "Plan" at 40,40 200x80\n  | style=eyebrow "Tier" "{Badge: 3}"\n')).filter((i) => /drawn as written/.test(i.msg)).length, 1);
   // {paper: …} gets its own reason

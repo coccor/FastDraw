@@ -951,6 +951,9 @@ export function drawText(look: Look, t: TextEl): string {
 }
 
 // A colour as numbers, laid over the page when it is see-through; null for anything that is not a plain colour.
+// rgb(r,g,b) or rgba(r,g,b,a) as color() resolves a look colour: the one pattern for reading a colour's parts and its
+// opacity, mirrored in the Rust port (rgba_parts), so the two renderers read the same text the same way
+const RGBA = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/;
 function rgbOf(look: Look, v: string | undefined, over?: [number, number, number]): [number, number, number] | null {
   const c = color(look, v);
   let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
@@ -958,7 +961,7 @@ function rgbOf(look: Look, v: string | undefined, over?: [number, number, number
     const h = m[1].length === 3 ? m[1].replace(/./g, (x) => x + x) : m[1];
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
   }
-  m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(c);
+  m = RGBA.exec(c);
   if (!m) return null;
   const al = m[4] === undefined ? 1 : +m[4], o = over ?? [255, 255, 255];
   return [0, 1, 2].map((i) => +m![i + 1] * al + o[i] * (1 - al)) as [number, number, number];
@@ -974,14 +977,15 @@ const FAINT = 1.8; // below this contrast text is close to invisible: the checke
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
 /**
- * A chip with a fill of its own that hides what is under it: set, not none, and at least half opaque as the look
- * resolves the colour (ink and ink/0.9 are; ink/0.06, which color() makes rgba(…,0.06), is not). A value color()
- * cannot read (ink/50%) is passed on as written and counts as solid, the same in both renderers.
+ * A chip with a fill of its own that hides what is under it: set, not none or transparent, and at least half opaque
+ * as the look resolves the colour, read with RGBA (ink and ink/0.9 are; ink/0.06, which color() makes rgba(…,0.06),
+ * is not). Any other value counts as solid, the same in both renderers.
  */
 export const solidChip = (look: Look, c: string | undefined): boolean => {
   if (!c || c === 'none') return false;
-  const a = /^rgba\(.*,\s*([\d.]+)\)$/.exec(color(look, c));
-  return !a || +a[1] >= 0.5;
+  const v = color(look, c), a = RGBA.exec(v)?.[4];
+  // transparent resolves to none: an outlined chip with no fill of its own
+  return v !== 'none' && (a === undefined || +a >= 0.5);
 };
 export function legible(sc: Scene): Scene {
   const look = sc.look, paper = rgbOf(look, look.canvas.paper ?? 'paper') ?? [255, 255, 255];

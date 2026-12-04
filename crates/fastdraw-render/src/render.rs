@@ -3191,9 +3191,19 @@ type Rgb = [f64; 3];
 const JS_SPACE: &str = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
 
 // A colour as numbers, laid over the page when it is see-through; None for anything that is not a plain colour.
+/// rgb(r,g,b) or rgba(r,g,b,a) as color() resolves a look colour (RGBA in render.ts): the one pattern for a colour's
+/// parts and its opacity, with JavaScript's whitespace, so both renderers read the same text the same way.
+fn rgba_parts(c: &str) -> Option<regex::Captures<'_>> {
+    static RGBA: OnceLock<Regex> = OnceLock::new();
+    let pattern = format!(
+        r"^rgba?\(([0-9.]+),{s}*([0-9.]+),{s}*([0-9.]+)(?:,{s}*([0-9.]+))?\)$",
+        s = JS_SPACE
+    );
+    re(&RGBA, &pattern).captures(c)
+}
+
 fn rgb_of(look: &Look, v: Option<&str>, over: Option<Rgb>) -> Option<Rgb> {
     static HEX: OnceLock<Regex> = OnceLock::new();
-    static RGBA: OnceLock<Regex> = OnceLock::new();
     let c = color(look, v, None);
     if let Some(m) = re(&HEX, r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$").captures(&c) {
         let h = &m[1];
@@ -3205,11 +3215,7 @@ fn rgb_of(look: &Look, v: Option<&str>, over: Option<Rgb>) -> Option<Rgb> {
         let part = |i: usize| f64::from(u8::from_str_radix(&h[i..i + 2], 16).unwrap());
         return Some([part(0), part(2), part(4)]);
     }
-    let pattern = format!(
-        r"^rgba?\(([0-9.]+),{s}*([0-9.]+),{s}*([0-9.]+)(?:,{s}*([0-9.]+))?\)$",
-        s = JS_SPACE
-    );
-    let m = re(&RGBA, &pattern).captures(&c)?;
+    let m = rgba_parts(&c)?;
     let al = m.get(4).map_or(1.0, |a| to_number(a.as_str()));
     let o = over.unwrap_or([255.0, 255.0, 255.0]);
     Some([0, 1, 2].map(|i| to_number(&m[i + 1]) * al + o[i] * (1.0 - al)))
@@ -3237,20 +3243,16 @@ const FAINT: f64 = 1.8; // below this contrast text is close to invisible: the c
 // look fills that box with. So when the fill is the look's own choice for that style and the text's colour would
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
-/// A chip that hides what is under it: set, not none, and at least half opaque as the look resolves the colour
-/// (solidChip): `rgba(…,a)` with a below 0.5 is see-through; anything else, including a value color() cannot read, is solid.
+/// A chip that hides what is under it: set, not none or transparent, and at least half opaque as the look resolves
+/// the colour, read with rgba_parts (solidChip); any other value counts as solid.
 fn solid_chip(look: &Look, c: Option<&str>) -> bool {
     let Some(c) = c.filter(|c| !c.is_empty() && *c != "none") else {
         return false;
     };
     let v = color(look, Some(c), None);
-    let alpha = v
-        .strip_prefix("rgba(")
-        .and_then(|r| r.strip_suffix(')'))
-        .and_then(|r| r.rsplit_once(','))
-        .map(|(_, a)| a.trim())
-        .filter(|a| !a.is_empty() && a.chars().all(|ch| ch.is_ascii_digit() || ch == '.'));
-    alpha.is_none_or(|a| js::to_number(a) >= 0.5)
+    // transparent resolves to none: an outlined chip with no fill of its own
+    let alpha = rgba_parts(&v).and_then(|m| m.get(4).map(|a| to_number(a.as_str())));
+    v != "none" && alpha.is_none_or(|a| a >= 0.5)
 }
 
 pub fn legible(sc: Scene) -> Scene {
