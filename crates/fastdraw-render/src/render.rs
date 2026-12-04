@@ -773,6 +773,12 @@ fn draw_legend(cx: &RenderCtx, look: &Look, s: &Shape) -> String {
             };
             let head = mk != "none";
             let paper = col(look, Some(paper_of(look)), None);
+            // head.color draws the end in its own colour, as on the line itself (a leader's ink dot)
+            let end_ink = if set_not_none(g(sp, "head.color")) {
+                col(look, g(sp, "head.color"), None)
+            } else {
+                stroke.clone()
+            };
             let hm = marker(
                 cx,
                 mk,
@@ -782,10 +788,10 @@ fn draw_legend(cx: &RenderCtx, look: &Look, s: &Shape) -> String {
                 },
                 Pt { x: e.x, y: y - 3.0 },
                 sw,
-                &stroke,
+                &end_ink,
                 &paper,
                 1.0,
-                &stroke,
+                &end_ink,
                 head_dims(sp),
             );
             let dash = if set_not_none(g(sp, "dash")) {
@@ -2094,9 +2100,19 @@ fn runs_svg_or(look: &Look, l: &str, x: f64, y: f64, base: &RunBase, attrs: &str
 // this radius (diagram-design's bridge). Both runs keep this far plus 8 clear of their ends, so a hop never meets
 // a bend, a head or a box edge. The author puts it on the less important of the two lines. Mirrors hopsOf.
 const HOP: f64 = 8.0;
+const HOP_POINTS: usize = 5000;
+const HOP_MAX: usize = 32;
 fn hops_of(c: &Conn, all: &[Conn]) -> Vec<Pt> {
     if g(&c.p, "hop") != Some("1") || c.curve {
         return Vec::new();
+    }
+    // a bounded amount of work and SVG for an untrusted file (hopsOf's HOP_POINTS and HOP_MAX)
+    let mut total = 0;
+    for o in all {
+        total += o.pts.len();
+        if total > HOP_POINTS {
+            return Vec::new();
+        }
     }
     let runs = |pts: &[Pt]| -> Vec<(Pt, Pt)> {
         pts.windows(2)
@@ -2124,8 +2140,14 @@ fn hops_of(c: &Conn, all: &[Conn]) -> Vec<Pt> {
                 } else {
                     inside(a.y, b.y, y) && inside(p.x, q.x, x)
                 };
-                if hit {
+                if !hit {
+                    continue;
+                }
+                if !out.iter().any(|h: &Pt| h.x == x && h.y == y) {
                     out.push(Pt { x, y });
+                }
+                if out.len() >= HOP_MAX {
+                    return out;
                 }
             }
         }

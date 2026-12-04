@@ -12,7 +12,7 @@ import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { embedSvg, extractSvg, embedPng, extractPng } from '../src/embed.ts';
-import { defaultLook } from '../src/look.ts';
+import { defaultLook, bundledLook } from '../src/look.ts';
 import { fontMeta } from '../src/fontmeta.ts';
 import { lookFonts } from '../src/node.ts';
 import { ICONS } from '../src/icons.ts';
@@ -917,6 +917,21 @@ test('a text box wraps where its drawn words reach the edge, measured in the loo
     assert.deepEqual(lines(Math.ceil(full) + 1), [words], `${font}: a box just wider than the words keeps one line`);
     assert.equal(lines(Math.floor(full) - 1).length, 2, `${font}: a box just narrower breaks once`);
   }
+});
+
+test('hop=1 bridges a crossing once, within a bounded amount of work; a leader legend dot is ink; reference still draws', () => {
+  const arcs = (svg: string) => (svg.match(/ A 8 8 0 0 /g) ?? []).length;
+  const pair = '0,50 -> 200,50 hop=1\n100,0 -> 100,100\n';
+  assert.equal(arcs(renderSvg(scene(pair))), 1, 'one crossing, one hop');
+  // the same crossing drawn many times over is still one hop on each hop line
+  assert.equal(arcs(renderSvg(scene('0,50 -> 200,50 hop=1\n' + '100,0 -> 100,100\n'.repeat(50)))), 1);
+  // lines with more than 5000 points in all draw no hops at all
+  assert.equal(arcs(renderSvg(scene(pair.repeat(1300)))), 0);
+  // the legend draws a leader's end as the line does: in its head.color (ink), not the faded stroke
+  assert.match(renderSvg(scene('legend at 40,40 leader="note"\n')), /<circle [^>]*fill="#2d3142"/);
+  // `reference` shipped once: it is the built-in look now, and reference-dark is Night
+  for (const name of ['reference', 'reference-dark']) assert.deepEqual(check(buildScene(`look ${name}\na: node "A" at 40,40\n`, look)).filter((i) => i.level === 'error'), [], name);
+  assert.equal(buildScene('look reference-dark\na: node "A" at 40,40\n', look).look.colors.get('paper'), bundledLook('night')!.colors.get('paper'));
 });
 
 test('runs: words in braces take a look colour or text style, a chip sizes itself, and unknown names stay as written', () => {

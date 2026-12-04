@@ -263,7 +263,9 @@ function drawLegend(look: Look, s: Shape): string {
     if (e.kind === 'line') {
       const sw = Math.min(num(sp.sw, 1.2), 1.6), stroke = col(look, sp.stroke ?? 'muted');
       const mk = sp.head === 'none' || sp.route === 'straight' ? 'none' : sp.head ?? 'arrow', head = mk !== 'none';
-      const hm = marker(mk, { x: e.x + 28, y: y - 3 }, { x: e.x, y: y - 3 }, sw, stroke, col(look, look.canvas.paper ?? 'paper'), 1, stroke, headDims(sp));
+      // head.color draws the end in its own colour, as on the line itself (a leader's ink dot)
+      const endInk = sp['head.color'] && sp['head.color'] !== 'none' ? col(look, sp['head.color']) : stroke;
+      const hm = marker(mk, { x: e.x + 28, y: y - 3 }, { x: e.x, y: y - 3 }, sw, endInk, col(look, look.canvas.paper ?? 'paper'), 1, endInk, headDims(sp));
       const dash = sp.dash && sp.dash !== 'none' ? ` stroke-dasharray="${esc(sp.dash)}"` : '';
       out.push(R.amt ? sketchSvg(`M ${e.x},${y - 3} L ${r2(e.x + 28 - hm.trim)},${y - 3}`, `fill="none" stroke="${stroke}" stroke-width="${sw}"${dash}`, R.amt * 0.6)
         : `<line x1="${e.x}" y1="${y - 3}" x2="${r2(e.x + 28 - hm.trim)}" y2="${y - 3}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`);
@@ -613,9 +615,14 @@ function runsSvgOr(look: Look, l: string, x: number, y: number, base: RunBase, a
 // hop=1: where a line crosses another line's straight run at right angles it bumps over it in a half circle of
 // this radius (diagram-design's bridge). Both runs keep this far plus 8 clear of their ends, so a hop never meets
 // a bend, a head or a box edge. The author puts it on the less important of the two lines.
-const HOP = 8;
+// A diagram file is untrusted (the Worker draws public files) and every hop line is checked against every other
+// line, so a drawing whose lines have more than HOP_POINTS points in all draws no hops, each line has at most
+// HOP_MAX, and a crossing repeated by lines drawn over each other is one hop: the work and the SVG stay bounded.
+const HOP = 8, HOP_POINTS = 5000, HOP_MAX = 32;
 function hopsOf(c: Conn, all: Conn[]): Pt[] {
   if (c.p.hop !== '1' || c.curve) return [];
+  let total = 0;
+  for (const o of all) if ((total += o.pts.length) > HOP_POINTS) return [];
   const runs = (pts: Pt[]) => pts.slice(1).map((b, i) => [pts[i], b] as const).filter(([a, b]) => (a.x === b.x) !== (a.y === b.y));
   const inside = (u: number, v: number, w: number) => w > Math.min(u, v) + HOP + 8 && w < Math.max(u, v) - HOP - 8;
   const mine = runs(c.pts), out: Pt[] = [];
@@ -625,7 +632,9 @@ function hopsOf(c: Conn, all: Conn[]): Pt[] {
       const flat = a.y === b.y;
       if (flat === (p.y === q.y)) continue;
       const x = flat ? p.x : a.x, y = flat ? a.y : p.y;
-      if (flat ? inside(a.x, b.x, x) && inside(p.y, q.y, y) : inside(a.y, b.y, y) && inside(p.x, q.x, x)) out.push({ x, y });
+      if (!(flat ? inside(a.x, b.x, x) && inside(p.y, q.y, y) : inside(a.y, b.y, y) && inside(p.x, q.x, x))) continue;
+      if (!out.some((h) => h.x === x && h.y === y)) out.push({ x, y });
+      if (out.length >= HOP_MAX) return out;
     }
   }
   return out;
