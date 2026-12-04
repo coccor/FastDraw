@@ -240,7 +240,7 @@ function scene() {
     const sh = { id: 'tbl', line: 1, style: 'table', p: t.p, shape: 'table', back: false, x: 20, y: 30, w: 0, h: 0, text: t.text } as Shape;
     const rows: Row[] = t.rows.map((r) => ({ id: r.id, kind: r.kind, cells: r.cells, vals: [], p: r.p ?? {}, y: 0, h: 0 }));
     const issues: [string, string][] = [];
-    layoutTable(sh, rows, t.minW, (m) => issues.push(['error', m]), (m) => issues.push(['warn', m]));
+    layoutTable(emptyLook(), sh, rows, t.minW, (m) => issues.push(['error', m]), (m) => issues.push(['warn', m]));
     return { ...t, out: { w: sh.w, h: sh.h, headH: sh.headH, cols: sh.cols, rows: sh.rows!.map((r) => ({ y: r.y, h: r.h })), issues } };
   });
 

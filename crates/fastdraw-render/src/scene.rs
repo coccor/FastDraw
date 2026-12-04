@@ -1155,7 +1155,12 @@ pub fn layout_card(
     sh.rows = Some(rows);
 }
 
+/// A table's kicker (the ER "ENTITY" line, UML's «interface») takes this much of the header above the name.
+pub const TABLE_KICKER: f64 = 12.0;
+
+/// Lays out a table (layoutTable). A cell or a header line with runs ({badge: PK}, {muted: …}) is measured as drawn.
 pub fn layout_table(
+    look: &Look,
     sh: &mut Shape,
     mut rows: Vec<Row>,
     min_w: f64,
@@ -1171,12 +1176,62 @@ pub fn layout_table(
     let gap = num(prop("cell.gap"), 16.0);
     let tsize = num(prop("title.size"), 12.0);
     let title = sh.text.as_deref().filter(|t| !t.is_empty());
-    let tlines: Vec<&str> = title.map_or_else(Vec::new, |t| t.split('\n').collect());
-    // each extra line adds a multiple of 4, to stay on the grid
-    let head_h = if title.is_some() {
-        num(prop("head.h"), 32.0) + (tlines.len() - 1) as f64 * ((tsize * 1.25) / 4.0).ceil() * 4.0
+    let shown = title.map(|t| {
+        if prop("title.caps") == Some("1") {
+            t.to_uppercase()
+        } else {
+            t.to_string()
+        }
+    });
+    let tlines: Vec<&str> = shown
+        .as_deref()
+        .map_or_else(Vec::new, |t| t.split('\n').collect());
+    let kicker = prop("kicker").filter(|k| !k.is_empty());
+    let kh = if title.is_some() && kicker.is_some() {
+        TABLE_KICKER
     } else {
         0.0
+    };
+    // each extra line adds a multiple of 4, to stay on the grid
+    let head_h = if title.is_some() {
+        num(prop("head.h"), 32.0)
+            + kh
+            + (tlines.len() - 1) as f64 * ((tsize * 1.25) / 4.0).ceil() * 4.0
+    } else {
+        0.0
+    };
+    // the header holds the name, a kicker above it and tag.tr= at its right end; the other corner tags have no place
+    let set = |k: &str| prop(k).is_some_and(|v| !v.is_empty());
+    if set("tag") || set("tag.bl") || set("tag.br") {
+        issue(
+            issues,
+            line,
+            IssueLevel::Warn,
+            "on a table only tag.tr= is drawn, at the right end of the header; tag=, tag.bl= and tag.br= are left out"
+                .to_string(),
+        );
+    }
+    if title.is_none() && (set("kicker") || set("tag.tr")) {
+        let msg = format!(
+            "kicker= and tag.tr= on a table go in its header, so they need the table's name: {}: table \"name\" …",
+            sh.id
+        );
+        issue(issues, line, IssueLevel::Warn, msg);
+    }
+    let cell_w = |t: &str, weight: f64| {
+        if needs_runs(look, t, None) {
+            let base = RunBase {
+                font: font.clone(),
+                size: fs,
+                weight,
+                color: "ink".to_string(),
+                spacing: 0.0,
+                italic: false,
+            };
+            runs_width(look, t, &base, None)
+        } else {
+            text_width(t, fs, &font, weight, 0.0)
+        }
     };
     let n = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
     // a row with a single cell in a table of several columns runs across the whole width instead of widening column 1
@@ -1195,7 +1250,7 @@ pub fn layout_table(
                         } else {
                             400.0
                         };
-                        text_width(c, fs, &font, weight, 0.0)
+                        cell_w(c, weight)
                     }
                 }))
         })
@@ -1209,7 +1264,7 @@ pub fn layout_table(
     let span_w = max(&mut rows
         .iter()
         .filter(|r| spans(r))
-        .map(|r| text_width(&r.cells[0], fs, &font, 400.0, 0.0) + pad * 2.0));
+        .map(|r| cell_w(&r.cells[0], 400.0) + pad * 2.0));
     let cols_w = if n > 0 {
         pad * 2.0 + widths.iter().fold(0.0, |a, b| a + b) + gap * (n - 1) as f64
     } else {
@@ -1220,11 +1275,66 @@ pub fn layout_table(
         let tf = prop("title.font").unwrap_or("sans");
         let tw = num(prop("title.weight"), 600.0);
         let ts = num(prop("title.spacing"), 0.0);
-        tlines
-            .iter()
-            .map(|l| text_width(l, tsize, tf, tw, ts))
-            .fold(f64::NEG_INFINITY, js::max)
-            + pad * 2.0
+        let line_w = |l: &&str| {
+            if needs_runs(look, l, None) {
+                let base = RunBase {
+                    font: tf.to_string(),
+                    size: tsize,
+                    weight: tw,
+                    color: "ink".to_string(),
+                    spacing: ts,
+                    italic: false,
+                };
+                runs_width(look, l, &base, None)
+            } else {
+                text_width(l, tsize, tf, tw, ts)
+            }
+        };
+        // the kicker is drawn in capitals unless kicker.caps=0, letter-spaced 0.12em unless kicker.spacing= says otherwise
+        let kicker_w = match kicker.filter(|_| kh > 0.0) {
+            Some(k) => {
+                let k = if prop("kicker.caps") == Some("0") {
+                    k.to_string()
+                } else {
+                    k.to_uppercase()
+                };
+                text_width(
+                    &k,
+                    num(prop("kicker.size"), 8.0),
+                    prop("kicker.font").unwrap_or("mono"),
+                    num(prop("kicker.weight"), 400.0),
+                    num(prop("kicker.spacing"), 0.12),
+                )
+            }
+            None => 0.0,
+        };
+        // tag.tr= sits at the right end: a left-aligned name needs room for it once, a centred one on both sides
+        let tag_w = match prop("tag.tr").filter(|v| !v.is_empty()) {
+            Some(v) => {
+                let w = ((text_width(
+                    v,
+                    num(prop("tag.size"), 7.0),
+                    prop("tag.font").unwrap_or("mono"),
+                    400.0,
+                    num(prop("tag.spacing"), 0.0),
+                ) + 12.0)
+                    / 4.0)
+                    .ceil()
+                    * 4.0;
+                (w + 8.0)
+                    * if prop("title.align") == Some("left") {
+                        1.0
+                    } else {
+                        2.0
+                    }
+            }
+            None => 0.0,
+        };
+        js::max(
+            tlines.iter().map(line_w).fold(f64::NEG_INFINITY, js::max),
+            kicker_w,
+        ) + pad * 2.0
+            + tag_w
     } else {
         0.0
     };
@@ -2201,6 +2311,7 @@ impl Builder {
         }
         if sh.shape == "table" {
             layout_table(
+                &self.look,
                 &mut sh,
                 rows,
                 size0.map_or(0.0, |s| s.0),

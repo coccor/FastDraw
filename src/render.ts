@@ -1,7 +1,7 @@
 // Draws a resolved scene as SVG. The same output feeds PNG export.
 import { color, fontFamily } from './look.ts';
 import type { Look, Props } from './look.ts';
-import { textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD } from './scene.ts';
+import { textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
 import type { Scene, Shape, Conn, Pt, TextEl } from './scene.ts';
 import { drawChart } from './chart.ts';
 import { isIconUri, iconStandIn } from './iconfiles.ts';
@@ -302,7 +302,22 @@ function drawTable(look: Look, s: Shape): string {
     const t = textAttrs(look, p, 'title.', { font: 'sans', size: 12, weight: 600, color: 'ink' });
     const txt = p['title.caps'] === '1' ? s.text!.toUpperCase() : s.text!;
     const tl = txt.split('\n'), tlh = Math.round(t.size * 1.25), left = p['title.align'] === 'left';
-    tl.forEach((l, i) => out.push(`<text x="${left ? s.x + num(p['cell.pad'], 12) : s.x + s.w / 2}" y="${r2(hy - headH / 2 + t.size * 0.36 + (i - (tl.length - 1) / 2) * tlh)}" text-anchor="${left ? 'start' : 'middle'}" ${t.a}>${esc(l)}</text>`));
+    const tx = left ? s.x + num(p['cell.pad'], 12) : s.x + s.w / 2, anchor = left ? 'start' : 'middle';
+    // a kicker takes the top of the header and the name centres in the rest (TABLE_KICKER, layoutTable)
+    const kh = p.kicker ? TABLE_KICKER : 0, tBase: RunBase = { font: t.font, size: t.size, weight: t.weight, color: p['title.color'] ?? 'ink', spacing: t.spacing };
+    tl.forEach((l, i) => {
+      const y = r2(hy - (headH - kh) / 2 + t.size * 0.36 + (i - (tl.length - 1) / 2) * tlh);
+      out.push(needsRuns(look, l) ? runsSvg(look, l, tx, y, anchor, tBase) : `<text x="${tx}" y="${y}" text-anchor="${anchor}" ${t.a}>${esc(l)}</text>`);
+    });
+    if (kh) out.push(tableKicker(look, s, tx, anchor));
+    const tr = p['tag.tr'];
+    if (tr) {
+      // tag.tr=: the type marker at the right end of the header (diagram-design's TABLE chip), level with the name
+      const ta = textAttrs(look, p, 'tag.', { font: 'mono', size: 7, weight: 400, color: 'muted' }), h = Math.max(12, Math.ceil(ta.size + 4));
+      const w = tagWidth(look, { ...p, tag: tr }), x = x2 - num(p['cell.pad'], 12) - w, y = r2(s.y + kh + (headH - kh - h) / 2);
+      out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="none" stroke="${col(look, p['tag.border'] ?? 'muted/0.4')}" stroke-width="0.8"/>`);
+      out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + ta.size * 0.36)}" text-anchor="middle" ${ta.a}>${esc(tr)}</text>`);
+    }
     if (rows.length) out.push(`<line x1="${s.x}" y1="${hy}" x2="${x2}" y2="${hy}" stroke="${stroke}" stroke-width="${sw}"/>`);
   }
   const first = textAttrs(look, p, 'cell.', { font: 'mono', size: 10, weight: 400, color: 'ink' });
@@ -327,8 +342,12 @@ function drawTable(look: Look, s: Shape): string {
       const base = row.kind === 'head' ? strong : j === 0 ? first : rest;
       // a replacer function, never a replacement string: "$'" and "$`" in a colour from the file must stay plain text
       const a = cc ? { ...base, a: base.a.replace(/fill="[^"]*"/, () => `fill="${col(look, cc)}"`) } : base;
-      const mid = center && j > 0;
-      out.push(`<text x="${r2(s.x + c.x + (mid ? c.w / 2 : 0))}" y="${r2(row.y + row.h / 2 + a.size * 0.36)}"${mid ? ' text-anchor="middle"' : ''} ${a.a}>${esc(cell)}</text>`);
+      const mid = center && j > 0, cx = r2(s.x + c.x + (mid ? c.w / 2 : 0)), cy = r2(row.y + row.h / 2 + a.size * 0.36);
+      if (needsRuns(look, cell)) {
+        // a cell with runs ({badge: PK} NN, {muted: …}) is drawn run by run, from the cell's own colour and weight
+        const colour = cc || (row.kind === 'head' || j === 0 ? p['cell.color'] ?? 'ink' : p['detail.color'] ?? 'muted');
+        out.push(runsSvg(look, cell, cx, cy, mid ? 'middle' : 'start', { font: a.font, size: a.size, weight: a.weight, color: colour, spacing: a.spacing }));
+      } else out.push(`<text x="${cx}" y="${cy}"${mid ? ' text-anchor="middle"' : ''} ${a.a}>${esc(cell)}</text>`);
     });
   });
   if (p.grid === '1' && rows.length) for (const c of cols.slice(1)) {
@@ -553,6 +572,13 @@ function drawValue(look: Look, s: Shape, y: number): string {
   const base: RunBase = { font: v.font, size: v.size, weight: v.weight, color: s.p['value.color'] ?? 'muted', spacing: v.spacing };
   const x = s.x + s.w - CARD_PAD, t = s.p.value!;
   return needsRuns(look, t) ? runsSvg(look, t, x, y, 'end', base) : `<text x="${x}" y="${y}" text-anchor="end" ${v.a}>${esc(t)}</text>`;
+}
+
+// kicker="..." on a table: a small caps line at the top of the header, lined up with the name (left or centred)
+function tableKicker(look: Look, s: Shape, x: number, anchor: string): string {
+  const k = textAttrs(look, s.p, 'kicker.', { font: 'mono', size: 8, weight: 400, color: look.colors.has('soft') ? 'soft' : 'muted' });
+  const caps = s.p['kicker.caps'] !== '0', spacing = s.p['kicker.spacing'] === undefined ? ` letter-spacing="${r2(0.12 * k.size)}"` : '';
+  return `<text x="${x}" y="${r2(s.y + 8 + k.size)}" text-anchor="${anchor}" ${k.a}${spacing}>${esc(caps ? s.p.kicker!.toUpperCase() : s.p.kicker!)}</text>`;
 }
 
 // kicker="..." on a box: a small caps line at its top left (after the tag, when it has one), as diagram-design heads a card.

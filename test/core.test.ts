@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseStatements } from '../src/parse.ts';
 import { parseLook } from '../src/look.ts';
 import { buildScene, wrapLines, maxOf } from '../src/scene.ts';
+import { runsWidth } from '../src/runs.ts';
 import { check } from '../src/check.ts';
 import { renderSvg, legible } from '../src/render.ts';
 import { patchSource, setAt, setSize, setText, setProp, setKind, setEnd, fmtStmt, appendStatements, moveStatement, freshId, setRows } from '../src/edit.ts';
@@ -1090,4 +1091,19 @@ test('a chip is see-through only when the look resolves it under half opacity; a
   assert.equal(check(scene('c: node "Plan" at 40,40 200x80\n  | style=eyebrow "Tier" "{Badge: 3}"\n')).filter((i) => /drawn as written/.test(i.msg)).length, 1);
   // {paper: …} gets its own reason
   assert.match(check(scene('t: text "Deploy {paper: v2}" at 40,40\n')).map((i) => i.msg).join('\n'), /paper is the colour of the page or a box/);
+});
+
+test('tables draw runs and chips in cells and headers, a kicker above the name and tag.tr= in the header', () => {
+  const sc = scene('t: table "Author {muted: v2}" at 40,40 title.align=left kicker="Entity" tag.tr="TABLE"\n  | id "id {badge: PK}" "uuid"\n  | "status" "text · {accent: enum}"\n');
+  const svg = renderSvg(sc), t = sc.shapes[0];
+  assert.ok(!/\{(badge|muted|accent):/.test(svg), 'no braces drawn');
+  assert.ok(svg.includes('>ENTITY<') && svg.includes('>TABLE<') && svg.includes('>PK<'));
+  // the header grows by the kicker's 12pt; the first column is wide enough for the name and its chip, drawn
+  assert.equal(t.headH, 44);
+  assert.ok(t.cols![0].w >= runsWidth(sc.look, 'id {badge: PK}', { font: 'mono', size: 10, weight: 400, color: 'ink', spacing: 0 }));
+  // tag.tr= needs room beside the name: the table is wider than the name alone would make it
+  assert.ok(scene('t: table "Author" at 40,40 title.align=left tag.tr="TABLE"\n  | "a"\n').shapes[0].w > scene('t: table "Author" at 40,40 title.align=left\n  | "a"\n').shapes[0].w);
+  // the corner tags a table has no room for, and a kicker or tag without a header, are reported
+  assert.match(check(scene('t: table "T" at 40,40 tag="X"\n  | "a"\n')).map((i) => i.msg).join('\n'), /only tag\.tr= is drawn/);
+  assert.match(check(scene('t: table at 40,40 kicker="K"\n  | "a"\n')).map((i) => i.msg).join('\n'), /need the table's name/);
 });

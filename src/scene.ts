@@ -380,23 +380,38 @@ export function textBlockOf(text: string | undefined, p: Props, titleSize: numbe
   return lines * Math.round(titleSize * 1.17) + (subs ? subSize + 7 + (subs - 1) * Math.round(subSize * 1.3) : 0);
 }
 
+// A table's kicker (the ER "ENTITY" line, UML's «interface») takes this much of the header above the name.
+export const TABLE_KICKER = 12;
+
 // Lays out a table box: a header with the title, then rows of cells in columns. The height always follows the rows.
-export function layoutTable(sh: Shape, rows: Row[], minW: number, err: (m: string) => void, warn: (m: string) => void): void {
+// A cell or a header line with runs ({badge: PK}, {muted: …}) is measured as it is drawn.
+export function layoutTable(look: Look, sh: Shape, rows: Row[], minW: number, err: (m: string) => void, warn: (m: string) => void): void {
   const p = sh.p;
   const fs = num(p['cell.size'], 10), font = p['cell.font'] ?? 'mono';
   const rowH = num(p['row.h'], 24), pad = num(p['cell.pad'], 12), gap = num(p['cell.gap'], 16);
-  const tsize = num(p['title.size'], 12), tlines = sh.text ? sh.text.split('\n') : [];
-  const headH = sh.text ? num(p['head.h'], 32) + (tlines.length - 1) * Math.ceil((tsize * 1.25) / 4) * 4 : 0; // each extra line adds a multiple of 4, to stay on the grid
+  const tsize = num(p['title.size'], 12), tlines = sh.text ? (p['title.caps'] === '1' ? sh.text.toUpperCase() : sh.text).split('\n') : [];
+  const kh = sh.text && p.kicker ? TABLE_KICKER : 0;
+  const headH = sh.text ? num(p['head.h'], 32) + kh + (tlines.length - 1) * Math.ceil((tsize * 1.25) / 4) * 4 : 0; // each extra line adds a multiple of 4, to stay on the grid
+  // the header holds the name, a kicker above it and tag.tr= at its right end; the other corner tags have no place
+  if (p.tag || p['tag.bl'] || p['tag.br']) warn(`on a table only tag.tr= is drawn, at the right end of the header; tag=, tag.bl= and tag.br= are left out`);
+  if (!sh.text && (p.kicker || p['tag.tr'])) warn(`kicker= and tag.tr= on a table go in its header, so they need the table's name: ${sh.id}: table "name" …`);
+  const cellW = (t: string, weight: number) => (needsRuns(look, t) ? runsWidth(look, t, { font, size: fs, weight, color: 'ink', spacing: 0 }) : textWidth(t, fs, font, weight, 0));
   const n = Math.max(0, ...rows.map((r) => r.cells.length));
   const widths: number[] = [];
   // a row with a single cell in a table of several columns runs across the whole width instead of widening column 1
   const spans = (r: Row) => n > 1 && r.cells.length === 1 && r.kind !== 'head';
-  for (let j = 0; j < n; j++) widths.push(Math.max(0, ...rows.filter((r) => !spans(r)).map((r) => (r.cells[j] === undefined ? 0 : textWidth(r.cells[j], fs, font, r.kind === 'head' ? 600 : 400, 0)))));
+  for (let j = 0; j < n; j++) widths.push(Math.max(0, ...rows.filter((r) => !spans(r)).map((r) => (r.cells[j] === undefined ? 0 : cellW(r.cells[j], r.kind === 'head' ? 600 : 400)))));
   if (p.align === 'center' && n > 1) { const m = maxOf(widths.slice(1)); for (let j = 1; j < n; j++) widths[j] = m; }
-  const spanW = Math.max(0, ...rows.filter(spans).map((r) => textWidth(r.cells[0], fs, font, 400, 0) + pad * 2));
+  const spanW = Math.max(0, ...rows.filter(spans).map((r) => cellW(r.cells[0], 400) + pad * 2));
   const colsW = n ? pad * 2 + widths.reduce((a, b) => a + b, 0) + gap * (n - 1) : 0;
   const natural = Math.max(spanW, colsW);
-  const titleW = sh.text ? maxOf(tlines.map((l) => textWidth(l, tsize, p['title.font'] ?? 'sans', num(p['title.weight'], 600), num(p['title.spacing'], 0)))) + pad * 2 : 0;
+  const tf = p['title.font'] ?? 'sans', tw = num(p['title.weight'], 600), ts = num(p['title.spacing'], 0);
+  const lineW = (l: string) => (needsRuns(look, l) ? runsWidth(look, l, { font: tf, size: tsize, weight: tw, color: 'ink', spacing: ts }) : textWidth(l, tsize, tf, tw, ts));
+  // the kicker is drawn in capitals unless kicker.caps=0, letter-spaced 0.12em unless kicker.spacing= says otherwise
+  const kickerW = kh ? textWidth(p['kicker.caps'] === '0' ? p.kicker! : p.kicker!.toUpperCase(), num(p['kicker.size'], 8), p['kicker.font'] ?? 'mono', num(p['kicker.weight'], 400), num(p['kicker.spacing'], 0.12)) : 0;
+  // tag.tr= sits at the right end: a left-aligned name needs room for it once, a centred one on both sides
+  const tagW = sh.text && p['tag.tr'] ? (Math.ceil((textWidth(p['tag.tr'], num(p['tag.size'], 7), p['tag.font'] ?? 'mono', 400, num(p['tag.spacing'], 0)) + 12) / 4) * 4 + 8) * (p['title.align'] === 'left' ? 1 : 2) : 0;
+  const titleW = sh.text ? Math.max(maxOf(tlines.map(lineW)), kickerW) + pad * 2 + tagW : 0;
   const W = Math.ceil(Math.max(minW, natural, titleW, 48) / 4) * 4;
   if (minW && Math.max(natural, titleW) > minW + 4) warn(`${sh.id} was given a width of ${minW} but its content needs ${W}, so it is drawn ${W} wide; shorten the cells or give it room`);
   if (n) widths[0] += W - colsW; // spare width goes to the first column, so the others sit against the right edge
@@ -671,7 +686,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       }
     }
     if (sh.shape === 'arc') for (const k of ['from', 'to', 'inner']) if (p[k] !== undefined && isNaN(+p[k])) err(st.line, `${k}=${p[k]} must be a number (from= and to= are degrees clockwise from the top; inner= is 0 to 1)`);
-    if (sh.shape === 'table') layoutTable(sh, rows, size0?.w ?? 0, (m) => err(st.line, m), (m) => warn(st.line, m));
+    if (sh.shape === 'table') layoutTable(look, sh, rows, size0?.w ?? 0, (m) => err(st.line, m), (m) => warn(st.line, m));
     else if (sh.shape === 'chart') {
       sh.rows = rows;
       if (!size0) err(st.line, 'a chart needs a size for its plot area: at x,y WxH');

@@ -16,8 +16,8 @@ use crate::look::{Kind, Look, Props, color, font_family};
 use crate::router::Pt;
 use crate::runs::{RunBase, needs_runs, plain_text, runs_svg};
 use crate::scene::{
-    CARD_PAD, Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TextEl, card_top, is_card,
-    measure_text, row_style, text_block_of, text_width, turn_of,
+    CARD_PAD, Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TABLE_KICKER, TextEl, card_top,
+    is_card, measure_text, row_style, text_block_of, text_width, turn_of,
 };
 use crate::sketch::{can_sketch, ellipse_d, rect_d, sketch_svg};
 
@@ -981,20 +981,66 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         let tl: Vec<&str> = txt.split('\n').collect();
         let tlh = round(t.size * 1.25);
         let left = g(p, "title.align") == Some("left");
+        let tx = if left {
+            s.x + num(g(p, "cell.pad"), 12.0)
+        } else {
+            s.x + s.w / 2.0
+        };
+        let anchor = if left { "start" } else { "middle" };
+        // a kicker takes the top of the header and the name centres in the rest (TABLE_KICKER, layout_table)
+        let kh = if g(p, "kicker").is_some_and(|k| !k.is_empty()) {
+            TABLE_KICKER
+        } else {
+            0.0
+        };
+        let t_base = RunBase {
+            font: t.font.clone(),
+            size: t.size,
+            weight: t.weight,
+            color: g(p, "title.color").unwrap_or("ink").to_string(),
+            spacing: t.spacing,
+            italic: false,
+        };
         for (i, l) in tl.iter().enumerate() {
+            let y = r2(hy - (head_h - kh) / 2.0
+                + t.size * 0.36
+                + (i as f64 - (tl.len() as f64 - 1.0) / 2.0) * tlh);
+            if needs_runs(look, l, None) {
+                out.push(runs_svg(look, l, tx, y, Some(anchor), &t_base, "", None));
+            } else {
+                out.push(format!(
+                    "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
+                    n(tx),
+                    n(y),
+                    t.a,
+                    esc(l)
+                ));
+            }
+        }
+        if kh > 0.0 {
+            out.push(table_kicker(look, s, tx, anchor));
+        }
+        if let Some(tr) = g(p, "tag.tr").filter(|v| !v.is_empty()) {
+            // tag.tr=: the type marker at the right end of the header (diagram-design's TABLE chip), level with the name
+            let ta = text_attrs(look, p, "tag.", &td("mono", 7.0, 400.0, "muted"));
+            let h = js::max(12.0, (ta.size + 4.0).ceil());
+            let w = tag_width(look, &with(p, "tag", tr.to_string()));
+            let x = x2 - num(g(p, "cell.pad"), 12.0) - w;
+            let y = r2(s.y + kh + (head_h - kh - h) / 2.0);
             out.push(format!(
-                "<text x=\"{}\" y=\"{}\" text-anchor=\"{}\" {}>{}</text>",
-                n(if left {
-                    s.x + num(g(p, "cell.pad"), 12.0)
-                } else {
-                    s.x + s.w / 2.0
-                }),
-                n(r2(hy - head_h / 2.0
-                    + t.size * 0.36
-                    + (i as f64 - (tl.len() as f64 - 1.0) / 2.0) * tlh)),
-                if left { "start" } else { "middle" },
-                t.a,
-                esc(l)
+                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.8\"/>",
+                n(x),
+                n(y),
+                n(w),
+                n(h),
+                col(look, Some(g(p, "tag.border").unwrap_or("muted/0.4")), None)
+            ));
+            out.push(format!(
+                "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" {}>{}</text>",
+                n(x + w / 2.0),
+                n(r2(y + h / 2.0 + ta.size * 0.36)),
+                ta.a,
+                esc(tr)
             ));
         }
         if !rows.is_empty() {
@@ -1110,13 +1156,36 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
                 base.a.clone()
             };
             let mid = center && j > 0;
-            out.push(format!(
-                "<text x=\"{}\" y=\"{}\"{} {a}>{}</text>",
-                n(r2(s.x + c.x + if mid { c.w / 2.0 } else { 0.0 })),
-                n(r2(row.y + row.h / 2.0 + base.size * 0.36)),
-                if mid { " text-anchor=\"middle\"" } else { "" },
-                esc(cell)
-            ));
+            let cx = r2(s.x + c.x + if mid { c.w / 2.0 } else { 0.0 });
+            let cy = r2(row.y + row.h / 2.0 + base.size * 0.36);
+            if needs_runs(look, cell, None) {
+                // a cell with runs ({badge: PK} NN, {muted: …}) is drawn run by run, from the cell's own colour and weight
+                let colour = if truthy(cc) {
+                    cc.unwrap_or_default()
+                } else if row.kind == RowKind::Head || j == 0 {
+                    g(p, "cell.color").unwrap_or("ink")
+                } else {
+                    g(p, "detail.color").unwrap_or("muted")
+                };
+                let rb = RunBase {
+                    font: base.font.clone(),
+                    size: base.size,
+                    weight: base.weight,
+                    color: colour.to_string(),
+                    spacing: base.spacing,
+                    italic: false,
+                };
+                let anchor = if mid { "middle" } else { "start" };
+                out.push(runs_svg(look, cell, cx, cy, Some(anchor), &rb, "", None));
+            } else {
+                out.push(format!(
+                    "<text x=\"{}\" y=\"{}\"{} {a}>{}</text>",
+                    n(cx),
+                    n(cy),
+                    if mid { " text-anchor=\"middle\"" } else { "" },
+                    esc(cell)
+                ));
+            }
         }
     }
     if g(p, "grid") == Some("1") && !rows.is_empty() {
@@ -1907,6 +1976,35 @@ fn draw_value(look: &Look, s: &Shape, y: f64) -> String {
             esc(t)
         )
     }
+}
+
+// kicker="..." on a table: a small caps line at the top of the header, lined up with the name (tableKicker).
+fn table_kicker(look: &Look, s: &Shape, x: f64, anchor: &str) -> String {
+    let soft = if look.colors.contains_key("soft") {
+        "soft"
+    } else {
+        "muted"
+    };
+    let k = text_attrs(look, &s.p, "kicker.", &td("mono", 8.0, 400.0, soft));
+    let caps = g(&s.p, "kicker.caps") != Some("0");
+    let spacing = if g(&s.p, "kicker.spacing").is_none() {
+        format!(" letter-spacing=\"{}\"", n(r2(0.12 * k.size)))
+    } else {
+        String::new()
+    };
+    let text = g(&s.p, "kicker").unwrap_or("");
+    let text = if caps {
+        text.to_uppercase()
+    } else {
+        text.to_string()
+    };
+    format!(
+        "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}{spacing}>{}</text>",
+        n(x),
+        n(r2(s.y + 8.0 + k.size)),
+        k.a,
+        esc(&text)
+    )
 }
 
 // kicker="..." on a box: a small caps line at its top left, after the tag when it has one (drawKicker).
