@@ -21,6 +21,6 @@ n1 -> n2 "places" label.start="0..*" label.end="1..*"
 slab: node "Slab" at 480,640 depth=16
 n3: node "N3" at 480,840
 n3.top -> slab.bottom label.end="N" label.ends.side=below
-n4: node "N4" at 40,840
-n5: node "N5" at 40,1000
-n4.bottom@136 -> n5.top@136 label.start="customer_id (FK)" label.caps=0
+n4: node "N4" at 600,840
+n5: node "N5" at 600,1000
+n4.bottom@736 -> n5.top@736 label.start="customer_id (FK)" label.caps=0

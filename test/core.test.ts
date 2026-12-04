@@ -1194,4 +1194,87 @@ test('check: a filled tag whose text cannot be read on its fill is reported (rou
   assert.match(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent\n'), /the tag "SVC" on a is almost the same colour as its fill/);
   assert.match(msgs('a: node "A" at 40,40 tag.tr="V2" tag.fill=ink tag.tr.color=ink\n'), /set tag\.tr\.color=/);
   assert.doesNotMatch(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent tag.color=paper\n'), /same colour as its fill/);
+  // a zone's tag is checked too; a table's tag=, which it does not draw, is not (round 23)
+  assert.match(msgs('z: zone "Admin" at 40,40 400x200 tag="EU" tag.fill=accent tag.color=muted\n'), /the tag "EU" on z/);
+  assert.doesNotMatch(msgs('t: table "users" at 40,40 tag="PK" tag.fill=accent tag.color=muted\n  | "id"\n'), /the tag "PK"/);
+});
+
+test('check: a table is not asked to grow for a kicker, a bottom tag or value= with tag.tr=, which it does not draw or sizes itself for', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.doesNotMatch(msgs('m: table "Marker" at 40,40 kicker="«interface»" kicker.caps=0\n'), /make it taller/);
+  assert.doesNotMatch(msgs('t: table "Orders" at 40,40 tag.br="5"\n  | "id" "uuid"\n'), /sits on its text/);
+  assert.doesNotMatch(msgs('t: table "Orders" at 40,40 value="9" tag.tr="TABLE"\n  | "id" "uuid"\n'), /both sit at the top right/);
+  // a box still is
+  assert.match(msgs('n: node "Box" at 40,40 160x40 kicker="Job"\n'), /make it taller/);
+});
+
+test('styled runs keep the italic their plain lines get: table headers and cells, card names and sub=, value=', () => {
+  const italic = (src: string) => /font-style="italic"/.test(renderSvg(scene(src)));
+  assert.ok(italic('t: table "Orders {muted: v2}" at 40,40 title.italic=1\n  | "a"\n'));
+  assert.ok(italic('t: table "Orders" at 40,40 cell.italic=1\n  | "id {badge: PK}"\n'));
+  assert.ok(italic('c: node "Card {muted: x}" at 40,40 240x120 title.italic=1\n  | "row"\n'));
+  assert.ok(italic('c: node "Card" at 40,40 240x120 sub="a {muted: b}" sub.italic=1\n  | "row"\n'));
+  assert.ok(italic('n: node "Box" at 40,40 240x64 value="{muted: 2d}" value.italic=1\n'));
+  assert.ok(!italic('t: table "Orders {muted: v2}" at 40,40\n  | "id {badge: PK}"\n'));
+});
+
+test('check: text in a small mark must fit its width; a small chip whose text fits is fine', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.match(msgs('d: ellipse "Long label inside a tiny dot" at 400,100 12x12\n'), /does not fit in d/);
+  assert.doesNotMatch(msgs('rect "0 in" at 304,108 28x12 title.font=mono title.size=8 title.weight=400\n'), /does not fit/);
+});
+
+test('check: a polygon or an open arc meets only what its outline crosses, not everything in its box', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  const tri = 'tri: polygon "Apex" at 40,40 points=100,0;200,160;0,160\n';
+  // beside the slope, inside the box: clear
+  assert.doesNotMatch(msgs(tri + 'text "beside" at 180,60 style=small\n'), /overlaps tri/);
+  assert.doesNotMatch(msgs(tri + 'n: node "N" at 196,40 40x24\n'), /overlaps/);
+  // across the slope: reported, as before
+  assert.match(msgs(tri + 'text "across the slope here" at 150,120 style=small\n'), /overlaps tri/);
+  assert.match(msgs(tri + 'text "x across" at 176,124 style=small\n'), /overlaps tri/);
+  // inside the outline, as a label: clear
+  assert.doesNotMatch(msgs(tri + 'text "in" at 132,180 style=small\n'), /overlaps tri/);
+  assert.match(msgs(tri + 'n: node "N" at 148,120 48x24\n'), /overlaps/);
+  // inside an open arc's box but off the curve: clear; on the curve: reported
+  const arc = 'a: arc at 40,40 200x200 open=1 from=270 to=450\n';
+  assert.doesNotMatch(msgs(arc + 'text "under the arc" at 100,200 style=small\n'), /overlaps a\b/);
+  assert.match(msgs(arc + 'text "on the arc" at 120,44 style=small\n'), /overlaps a\b/);
+});
+
+test('check: a curve bowed so its arrowhead meets a side almost along it is reported', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  const boxes = 'act: node "Act" at 440,548 160x64\nmea: node "Measure" at 232,428 160x64\n';
+  assert.match(msgs(boxes + 'act.left -> mea.bottom route=curve bend=-40\n'), /the arrowhead of .* meets the bottom side of mea almost along it/);
+  assert.doesNotMatch(msgs(boxes + 'act.left -> mea.bottom route=curve\n'), /arrowhead of/);
+});
+
+test('check: a kicker wider than its box, and braces in a kicker or tag, are reported', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.match(msgs('n: node "Box" at 40,40 120x72 kicker="Validation job every five minutes"\n'), /kicker="Validation job every five minutes" .* does not fit across n/);
+  assert.doesNotMatch(msgs('n: node "Box" at 40,40 240x72 kicker="Job"\n'), /does not fit across/);
+  assert.match(msgs('k: node "Box" at 400,260 160x64 kicker="{accent:Open gap}"\n'), /kicker="\{accent:Open gap\}" on k is drawn as written/);
+  assert.match(msgs('k: node "Box" at 400,260 160x64 tag.tr="{badge: 9}"\n'), /tag\.tr="\{badge: 9\}" on k is drawn as written/);
+});
+
+test('check: a property one slip from a known one is hinted with the key it likely meant; others are left alone', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.match(msgs('n: node "N" at 40,40 colour=accent\n'), /colour= is not a property FastDraw reads, so it does nothing; did you mean color=\?/);
+  assert.match(msgs('n: node "N" at 40,40 titel.size=14\n'), /did you mean title\.size=\?/);
+  assert.match(msgs('a: node "A" at 40,40\nb: node "B" at 320,40\na -> b lable.color=accent\n'), /did you mean label\.color=\?/);
+  // a key near nothing, a legend's entries and the corner keys are not hinted
+  assert.doesNotMatch(msgs('n: node "N" at 40,40 mykey=1 tag.tr.fill=accent fill.2=ink\nlegend at 40,200 like.n="N" swatch.ink="Ink" node="Node"\n'), /not a property/);
+});
+
+test('check: a polygon or arc drawn inside a box, a turned text by a slope and a curve into a turned shape are not reported (round 24)', () => {
+  const msgs = (b: string) => check(scene(b)).map((i) => i.msg).join('\n');
+  // a sparkline in a card, and a gauge's two arcs in one box, are drawn in them
+  assert.doesNotMatch(msgs('kpi: node "Revenue" sub="+12% QoQ" at 40,40 240x120\nspark: polygon at 64,100 points=0,24;40,12;80,18;120,0;160,8 open=1 stroke=accent sw=1.5\n'), /spark overlaps kpi/);
+  assert.doesNotMatch(msgs('track: arc at 40,40 120x120 open=1 from=225 to=495\nval: arc at 40,40 120x120 open=1 from=225 to=380\n'), /overlaps/);
+  // a turned text above a slope, inside its box but clear of the line
+  assert.doesNotMatch(msgs('trend: polygon at 60,40 points=0,120;80,60;160,90;240,0 open=1 stroke=accent sw=2\ntext "peak" at 200,100 rotate=-45\n'), /overlaps trend/);
+  // a curve into a turned shape arrives square to its turned side
+  for (const r of [90, 180]) assert.doesNotMatch(msgs(`a: node "A" at 40,60\nd: node "D" at 260,240 rotate=${r}\na -> d route=curve\n`), /almost along it/, `rotate=${r}`);
+  // and a polygon that crosses a box is still reported
+  assert.match(msgs('n: node "N" at 40,40\nz: polygon at 100,20 points=0,0;120,120 open=1\n'), /overlaps/);
 });

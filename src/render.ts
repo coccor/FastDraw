@@ -304,7 +304,7 @@ function drawTable(look: Look, s: Shape): string {
     const tl = txt.split('\n'), tlh = Math.round(t.size * 1.25), left = p['title.align'] === 'left';
     const tx = left ? s.x + num(p['cell.pad'], 12) : s.x + s.w / 2, anchor = left ? 'start' : 'middle';
     // a kicker takes the top of the header and the name centres in the rest (TABLE_KICKER, layoutTable)
-    const kh = p.kicker ? TABLE_KICKER : 0, tBase: RunBase = { font: t.font, size: t.size, weight: t.weight, color: p['title.color'] ?? 'ink', spacing: t.spacing };
+    const kh = p.kicker ? TABLE_KICKER : 0, tBase: RunBase = { font: t.font, size: t.size, weight: t.weight, color: p['title.color'] ?? 'ink', spacing: t.spacing, italic: p['title.italic'] === '1' };
     tl.forEach((l, i) => {
       const y = r2(hy - (headH - kh) / 2 + t.size * 0.36 + (i - (tl.length - 1) / 2) * tlh);
       out.push(needsRuns(look, l) ? runsSvg(look, l, tx, y, anchor, tBase) : `<text x="${tx}" y="${y}" text-anchor="${anchor}" ${t.a}>${esc(l)}</text>`);
@@ -346,7 +346,7 @@ function drawTable(look: Look, s: Shape): string {
       if (needsRuns(look, cell)) {
         // a cell with runs ({badge: PK} NN, {muted: …}) is drawn run by run, from the cell's own colour and weight
         const colour = cc || (row.kind === 'head' || j === 0 ? p['cell.color'] ?? 'ink' : p['detail.color'] ?? 'muted');
-        out.push(runsSvg(look, cell, cx, cy, mid ? 'middle' : 'start', { font: a.font, size: a.size, weight: a.weight, color: colour, spacing: a.spacing }));
+        out.push(runsSvg(look, cell, cx, cy, mid ? 'middle' : 'start', { font: a.font, size: a.size, weight: a.weight, color: colour, spacing: a.spacing, italic: p['cell.italic'] === '1' }));
       } else out.push(`<text x="${cx}" y="${cy}"${mid ? ' text-anchor="middle"' : ''} ${a.a}>${esc(cell)}</text>`);
     });
   });
@@ -569,7 +569,7 @@ export function drawShape(look: Look, s: Shape): string {
 // value="..." on a box: a figure or note at the right end of the name's first line.
 function drawValue(look: Look, s: Shape, y: number): string {
   const v = textAttrs(look, s.p, 'value.', { font: 'mono', size: 9, weight: 400, color: 'muted' });
-  const base: RunBase = { font: v.font, size: v.size, weight: v.weight, color: s.p['value.color'] ?? 'muted', spacing: v.spacing };
+  const base: RunBase = { font: v.font, size: v.size, weight: v.weight, color: s.p['value.color'] ?? 'muted', spacing: v.spacing, italic: s.p['value.italic'] === '1' };
   const x = s.x + s.w - CARD_PAD, t = s.p.value!;
   return needsRuns(look, t) ? runsSvg(look, t, x, y, 'end', base) : `<text x="${x}" y="${y}" text-anchor="end" ${v.a}>${esc(t)}</text>`;
 }
@@ -626,8 +626,9 @@ function drawCard(look: Look, s: Shape, title: ReturnType<typeof textAttrs>): st
   const sub = textAttrs(look, p, 'sub.', { font: 'mono', size: 9, weight: 400, color: 'muted' });
   const lines = s.text ? (p['title.caps'] === '1' ? s.text.toUpperCase() : s.text).split('\n') : [];
   const lh = Math.round(title.size * 1.17), slh = Math.round(sub.size * 1.3), top = cardTop(s);
-  const tBase: RunBase = { font: title.font, size: title.size, weight: title.weight, color: p['title.color'] ?? 'ink', spacing: title.spacing };
-  const sBase: RunBase = { font: sub.font, size: sub.size, weight: sub.weight, color: p['sub.color'] ?? 'muted', spacing: sub.spacing };
+  // runs keep the italic the plain lines take from title.italic and sub.italic
+  const tBase: RunBase = { font: title.font, size: title.size, weight: title.weight, color: p['title.color'] ?? 'ink', spacing: title.spacing, italic: p['title.italic'] === '1' };
+  const sBase: RunBase = { font: sub.font, size: sub.size, weight: sub.weight, color: p['sub.color'] ?? 'muted', spacing: sub.spacing, italic: p['sub.italic'] === '1' };
   lines.forEach((l, i) => out.push(runsSvgOr(look, l, x, r2(top + title.size * 0.86 + i * lh), tBase, title.a)));
   (p.sub ? p.sub.split('\n') : []).forEach((l, i) => out.push(runsSvgOr(look, l, x, r2(top + lines.length * lh + sub.size + 3 + i * slh), sBase, sub.a)));
   if (p.value && lines.length) out.push(drawValue(look, s, r2(top + title.size * 0.86)));
