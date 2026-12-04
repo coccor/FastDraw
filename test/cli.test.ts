@@ -92,6 +92,13 @@ test('fastdraw render --look and --dark', () => {
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /d-dark\.png .*look night/);
 
+  // a team look copied from 0.7.0's reference look says `dark reference-dark`: its dark image is Night
+  writeFileSync(join(dir, 'team.look'), 'dark reference-dark\ncolor paper #ffffff\nstyle node shape=rect');
+  writeFileSync(f, 'look "./team.look"\na: node "A" at 40,40\n');
+  r = fastdraw('render', f, '--dark', '--scale', '1');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /d-dark\.png .*look reference-dark/);
+
   writeFileSync(join(dir, 'bare.look'), 'color paper #ffffff\nstyle node shape=rect');
   writeFileSync(f, 'look "./bare.look"\na: node "A" at 40,40\n');
   r = fastdraw('render', f, '--dark');
