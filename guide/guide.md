@@ -68,6 +68,9 @@ Text properties a shape understands (if the look's style supports them):
 |---|---|
 | `sub="..."` | a second, smaller line under the main text (`\n` for more lines) |
 | `tag="API"` | a 3–4 letter marker in the top-left corner |
+| `tag.tr="v2"` | another marker, top right; `tag.bl=` and `tag.br=` for the bottom corners |
+| `kicker="ValidationJob · every 5 min"` | a small caps line at the top left; the main text centres under it |
+| `value="p95 2d"` | a figure or note at the right end of the main text's first line |
 | `ghost="01"` | a large faint number in the bottom-right corner |
 | `title.align=left` | text against the left edge instead of centred (`right` too). On a zone, the caption moves to that corner |
 
@@ -174,6 +177,26 @@ users: table "users" at 40,100
 - `align=center grid=1` on the table centres every column after the first and draws column lines, for a matrix.
 - Rows come last in the statement. Properties of the table itself go on the first line.
 
+### Cards
+
+Rows under an ordinary box (not a table) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
+
+```
+vj: node at 668,236 244x132 kicker="ValidationJob · every 5 min"
+  | style=small "picks up 1 · usp_Request_GetSubmitted"
+  | ---
+  | style=code "usp_Request_Reject"
+  | rej "{badge: 9} Rejected {muted:· invalid, with reason}"
+  | ---
+  | style=code "usp_Request_Validate"
+  | val "{badge: 2} Validated {muted:· ≤ 500 EUR}"
+```
+
+- A row is `| id "text" "value"`: the text at the left, an optional value at the right end in the muted colour. The id is optional; give one to a row a line leaves from or ends on (`vj.rej -> approver`).
+- `style=code`, `style=small` or any text style of the look sets a row's type; without one a row is sans 10. A row is 1.4 times its text size tall.
+- `| ---` is a hairline between groups of rows, 6pt tall.
+- The box keeps the size you give it; `fastdraw check` says how tall the rows need it to be.
+
 An arrow can end on a row: `orders.user_id -- users.id`. It attaches to the left or right edge of the table, level with that row, on the side facing the other end; `users.id.left` forces a side.
 
 ### Icons
@@ -257,6 +280,10 @@ Labels are drawn in small caps on a paper-coloured patch, above a horizontal lin
 ### Text
 
 `text "words" at x,y style=name` — `at` is the left end of the text baseline. `anchor=middle` or `anchor=end` changes that. `width=240` makes the text a box: `at` is the left end of its first line, the words wrap to the width, and `align=center` or `align=right` lines them up in it. `rotate=-90` turns the text to read upwards about its `at` point (`rotate=90`: downwards), for a label along a vertical axis; any other angle in degrees turns it that far clockwise. Overrides: `size=`, `color=`, `weight=`, `font=sans|mono|serif`, `italic=1` (only where the font has an italic face; the bundled sans and mono do not, the serif does).
+
+Part of any text can have another look: write it in braces with a colour or text style of the look and a colon, `"Rejected {muted:· invalid, with reason}"`. This works in boxes, `sub=`, `text`, card rows and values. `muted` and `soft` also make the words regular weight, for the quiet half of a line; `{accent: word}` colours a word, `{bold: word}`, `{mono: word}` change its type. One space after the colon is dropped. A brace with any other name is drawn as written.
+
+A chip is a small box that sizes itself to its text, for a status number or a count: `{badge: 9}` inline, or `text "9" at 40,96 style=badge` on its own. `badge-solid` is the filled one, for an end state. The words after a chip start 6pt after it.
 
 Spaces inside the quotes are drawn as written, here and in every other text (labels, `sub=`, table cells): leading spaces indent, and a run of spaces stays a run. So indented code or lined-up columns can be one text per line at the same x, with `font=mono` for the columns to line up: `text "  orders:" at 40,58 font=mono`.
 

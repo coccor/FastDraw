@@ -327,7 +327,7 @@ test('tables and markers report mistakes in words an agent can act on', () => {
   assert.match(msgs(TABLES + 'x: node "X" at 40,300\nx -> users.nope\n'), /"users" has no row called "nope"; its rows: id, email/);
   assert.match(msgs('l: legend at 40,40 node="Service"\n  | "a"\n'), /only work on a box, a table or a chart/);
   assert.match(msgs('a: node "A" at 40,40\nb: node "B" at 300,40\na -> b head=fork\n'), /"fork" is not an end marker; use one of: none, arrow/);
-  assert.match(msgs('x: node "X" at 40,300\nx -> x.middle\n'), /only a table has rows/);
+  assert.match(msgs('x: node "X" at 40,300\nx -> x.middle\n'), /only a table or a card has rows/);
 });
 
 test('markers: the newer heads parse and draw, and scale with head.size', () => {
@@ -954,4 +954,7 @@ test('a box takes a kicker over its name, more corner tags, and a value at the r
   assert.match(svg, /<text x="228" y="[\d.]+" text-anchor="end" [^>]*>p95 2d<\/text>/);
   assert.match(warns('a: node "A" value="1" tag.tr="x" at 40,40 200x64\n').join('\n'), /value= and tag.tr= both sit at the top right of a/);
   assert.match(warns('a: node "A" sub="b" kicker="k" at 40,40 200x40\n').join('\n'), /the kicker and text of a need 64pt of height/);
+  assert.match(warns('a: node "A" sub="b" tag.bl="OPS" at 40,40 200x48\n').join('\n'), /the tag "OPS" at the bottom of a sits on its text; make it at least 76pt tall/);
+  // two chips side by side keep one gap between them
+  assert.match(renderSvg(scene('t: text "{badge: 1}{badge: 2}" at 40,40\n')), /<rect x="68" /);
 });

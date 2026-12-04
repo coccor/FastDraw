@@ -142,6 +142,13 @@ export function check(sc: Scene): Issue[] {
       let need = Math.ceil(s.h / 4) * 4; while (!fits(need) && need < s.h + 400) need += 4;
       if (!fits(s.h)) warn(s.line, `the tag "${p.tag}" sits on the text of ${s.id}; make it at least ${need}pt tall or drop the tag`);
     }
+    // a bottom corner tag must stay under the centred text
+    const low = p['tag.bl'] || p['tag.br'];
+    if (low && (s.text || p.sub) && !isCard(s) && p['title.pos'] !== 'top') {
+      const th = Math.max(12, Math.ceil(num(p['tag.size'], 7) + 4)), block = textBlock(s, num(p['title.size'], 12));
+      const need = Math.ceil((block + 2 * (th + 10)) / 4) * 4;
+      if (s.h < need) warn(s.line, `the tag "${low}" at the bottom of ${s.id} sits on its text; make it at least ${need}pt tall`);
+    }
     if (p.value && p['tag.tr']) warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
     if (p.kicker && !isCard(s) && (s.text || p.sub)) {
       const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;

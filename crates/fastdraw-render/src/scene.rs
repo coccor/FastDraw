@@ -18,6 +18,7 @@ use crate::look::{
 };
 use crate::parse::{Stmt, TokKind, parse_statements};
 use crate::router::{Pt, Rect, crosses, route_around};
+use crate::runs::{RunBase, needs_runs, runs_width};
 
 /// The names `m[2] in DIRS` accepts besides the four sides: the properties of Object.prototype that match
 /// `[A-Za-z_][\w-]*` (`Object.getOwnPropertyNames(Object.prototype)`).
@@ -973,6 +974,126 @@ fn issue(issues: &mut Vec<LookIssue>, line: u32, level: IssueLevel, msg: String)
 
 /// Lays out a table box: a header with the title, then rows of cells in columns. The height always follows
 /// the rows. Problems go to `issues` as errors or warnings at `line`.
+/// A card: an ordinary box with rows (| "text" lines) under its name. A kicker (kicker="...") sits at the top
+/// left, the name and second line follow it left-aligned, and the rows run down from there, 12pt in from either
+/// side. The scene places the rows, so a line can end on one (box.rowid); the renderer draws them where they are.
+pub const CARD_PAD: f64 = 12.0;
+
+pub fn is_card(s: &Shape) -> bool {
+    s.rows.as_ref().is_some_and(|r| !r.is_empty())
+        && !matches!(s.shape.as_str(), "table" | "chart" | "legend")
+}
+
+fn truthy_prop(p: &Props, k: &str) -> bool {
+    p.get(k).is_some_and(|v| !v.is_empty())
+}
+
+/// Where a card's name starts: under the kicker or tag when it has one.
+pub fn card_top(s: &Shape) -> f64 {
+    s.y + if truthy_prop(&s.p, "kicker") || truthy_prop(&s.p, "tag") {
+        22.0
+    } else {
+        10.0
+    }
+}
+
+/// A row's text style: the look's text style named by style=, with the row's own text keys over it.
+pub fn row_style(look: &Look, r: &Row) -> Props {
+    let mut p: Props = [
+        ("font", "sans"),
+        ("size", "10"),
+        ("weight", "500"),
+        ("color", "ink"),
+    ]
+    .iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect();
+    if let Some(st) = r.p.get("style").and_then(|n| look.styles.get(n))
+        && st.kind == Kind::Text
+    {
+        for (k, v) in &st.props {
+            p.insert(k.clone(), v.clone());
+        }
+    }
+    for (k, v) in &r.p {
+        p.insert(k.clone(), v.clone());
+    }
+    p
+}
+
+/// How tall a shape's name and second line are, stacked.
+pub fn text_block_of(text: Option<&str>, p: &Props, title_size: f64) -> f64 {
+    let sub_size = num(p.get("sub.size").map(String::as_str), 9.0);
+    let subs = p
+        .get("sub")
+        .filter(|t| !t.is_empty())
+        .map_or(0, |t| t.split('\n').count());
+    let lines = text
+        .filter(|t| !t.is_empty())
+        .map_or(0, |t| t.split('\n').count());
+    lines as f64 * round(title_size * 1.17)
+        + if subs > 0 {
+            sub_size + 7.0 + (subs as f64 - 1.0) * round(sub_size * 1.3)
+        } else {
+            0.0
+        }
+}
+
+pub fn layout_card(
+    sh: &mut Shape,
+    mut rows: Vec<Row>,
+    look: &Look,
+    issues: &mut Vec<LookIssue>,
+    line: u32,
+) {
+    let p = &sh.p;
+    let tsize = num(p.get("title.size").map(String::as_str), 12.0);
+    let block = if truthy_prop(p, "sub") || sh.text.as_deref().is_some_and(|t| !t.is_empty()) {
+        text_block_of(sh.text.as_deref(), p, tsize)
+    } else {
+        0.0
+    };
+    let mut y = card_top(sh) + if block != 0.0 { block + 6.0 } else { 2.0 };
+    let mut seen: HashSet<String> = HashSet::new();
+    for r in rows.iter_mut() {
+        if let Some(st) = r.p.get("style")
+            && look.styles.get(st).map(|s| s.kind) != Some(Kind::Text)
+        {
+            let msg = format!(
+                "style={st} in a row of {}: a row takes a text style of the look (e.g. code, small)",
+                sh.id
+            );
+            issue(issues, line, IssueLevel::Error, msg);
+        }
+        // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
+        r.y = y;
+        r.h = if r.kind == RowKind::Rule {
+            num(r.p.get("h").map(String::as_str), 6.0)
+        } else {
+            let size = num(row_style(look, r).get("size").map(String::as_str), 10.0);
+            num(r.p.get("h").map(String::as_str), round(size * 1.4))
+        };
+        y += r.h;
+        if let Some(id) = &r.id {
+            if seen.contains(id) {
+                let msg = format!("the row id \"{id}\" is used twice in {}", sh.id);
+                issue(issues, line, IssueLevel::Error, msg);
+            }
+            seen.insert(id.clone());
+        }
+        if r.cells.len() > 2 {
+            issue(
+                issues,
+                line,
+                IssueLevel::Error,
+                "a card row has its text and at most one value on the right: | \"text\" \"value\""
+                    .to_string(),
+            );
+        }
+    }
+    sh.rows = Some(rows);
+}
+
 pub fn layout_table(
     sh: &mut Shape,
     mut rows: Vec<Row>,
@@ -1805,7 +1926,23 @@ impl Builder {
         };
         let font = prop("font").unwrap_or("sans");
         let (weight, spacing) = (num(prop("weight"), 400.0), num(prop("spacing"), 0.0));
-        let measure = |l: &str| text_width(l, fs, font, weight, spacing);
+        // a line with runs or a chip is as wide as it is drawn; a plain one gets the usual generous guess
+        let run_base = RunBase {
+            font: font.to_string(),
+            size: fs,
+            weight,
+            color: prop("color").unwrap_or("ink").to_string(),
+            spacing,
+            italic: false,
+        };
+        let look_now = self.look.clone();
+        let measure = |l: &str| {
+            if needs_runs(&look_now, l, Some(&p)) {
+                runs_width(&look_now, l, &run_base, Some(&p))
+            } else {
+                text_width(l, fs, font, weight, spacing)
+            }
+        };
         let mut w = max_of(src.split('\n').map(measure));
         // width=W makes a text box: "at" is its left end, its lines wrap to W and align= places them in it
         let bw = num(prop("width"), 0.0);
@@ -1831,7 +1968,11 @@ impl Builder {
             // the lines break where the drawn words reach the box's edge, measured in the look's own font
             let look = self.look.clone();
             let l = wrap_lines(&t2, bw, |l: &str| {
-                measure_text(&look, l, fs, font, weight, spacing)
+                if needs_runs(&look, l, Some(&p)) {
+                    runs_width(&look, l, &run_base, Some(&p))
+                } else {
+                    measure_text(&look, l, fs, font, weight, spacing)
+                }
             });
             n_lines = l.len();
             wrapped = Some(l);
@@ -1998,8 +2139,11 @@ impl Builder {
             );
         } else if sh.shape == "chart" {
             self.chart(line, &mut sh, rows, size0.is_some());
+        } else if !rows.is_empty() && (sh.shape == "legend" || sh.shape == "icon") {
+            self.err(line, format!("rows (the parts starting with \"|\") only work on a box, a table or a chart; \"{style_name}\" is not one"));
         } else if !rows.is_empty() {
-            self.err(line, format!("rows (the parts starting with \"|\") only work on a table style; \"{style_name}\" is not one"));
+            let look = self.look.clone();
+            layout_card(&mut sh, rows, &look, &mut self.issues, line);
         }
         if sh.shape == "legend" {
             self.legend(line, &mut sh, &over, size0.is_some());
@@ -2499,7 +2643,7 @@ impl<'s> Resolver<'s> {
                             let have: Vec<&str> =
                                 rows.iter().filter_map(|r| r.id.as_deref()).collect();
                             let tail = if have.is_empty() {
-                                " (only a table has rows; a side is top, bottom, left or right)"
+                                " (only a table or a card has rows; a side is top, bottom, left or right)"
                                     .to_string()
                             } else {
                                 format!("; its rows: {}", have.join(", "))

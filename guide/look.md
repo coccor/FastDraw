@@ -140,7 +140,10 @@ Ligatures are turned off in every font, in the editor, the SVG and the PNG: `--`
 | `layer=back` | draw behind everything (for regions like `zone`) |
 | `title.*` | the main text: `title.font`, `title.size`, `title.weight`, `title.color`, `title.italic=1`, `title.spacing` (in em), `title.caps=1`; `title.pos=top` puts it as a small caption at the top edge, `title.dy=` moves that caption up or down and `title.fill=` colours the patch behind it (`none` for no patch) |
 | `sub.*` | the second line (`sub=` on an element): `sub.font`, `sub.size`, `sub.color` |
-| `tag.*` | the corner marker (`tag=`): `tag.color`, `tag.border`, `tag.font`, `tag.size` |
+| `tag.*` | the corner markers (`tag=`, `tag.tr=`, `tag.bl=`, `tag.br=`): `tag.color`, `tag.border`, `tag.font`, `tag.size` |
+| `kicker.*` | the small caps line at the top left (`kicker=`): `kicker.font`, `kicker.size`, `kicker.color`, `kicker.spacing`, `kicker.caps=0` (mono 8 in `soft`, 0.12em, capitals by default) |
+| `value.*` | the figure at the right of the name (`value=`): `value.font`, `value.size`, `value.color` (mono 9, `muted` by default) |
+| `rule=` | on a card, the colour of its `\| ---` hairlines (`ink/0.12` by default) |
 | `ghost.*` | the big faint number (`ghost=`): `ghost.color`, `ghost.size` |
 | `icon.pos=`, `icon.size=` | where a box's icon goes: `left` of the text (the default), on `top` of it, or in the top-left `corner` as a tab, with a left-aligned caption starting after it (for a group's icon, as cloud providers draw them); `icon.size` is its size in points |
 | `icon.dx=`, `icon.dy=` | move the icon from where it would sit, in points: with `icon.pos=corner` and `icon.bg=`, `icon.dx=-8 icon.dy=-8` puts a group's badge out onto its corner |
@@ -194,7 +197,7 @@ The tag sits 8pt in from the top-left corner and is 12pt tall, so keep a path's 
 | `double=colour` | a finer line of that colour on top, which turns a wide line into two rails; `double.sw=` |
 | `label.*` | the text on the line: `label.font`, `label.size`, `label.color`, `label.spacing`, `label.caps=0` to keep the label's own case (default is capitals), `label.weight`, `label.italic=1`. `label.fill=` and `label.border=` make the label a plate instead of a patch of paper (`label.radius=`, `label.pad=`, `label.sw=`) |
 
-**Text styles** (`style name text ...`): `font=`, `size=`, `weight=`, `color=`, `italic=1`, `spacing=`, `caps=1`. `dy=6` draws the text 6pt lower than its `at` point (negative: higher), for a font that sits high or low on its baseline; the file's positions stay as they are. `echo=colour` prints the text a second time underneath, a little off (`echo.dx=`, `echo.dy=`, default 3).
+**Text styles** (`style name text ...`): `font=`, `size=`, `weight=`, `color=`, `italic=1`, `spacing=`, `caps=1`. `dy=6` draws the text 6pt lower than its `at` point (negative: higher), for a font that sits high or low on its baseline; the file's positions stay as they are. `echo=colour` prints the text a second time underneath, a little off (`echo.dx=`, `echo.dy=`, default 3). `chip=colour` makes the style a chip, a box that sizes itself to its text (`{badge: 9}` in any text): `chip.border=`, `chip.sw=` (0.8), `chip.radius=` (2), `chip.pad=` (4 each side), `chip.min=` (the narrowest it gets), `chip.h=` (its height), `chip.gap=` (6, to the words beside it). A diagram writes any text style or colour of the look in braces inside a text to draw those words in it; every look should have `code`, `badge` and `badge-solid` for cards.
 
 ### Built-in styles you can restyle
 

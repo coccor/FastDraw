@@ -28,6 +28,8 @@ pub mod render;
 #[doc(hidden)]
 pub mod router;
 #[doc(hidden)]
+pub mod runs;
+#[doc(hidden)]
 pub mod scene;
 #[doc(hidden)]
 pub mod share;

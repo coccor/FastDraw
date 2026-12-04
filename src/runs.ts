@@ -82,7 +82,8 @@ export function layoutRuns(look: Look, runs: Run[], base: RunBase): { placed: Pl
       const c = s.chip, pad = num(c['chip.pad'], 4), gap = num(c['chip.gap'], 6);
       const w = Math.max(num(c['chip.min'], 0), Math.ceil(tw + pad * 2)), h = num(c['chip.h'], Math.ceil(s.size + 4.5));
       // a chip keeps a gap from the words before and after it; spaces at its edge in the text are part of that gap
-      if (i > 0 && placed.length) x += gap;
+      // (after another chip, that chip's gap is already there)
+      if (i > 0 && placed.length && !placed[placed.length - 1].chip) x += gap;
       placed.push({ ...s, x: r2(x + (w - tw) / 2), w: tw, chip: { x: r2(x), w, h, fill: c.chip, border: c['chip.border'] ?? 'none', sw: num(c['chip.sw'], 0.8), rx: num(c['chip.radius'], 2) } });
       x += w;
       if (i < runs.length - 1) x += gap;
