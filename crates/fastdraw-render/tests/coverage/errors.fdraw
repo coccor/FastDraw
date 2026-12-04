@@ -68,7 +68,9 @@ text "Bad drop" at 900,180 dy=abc
 cr: node "Card errors" at 900,220 200x120
   | style=node "a row in a shape style"
   | "three" "cells" "here"
+  | style=badge-solid "a chip style as a row"
+  | style= "an empty row style"
 lr: legend at 900,360 node="Service"
   | "a row on a legend"
 dr: decision "Rows on a diamond" at 900,400
-  | "refused"
+  | "laid out in its box, with a warning"

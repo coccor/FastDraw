@@ -24,3 +24,9 @@ text "{badge: 1}{badge: 2} two chips" at 80,400
 text "a long line that wraps {accent: with a run} inside a text box" at 40,420 width=160
 vj.rej -> ap
 vj.wait -- k.left
+text "Ingest {muted:· nightly}" at 40,460 style=eyebrow
+text "Rejected {muted:· invalid, with reason} and more" at 40,480 width=90
+text "Echoed {accent: words}" at 300,460 echo=muted
+qb: node "Queue" at 520,440 200x64
+text "12" at 676,456 style=badge-solid
+legend at 40,560 badge-solid="end state" badge="count" code="procedure"

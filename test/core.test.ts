@@ -5,7 +5,7 @@ import { parseStatements } from '../src/parse.ts';
 import { parseLook } from '../src/look.ts';
 import { buildScene } from '../src/scene.ts';
 import { check } from '../src/check.ts';
-import { renderSvg } from '../src/render.ts';
+import { renderSvg, legible } from '../src/render.ts';
 import { patchSource, setAt, setSize, setText, setProp, setKind, setEnd, fmtStmt, appendStatements, moveStatement, freshId, setRows } from '../src/edit.ts';
 import { loadScene, readSources, loadLook } from '../src/node.ts';
 import { writeFileSync, mkdtempSync } from 'node:fs';
@@ -981,11 +981,46 @@ test('a box takes a kicker over its name, more corner tags, and a value at the r
   // a bottom corner tag on a card needs room under the last row
   assert.match(warns('c: node "Job" tag.br="v2" at 40,40 200x56\n  | ready "Ready"\n').join('\n'), /the rows of c need 68pt of height/);
   // rows only make a card on a box; a diamond refuses them
-  assert.match(check(scene('d: decision "Retry?" at 40,40\n  | yes "retry"\n')).map((i) => i.msg).join('\n'), /only work on a box, a table or a chart; "decision" is not one/);
+  // rows on another outline are a warning and still drawn, so a look that draws a style differently never stops a render
+  const dec = check(scene('d: decision "Retry?" at 40,40\n  | yes "retry"\n'));
+  assert.ok(dec.some((i) => i.level === 'warn' && /laid out in the box of d, but this look draws "decision" as a diamond/.test(i.msg)));
+  assert.ok(!dec.some((i) => i.level === 'error'));
+  const store = buildScene('look classic\ndb: store "Orders" at 40,40 200x96\n  | style=code "orders"\n', null);
+  assert.ok(!store.issues.some((i) => i.level === 'error'), 'a card on a drum-shaped store still draws');
   // a doubled brace writes a run's shape as text; templates and unknown names stay as written
   const esc = renderSvg(scene('t: text "Config {{bold: true} and {{name}}" at 40,40\n'));
   assert.ok(esc.includes('>Config {bold: true}</tspan>') && esc.includes('> and {{name}}</tspan>'));
   assert.ok(renderSvg(scene('t: text "{{name}}" at 40,40\n')).includes('>{{name}}</text>'));
   // two chips side by side keep one gap between them
   assert.match(renderSvg(scene('t: text "{badge: 1}{badge: 2}" at 40,40\n')), /<rect x="68" /);
+});
+
+test('styled words survive caps, wrapping and echo; a chip keeps its colours on a box; unknown names and value= overlaps are reported', () => {
+  // caps= turns {muted: …} into {MUTED: …}: still the muted run, in capitals, braces gone
+  const eye = renderSvg(scene('t: text "Ingest {muted:· nightly}" at 40,40 style=eyebrow\n'));
+  assert.ok(!/\{MUTED/.test(eye) && /· NIGHTLY<\/tspan>/.test(eye), eye);
+  // a text box never breaks a line inside a run
+  const wrapped = buildScene('t: text "Rejected {muted:· invalid, with reason}" at 40,40 width=60\n', look).texts[0].lines!;
+  for (const l of wrapped) assert.equal((l.match(/\{/g) ?? []).length, (l.match(/\}/g) ?? []).length, l);
+  // the echo copy is the words alone
+  assert.ok(!renderSvg(scene('t: text "Rejected {muted:· invalid}" at 40,40 echo=accent\n')).includes('{muted'));
+  // a solid badge on a box keeps its paper text on its ink chip: the chip is the background, not the box
+  const onBox = scene('a: node "Queue" at 40,40 200x64\nt: text "12" at 196,56 style=badge-solid\n');
+  assert.equal(legible(onBox).texts[0].p.color, 'paper');
+  assert.ok(!check(onBox).some((i) => /cannot be read/.test(i.msg)), 'the checker reads the chip as its background too');
+  // a chip style as a row style is refused with the way to write it; a legend shows the chip
+  assert.match(check(scene('c: node "C" at 40,40 200x60\n  | style=badge-solid "Closed"\n')).map((i) => i.msg).join('\n'), /is a chip; put it in the text instead: \| "\{badge-solid: Closed\}"/);
+  assert.match(renderSvg(scene('legend at 40,40 badge-solid="end state"\n')), /<rect [^>]*fill="#2d3142"/);
+  // a row naming a style the look lacks lists the look's text styles
+  assert.match(check(scene('c: node "C" at 40,40 200x60\n  | style=nope "x"\n')).map((i) => i.msg).join('\n'), /a row takes a text style of the look \([^)]*code[^)]*\)/);
+  // {name: …} with a name the look does not know is drawn as written: a hint says so; an escaped or known one is not reported
+  const hints = (src: string) => check(scene(src)).filter((i) => i.level === 'hint' && /drawn as written/.test(i.msg)).length;
+  assert.equal(hints('t: text "Rejected {nope: 9}" at 40,40\n'), 1);
+  assert.equal(hints('t: text "Rejected {{code: 9} {badge: 9}" at 40,40\n'), 0);
+  // value= against a left-aligned name or a card's name, and with a right-aligned name
+  const warns = (src: string) => check(scene(src)).filter((i) => /value=/.test(i.msg)).map((i) => i.msg).join('\n');
+  assert.match(warns('a: node "Validation processor" value="p95 200ms" at 40,40 200x48 title.align=left\n'), /runs into the text of a; widen it to/);
+  assert.match(warns('a: node "Validation processor" value="p95 200ms" at 40,40 200x60\n  | style=code "x"\n'), /runs into the text of a/);
+  assert.match(warns('a: node "A" value="9" at 40,40 200x48 title.align=right\n'), /both sit at the right of a/);
+  assert.equal(warns('a: node "A" value="9" at 40,40 200x48 title.align=left\n'), '');
 });

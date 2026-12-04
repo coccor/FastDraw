@@ -175,11 +175,27 @@ pub struct TextEl {
 }
 
 /// The lines of `text` no wider than `w`: each written line broken at its spaces; a word wider than w keeps a line to itself.
+/// The look's text styles, for a message: "code, small, note, …" (textStyleNames).
+pub fn text_style_names(look: &Look) -> String {
+    look.styles
+        .values()
+        .filter(|s| s.kind == Kind::Text)
+        .map(|s| s.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A {name: words} run is one word here, so a line never breaks inside it (wrapLines).
 pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<String> {
+    static RUN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let run =
+        RUN.get_or_init(|| regex::Regex::new(r"\{[A-Za-z][A-Za-z0-9_-]*: ?[^{}]*\}").unwrap());
     let mut out = Vec::new();
     for line in text.split('\n') {
-        let mut words = line.split(' ');
-        let mut cur = words.next().unwrap_or("").to_string();
+        let kept = run.replace_all(line, |c: &regex::Captures| c[0].replace(' ', "\u{0}"));
+        let all: Vec<String> = kept.split(' ').map(|w| w.replace('\u{0}', " ")).collect();
+        let mut words = all.into_iter();
+        let mut cur = words.next().unwrap_or_default();
         for word in words {
             let next = format!("{cur} {word}");
             if measure(&next) <= w {
@@ -1056,14 +1072,27 @@ pub fn layout_card(
     let mut y = card_top(sh) + if block != 0.0 { block + 6.0 } else { 2.0 };
     let mut seen: HashSet<String> = HashSet::new();
     for r in rows.iter_mut() {
-        if let Some(st) = r.p.get("style")
-            && look.styles.get(st).map(|s| s.kind) != Some(Kind::Text)
-        {
-            let msg = format!(
-                "style={st} in a row of {}: a row takes a text style of the look (e.g. code, small)",
-                sh.id
-            );
-            issue(issues, line, IssueLevel::Error, msg);
+        if let Some(st) = r.p.get("style").filter(|s| !s.is_empty()) {
+            let rst = look.styles.get(st);
+            if rst.map(|s| s.kind) != Some(Kind::Text) {
+                let msg = format!(
+                    "style={st} in a row of {}: a row takes a text style of the look ({})",
+                    sh.id,
+                    text_style_names(look)
+                );
+                issue(issues, line, IssueLevel::Error, msg);
+            } else if rst
+                .and_then(|s| s.props.get("chip"))
+                .is_some_and(|c| !c.is_empty() && c != "none")
+            {
+                // a chip style sizes itself to a few words, not to a row: it goes inside the row's text
+                let msg = format!(
+                    "style={st} in a row of {} is a chip; put it in the text instead: | \"{{{st}: {}}}\"",
+                    sh.id,
+                    r.cells.first().map_or("9", String::as_str)
+                );
+                issue(issues, line, IssueLevel::Error, msg);
+            }
         }
         // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
         r.y = y;
@@ -2139,10 +2168,14 @@ impl Builder {
             );
         } else if sh.shape == "chart" {
             self.chart(line, &mut sh, rows, size0.is_some());
-        } else if !rows.is_empty() && sh.shape != "rect" {
-            // a card is a box: its rows are laid out in a rectangle, so any other outline refuses them
+        } else if !rows.is_empty() && sh.shape == "legend" {
             self.err(line, format!("rows (the parts starting with \"|\") only work on a box, a table or a chart; \"{style_name}\" is not one"));
         } else if !rows.is_empty() {
+            // a card is a box: its rows are laid out in a rectangle. Another outline (a diamond, a look's drum-shaped
+            // store) gets them in its box all the same, so moving a diagram to another look never stops it drawing.
+            if sh.shape != "rect" {
+                self.warn(line, format!("rows (the parts starting with \"|\") are laid out in the box of {}, but this look draws \"{style_name}\" as a {}; use a box style such as node for a card", sh.id, sh.shape));
+            }
             let look = self.look.clone();
             layout_card(&mut sh, rows, &look, &mut self.issues, line);
         }

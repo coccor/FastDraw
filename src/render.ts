@@ -8,7 +8,7 @@ import { isIconUri, iconStandIn } from './iconfiles.ts';
 import { ICON_BOX, isBuiltIn, weightFor, iconLayers } from './iconStyle.ts';
 import type { IconStyle } from './iconStyle.ts';
 import { canSketch, sketchSvg, rectD, ellipseD } from './sketch.ts';
-import { needsRuns, runsSvg } from './runs.ts';
+import { needsRuns, runsSvg, plainText } from './runs.ts';
 import type { RunBase } from './runs.ts';
 
 // Per render: how rough the look draws (canvas sketch=, 0 for clean lines) and the fill patterns it needs.
@@ -272,7 +272,9 @@ function drawLegend(look: Look, s: Shape): string {
       if (head) out.push(hm.svg);
     } else if (e.kind === 'text') {
       const t = textAttrs(look, { ...sp, size: String(Math.min(num(sp.size, 12), 11)) }, '', { font: 'sans', size: 11, weight: 400, color: 'ink' });
-      out.push(`<text x="${e.x}" y="${y}" ${t.a}>Aa</text>`);
+      // a chip style (a badge) shows its chip
+      if (sp.chip && sp.chip !== 'none') out.push(runsSvg(look, '9', e.x, y, 'start', { font: t.font, size: t.size, weight: t.weight, color: sp.color ?? 'ink', spacing: t.spacing }, '', sp));
+      else out.push(`<text x="${e.x}" y="${y}" ${t.a}>Aa</text>`);
     } else {
       const a = strokeAttrs(look, { ...sp, sw: String(Math.min(num(sp.sw, 1), 1.2)) });
       const m = /^(\d+(?:\.\d+)?)x/.exec(sp.size ?? '');
@@ -942,7 +944,8 @@ export function drawText(look: Look, t: TextEl): string {
   if (t.p.echo && t.p.echo !== 'none') {
     // echo=colour prints the text a second time underneath, a little off (echo.dx, echo.dy)
     const dx = num(t.p['echo.dx'], 3), dy = num(t.p['echo.dy'], 3), ea = a.a.replace(/fill="[^"]*"/, () => `fill="${col(look, t.p.echo)}"`);
-    body = lines.map((l, i) => `<text x="${x0 + dx}" y="${r2(y0 + dy + i * a.size * 1.3)}"${anchor} ${ea}>${esc(l)}</text>`).join('\n') + '\n' + body;
+    // the echo is the words alone, without the runs' braces and names
+    body = lines.map((l, i) => `<text x="${x0 + dx}" y="${r2(y0 + dy + i * a.size * 1.3)}"${anchor} ${ea}>${esc(plainText(look, l))}</text>`).join('\n') + '\n' + body;
   }
   return rot ? `<g transform="rotate(${r2(rot)} ${t.ax} ${t.ay})">${body}</g>` : body;
 }
@@ -994,6 +997,7 @@ export function legible(sc: Scene): Scene {
   let changed = false;
   const texts = sc.texts.map((t) => {
     if (/\/0?\.[0-3]\d*$/.test(t.p.color ?? '')) return t; // a watermark is meant to be faint
+    if (t.p.chip && t.p.chip !== 'none') return t; // a chip (a badge) brings its own fill under its text
     const c = swap(under(t.x + t.w / 2, t.y + t.h / 2, sc.shapes.length), t.p.color ?? 'ink');
     if (!c) return t;
     changed = true;

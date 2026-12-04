@@ -49,8 +49,20 @@ fn props(kv: &[(&str, &str)]) -> Props {
         .collect()
 }
 
-/// The properties a run name stands for, or None when the name is not one a run can have.
+/// The properties a run name stands for, or None when the name is not one a run can have. A name in capitals
+/// ({MUTED: …}, which caps= makes of {muted: …}) is read as the look's lower-case name when it has no name of its own.
 pub fn run_props(look: &Look, name: &str) -> Option<Props> {
+    props_of(look, name).or_else(|| {
+        let lower = name.to_lowercase();
+        if lower != name {
+            props_of(look, &lower)
+        } else {
+            None
+        }
+    })
+}
+
+fn props_of(look: &Look, name: &str) -> Option<Props> {
     if let Some(st) = look.styles.get(name)
         && st.kind == Kind::Text
     {

@@ -14,7 +14,7 @@ use crate::icons::{ICON_BOX, IconStyle, icon_layers, is_built_in, weight_for};
 use crate::js::{self, hypot, num_str, round, to_fixed, to_number};
 use crate::look::{Kind, Look, Props, color, font_family};
 use crate::router::Pt;
-use crate::runs::{RunBase, needs_runs, runs_svg};
+use crate::runs::{RunBase, needs_runs, plain_text, runs_svg};
 use crate::scene::{
     CARD_PAD, Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TextEl, card_top, is_card,
     measure_text, row_style, text_block_of, text_width, turn_of,
@@ -828,12 +828,34 @@ fn draw_legend(cx: &RenderCtx, look: &Look, s: &Shape) -> String {
         } else if e.kind == Kind::Text {
             let tp = with(sp, "size", n(js::min(num(g(sp, "size"), 12.0), 11.0)));
             let t = text_attrs(look, &tp, "", &td("sans", 11.0, 400.0, "ink"));
-            out.push(format!(
-                "<text x=\"{}\" y=\"{}\" {}>Aa</text>",
-                n(e.x),
-                n(y),
-                t.a
-            ));
+            // a chip style (a badge) shows its chip
+            if set_not_none(g(sp, "chip")) {
+                let base = RunBase {
+                    font: t.font.clone(),
+                    size: t.size,
+                    weight: t.weight,
+                    color: g(sp, "color").unwrap_or("ink").to_string(),
+                    spacing: t.spacing,
+                    italic: false,
+                };
+                out.push(runs_svg(
+                    look,
+                    "9",
+                    e.x,
+                    y,
+                    Some("start"),
+                    &base,
+                    "",
+                    Some(sp),
+                ));
+            } else {
+                out.push(format!(
+                    "<text x=\"{}\" y=\"{}\" {}>Aa</text>",
+                    n(e.x),
+                    n(y),
+                    t.a
+                ));
+            }
         } else {
             let a = stroke_attrs(
                 look,
@@ -3142,7 +3164,8 @@ fn draw_text(look: &Look, t: &TextEl) -> String {
                     "<text x=\"{}\" y=\"{}\"{anchor} {ea}>{}</text>",
                     n(x0 + dx),
                     n(r2(y0 + dy + i as f64 * a.size * 1.3)),
-                    esc(l)
+                    // the echo is the words alone, without the runs' braces and names
+                    esc(&plain_text(look, l))
                 )
             })
             .collect::<Vec<_>>()
@@ -3282,6 +3305,10 @@ pub fn legible(sc: Scene) -> Scene {
         .map(|t| {
             // a watermark is meant to be faint
             if re(&FAINT_RE, r"/0?\.[0-3][0-9]*$").is_match(g(&t.p, "color").unwrap_or("")) {
+                return t.clone();
+            }
+            // a chip (a badge) brings its own fill under its text
+            if set_not_none(g(&t.p, "chip")) {
                 return t.clone();
             }
             let Some(c) = swap(

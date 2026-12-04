@@ -32,10 +32,11 @@ export type Shape = Box & {
 export type TextEl = Box & { id: string; line: number; style: string; p: Props; text: string; ax: number; ay: number; lines?: string[]; frame?: Box };
 
 // The lines of `text` no wider than `w`: each written line broken at its spaces; a word wider than w keeps a line to itself.
+// A {name: words} run is one word here, so a line never breaks inside it.
 export function wrapLines(text: string, w: number, measure: (s: string) => number): string[] {
   const out: string[] = [];
   for (const line of text.split('\n')) {
-    const words = line.split(' ');
+    const words = line.replace(/\{[A-Za-z][\w-]*: ?[^{}]*\}/g, (m) => m.replace(/ /g, '\u0000')).split(' ').map((w) => w.replace(/\u0000/g, ' '));
     let cur = words[0]!;
     for (const word of words.slice(1)) {
       const next = cur + ' ' + word;
@@ -327,6 +328,8 @@ export function cardTop(s: Shape): number {
   return s.y + (s.p.kicker || s.p.tag ? 22 : 10);
 }
 // A row's text style: the look's text style named by style=, with the row's own text keys over it.
+/** The look's text styles, for a message: "code, small, note, …". */
+export const textStyleNames = (look: Look): string => [...look.styles.values()].filter((s) => s.kind === 'text').map((s) => s.name).join(', ');
 export function rowStyle(look: Look, r: Row): Props {
   const st = r.p.style ? look.styles.get(r.p.style) : undefined;
   return { font: 'sans', size: '10', weight: '500', color: 'ink', ...(st?.kind === 'text' ? st.props : {}), ...r.p };
@@ -337,7 +340,10 @@ export function layoutCard(sh: Shape, rows: Row[], look: Look, err: (m: string) 
   let y = cardTop(sh) + (block ? block + 6 : 2);
   const seen = new Set<string>();
   for (const r of rows) {
-    if (r.p.style && look.styles.get(r.p.style)?.kind !== 'text') err(`style=${r.p.style} in a row of ${sh.id}: a row takes a text style of the look (e.g. code, small)`);
+    const rst = r.p.style ? look.styles.get(r.p.style) : undefined;
+    if (r.p.style && rst?.kind !== 'text') err(`style=${r.p.style} in a row of ${sh.id}: a row takes a text style of the look (${textStyleNames(look)})`);
+    // a chip style sizes itself to a few words, not to a row: it goes inside the row's text
+    else if (rst?.props.chip && rst.props.chip !== 'none') err(`style=${r.p.style} in a row of ${sh.id} is a chip; put it in the text instead: | "{${r.p.style}: ${r.cells[0] ?? '9'}}"`);
     // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
     r.y = y; r.h = r.kind === 'rule' ? num(r.p.h, 6) : num(r.p.h, Math.round(num(rowStyle(look, r).size, 10) * 1.4)); y += r.h;
     if (r.id) { if (seen.has(r.id)) err(`the row id "${r.id}" is used twice in ${sh.id}`); seen.add(r.id); }
@@ -651,9 +657,13 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         else if (n && r.vals.length !== n && !r.vals[0].includes(',')) warn(st.line, `the ${r.id} series ${r.cells[0] ? `"${r.cells[0]}" ` : ''}has ${r.vals.length} values but x= names ${n} categories`);
       }
     }
-    // a card is a box: its rows are laid out in a rectangle, so any other outline (a diamond, a circle) refuses them
-    else if (rows.length && sh.shape !== 'rect') err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
-    else if (rows.length) layoutCard(sh, rows, look, (m) => err(st.line, m));
+    else if (rows.length && sh.shape === 'legend') err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
+    else if (rows.length) {
+      // a card is a box: its rows are laid out in a rectangle. Another outline (a diamond, a look's drum-shaped
+      // store) gets them in its box all the same, so moving a diagram to another look never stops it drawing.
+      if (sh.shape !== 'rect') warn(st.line, `rows (the parts starting with "|") are laid out in the box of ${sh.id}, but this look draws "${styleName}" as a ${sh.shape}; use a box style such as node for a card`);
+      layoutCard(sh, rows, look, (m) => err(st.line, m));
+    }
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry
       const adhoc = (k: string) => /^(swatch|dot|line)\.(.+)$/.exec(k);

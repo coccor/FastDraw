@@ -1,8 +1,8 @@
 // Geometry and reference checks. Messages are written for an agent to act on.
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
-import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD } from './scene.ts';
-import { needsRuns, runsWidth, plainText } from './runs.ts';
+import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames } from './scene.ts';
+import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
 import { segHits } from './router.ts';
 import { iconBox, tagLayout, textBlock, legible } from './render.ts';
 import { chartMarks } from './chart.ts';
@@ -71,6 +71,14 @@ export function check(sc: Scene): Issue[] {
   const out: Issue[] = [...sc.issues];
   const warn = (line: number, msg: string) => out.push({ line, level: 'warn', msg });
   const hint = (line: number, msg: string) => out.push({ line, level: 'hint', msg });
+  // {name: words} with a name that is no text style or colour of the look is drawn as written, braces and all
+  const unknownRuns = (line: number, id: string, text: string | undefined) => {
+    for (const m of (text ?? '').matchAll(/(\{?)\{([A-Za-z][\w-]*): ?[^{}]*\}/g)) {
+      if (m[1] || runProps(sc.look, m[2]) || /^\d/.test(m[2])) continue;
+      hint(line, `{${m[2]}: …} in ${id} is drawn as written, braces and all: "${m[2]}" is no text style or colour of the look (its text styles: ${textStyleNames(sc.look)})`);
+    }
+  };
+  for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
   const front = sc.shapes.filter((s) => !s.back);
 
   for (let i = 0; i < front.length; i++) for (let j = i + 1; j < front.length; j++) {
@@ -101,6 +109,7 @@ export function check(sc: Scene): Issue[] {
     }
   }
   for (const t of sc.texts) {
+    if (t.p.chip && t.p.chip !== 'none') continue; // a chip (a badge) is the background of its own text
     // the last-drawn filled shape under the middle of the text is what the text sits on
     const mx = t.x + t.w / 2, my = t.y + t.h / 2;
     const under = [...sc.shapes].reverse().find((s) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && fillOf(s) && hasPtIn(s, { x: mx, y: my }));
@@ -149,14 +158,20 @@ export function check(sc: Scene): Issue[] {
       const need = Math.ceil((block + 2 * (th + 10)) / 4) * 4;
       if (s.h < need) warn(s.line, `the tag "${low}" at the bottom of ${s.id} sits on its text; make it at least ${need}pt tall`);
     }
-    // a value shares the name's first line: a centred name must end before the value starts
-    if (p.value && s.text && !isCard(s) && p['title.pos'] !== 'top' && !p['title.align']) {
+    // a value shares the name's first line, at its right: the name must end before the value starts. A card's name
+    // and a title.align=left name start at the left padding, a centred one is centred; a right-aligned one is where
+    // the value is.
+    if (p.value && s.text && p['title.pos'] !== 'top') {
       const size = num(p['title.size'], 12), first = s.text.split('\n')[0], vsize = num(p['value.size'], 9);
       const tfont = p['title.font'] ?? 'sans', tw = needsRuns(sc.look, first) ? runsWidth(sc.look, first, { font: tfont, size, weight: num(p['title.weight'], 600), color: 'ink', spacing: num(p['title.spacing'], 0) }) : textWidth(first, size, tfont, num(p['title.weight'], 600), num(p['title.spacing'], 0));
-      const vw = textWidth(plainText(sc.look, p.value), vsize, p['value.font'] ?? 'mono', 400, 0);
-      if (tw / 2 + 8 + vw > s.w / 2 - CARD_PAD) warn(s.line, `value="${plainText(sc.look, p.value)}" runs into the text of ${s.id}; widen it to ${Math.ceil((tw + 2 * (vw + 8 + CARD_PAD)) / 4) * 4} or use title.align=left`);
+      const vw = textWidth(plainText(sc.look, p.value), vsize, p['value.font'] ?? 'mono', 400, 0), v = plainText(sc.look, p.value);
+      const align = isCard(s) ? 'left' : p['title.align'] ?? 'center';
+      if (align === 'right') warn(s.line, `value= and title.align=right both sit at the right of ${s.id}; put the name at the left or the centre`);
+      else if (align === 'left' && CARD_PAD + tw + 8 + vw > s.w - CARD_PAD) warn(s.line, `value="${v}" runs into the text of ${s.id}; widen it to ${Math.ceil((tw + vw + 8 + 2 * CARD_PAD) / 4) * 4}`);
+      else if (align !== 'left' && tw / 2 + 8 + vw > s.w / 2 - CARD_PAD) warn(s.line, `value="${v}" runs into the text of ${s.id}; widen it to ${Math.ceil((tw + 2 * (vw + 8 + CARD_PAD)) / 4) * 4} or use title.align=left`);
     }
     if (p.value && p['tag.tr']) warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
+    for (const t of [s.text, p.sub, p.value, p.kicker, ...(s.rows ?? []).flatMap((r) => r.cells)]) unknownRuns(s.line, s.id, t);
     if (p.kicker && !isCard(s) && (s.text || p.sub)) {
       const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;
       if (s.h < need) warn(s.line, `the kicker and text of ${s.id} need ${need}pt of height; make it taller`);

@@ -77,4 +77,4 @@ Added 2026-12-03 from an ideas round with the owner; not ordered yet. Live editi
 | The Rust crate as the only renderer, via WebAssembly | 2026-11-19, owner: not worth it yet | The owner brings it back |
 | A whole folder through `fastdraw open` and VS Code, paid | 2026-11-26, owner: one diagram free; folder server `src/serve.ts` at 6e47298 | Enough users for a paid tier |
 | Export to draw.io and other tools in core | 2026-11-23, owner: it "takes users away from us"; see `coccor/fastdraw-drawio` | The owner asks for it |
-| Review Lows: `setup` keeps dropped skill files; unstamped skills read as 0.2.0; card-row label end opens value; chip `value=` overlap unchecked | Rounds 9, 11: rare, visible | One bites |
+| Review Lows: `setup` keeps dropped skill files; unstamped skills read as 0.2.0; card-row label end opens value; chip `value=` overlap unchecked; old `{code: x}` text now styled; `isBundledLook` narrows its false branch to `never` | Rounds 9, 11, 14, 15: rare, visible | One bites |

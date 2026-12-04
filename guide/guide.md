@@ -179,7 +179,7 @@ users: table "users" at 40,100
 
 ### Cards
 
-Rows under an ordinary box (a rectangle, not a table; a diamond or a circle refuses them) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
+Rows under an ordinary box (not a table, a chart or a legend) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. They are laid out in the box's rectangle, so give a card a box style such as `node`; on a style the look draws as a diamond or a drum, `check` warns. A row takes a text style, not a chip style: write a badge inside the row's text (`| "{badge: 9} Rejected"`). A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
 
 ```
 vj: node at 668,236 244x132 kicker="ValidationJob · every 5 min"
@@ -281,7 +281,7 @@ Labels are drawn in small caps on a paper-coloured patch, above a horizontal lin
 
 `text "words" at x,y style=name` — `at` is the left end of the text baseline. `anchor=middle` or `anchor=end` changes that. `width=240` makes the text a box: `at` is the left end of its first line, the words wrap to the width, and `align=center` or `align=right` lines them up in it. `rotate=-90` turns the text to read upwards about its `at` point (`rotate=90`: downwards), for a label along a vertical axis; any other angle in degrees turns it that far clockwise. Overrides: `size=`, `color=`, `weight=`, `font=sans|mono|serif`, `italic=1` (only where the font has an italic face; the bundled sans and mono do not, the serif does).
 
-Part of any text can have another look: write it in braces with a colour or text style of the look and a colon, `"Rejected {muted:· invalid, with reason}"`. This works in boxes, `sub=`, `text`, card rows and values. `muted` and `soft` also make the words regular weight, for the quiet half of a line; `{accent: word}` colours a word, `{bold: word}`, `{mono: word}` change its type. One space after the colon is dropped. A brace with any other name is drawn as written, and a doubled brace writes the shape itself: `"Config {{bold: true}"` draws `Config {bold: true}`.
+Part of any text can have another look: write it in braces with a colour or text style of the look and a colon, `"Rejected {muted:· invalid, with reason}"`. This works in boxes, `sub=`, `text`, card rows and values, not in a zone's caption; a text box never breaks a line inside the braces, and capitals (`caps=`) keep them working. `muted` and `soft` also make the words regular weight, for the quiet half of a line; `{accent: word}` colours a word, `{bold: word}`, `{mono: word}` change its type. One space after the colon is dropped. A brace with any other name is drawn as written (`check` gives a hint), and a doubled brace writes the shape itself: `"Config {{bold: true}"` draws `Config {bold: true}`.
 
 A chip is a small box that sizes itself to its text, for a status number or a count: `{badge: 9}` inline, or `text "9" at 40,96 style=badge` on its own. `badge-solid` is the filled one, for an end state. The words after a chip start 6pt after it.
 
