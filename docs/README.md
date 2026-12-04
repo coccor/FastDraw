@@ -9,6 +9,7 @@ What each file in `docs/` holds. `AGENTS.md` § 1.5 says which to open for a tas
 | `embedding.md` | `<fastdraw-diagram>` and the README images served at `/gh/*` and `/s/*` |
 | `looks.md` | Look files: the styles, shapes and fonts a look sets |
 | `BACKLOG.md` | Work that waits, with why and what reopens it |
+| `guide-patterns.md` | Dated decisions on the kind guides: patterns added, changed, retired or turned down |
 | `design/` | Design explorations as HTML pages (the panel redesign, the revamp, the home page swatches) |
 | `superpowers/specs/`, `superpowers/plans/` | Earlier designs and plans (infinite canvas, look switcher, the Rust render crate) |
 

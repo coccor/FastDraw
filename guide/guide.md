@@ -6,12 +6,12 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 1. To create or change a look (how styles are drawn), run `fastdraw guide look` instead of the steps below.
 2. When the diagram is of something in the code (a system, a request, a pipeline), first learn it as described in "Know the system first" below. Do not pick a kind from the request's wording alone.
-3. Choose the kind of diagram and its scope as described in "Choosing the kind" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. If the kind has its own guide, run `fastdraw guide <kind>` and follow it; where it differs from the general rules in this guide, the kind's guide wins.
-4. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. Follow that guidance. A diagram with no `look` line uses the built-in look: run `fastdraw sizes` with no file to see it.
-5. Plan the composition on paper first: rows and columns, where the main thing sits.
+3. Decide what to draw and its scope as described in "Choosing what to draw" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. The aim is the drawing the reader understands fastest, not a particular kind. When you start from a kind, run `fastdraw guide <kind>` for the patterns seen so far for it. Where it differs from the general rules in this guide, the kind's guide wins; where a kind's rule would make your diagram harder to understand, leave it out and say so, as "What it does, then how it looks" describes.
+4. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. Follow that guidance, except where this guide or a kind's guide says what the accent marks ("One focus" below): then the accent may run along the whole path the diagram is about. A diagram with no `look` line uses the built-in look: run `fastdraw sizes` with no file to see it.
+5. Pick the frame ("The frame" below) and plan the composition inside it on paper first: rows and columns, where the main thing sits.
 6. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
 7. Run `fastdraw check <file>`. Fix every error and warning. Read the hints and fix the ones that are real.
-8. Run `fastdraw render <file>` and **look at the PNG**. Fix what looks wrong: cramped labels, uneven gaps, lopsided composition, a label sitting on a border. Repeat from 7 until it is clean and looks good.
+8. Run `fastdraw render <file>` and **look at the PNG**. Name at least one defect in what you drew, or say for each of these why it does not apply: text clipped or overlapping; a label away from its own line or sitting on a border; a line crossing a box it does not attach to, or ending in empty space; lines stacked or converging; uneven gaps between neighbours; a crowded cluster beside an empty band; a lopsided composition; a drawing wider than its frame, or taller than it is wide (`fastdraw render` prints the size in points, with its 40pt margins); a line that says something untrue. Anything you would have to explain apologetically is a defect. Fix by restructuring before nudging coordinates: change the direction of the flow, regroup, shorten labels, merge parallel lines. In a diagram the person already has, or one imported from Mermaid, change only what you added and keep every part. Then try removing: a box (would the reader miss it?), two boxes that always go together (merge them), in a picture of parts, a store only one part uses (draw it inside that part), an arrow the layout already says, a label that shape or colour already says. Repeat from 7 until nothing is left to fix or remove.
 9. When the diagram is done, tell the person where the file is and **ask what they want to do next**, with these three choices (use your tool for asking a question if you have one). Always ask; do not stop without it.
    - **Open in the editor**: run `fastdraw open <file>` in the background. It opens the editor at the diagram, with its look, and saves their edits into the same file. Read its output and give the person the link it prints, in case no browser window appeared. Read the file again before you change it after that. The first time, `fastdraw open` may stop and print a question instead: which editor to use, the one at fastdraw.dev (hosted) or a smaller local one. Then ask the person with your tool for asking a question, hosted first as the recommended option, each with what the output says about it, and run it again with `--editor hosted` or `--editor local`; the answer is remembered.
    - **Preview as PNG**: open the PNG from `fastdraw render` in their image viewer (`xdg-open <file.png>` on Linux, `wslview` or `explorer.exe` under WSL, `open` on macOS, `start ""` on Windows).
@@ -33,9 +33,25 @@ A diagram of a real system is only as good as your knowledge of it. Before choos
 
 If you can hand work to helpers that read code, give each project to one. Keep the list in your notes; the diagram is drawn from it.
 
-Then judge the size. When the list has more parts or paths than one readable picture holds (about a dozen boxes), do not shrink it to a few vague boxes such as "Backend" and "Services". Propose either an overview that names every part plus one diagram per main path, or one diagram of the path the person cares about.
+Then judge the size against the detail levels in "How much to show" below. Do not shrink a big system to a few vague boxes such as "Backend" and "Services": cut in the order given there, or propose an overview that names every part plus one diagram per main path, or one diagram of the path the person cares about.
 
-## Choosing the kind
+## Choosing what to draw
+
+A diagram is there so that a reader understands something complex, quickly. Every choice you make serves that, and the kinds, their guides and the composition rules below are means to it. Do not draw a particular kind of diagram for its own sake.
+
+### What it does, then how it looks
+
+Write what the reader has to understand as one sentence about *this* system ("an order crosses four services, and after the order is saved they only talk through Kafka"). Then name what the system *does* in that sentence, because that decides what has to be visible before any layout is chosen:
+
+- **Parts talk through a bus or queue.** Each part's line goes to the bus, labelled with the event it publishes or reads. No line runs between the parts themselves, even on a highlighted path: a line says a call happens.
+- **Work waits on something** (a queue, a bottleneck, a rate limit). Show the queue and how much is in it, the capacity in units (`8/hour`, `3 slots`), and what gets through and what waits or is turned away.
+- **Trust boundaries matter.** Draw and name each boundary. Label the allowed ways in; a blocked way stops at the boundary, not inside it.
+- **One thing goes through states, with waits, retries and failures.** The normal path runs on one line; waits and retries sit apart from it; each ending (done, cancelled, failed) is its own box.
+- **Many places move one thing through numbered states** (a status column that several projects, jobs or screens write). For each change the reader needs who makes it, the state it leaves and the state it sets, and what does it (a procedure, an endpoint). Lanes per project with one box per change work; so does a grid with the states across the top and who moves them down the side, one arrow per change in that row from the state it leaves to the state it sets, labelled with what does it. A change allowed from several states is one line with a dot on each of them.
+- **Readers will come back to look something up** ("which procedure sets state 5?"). Add a small table under or beside the diagram that answers it in one row each ("Tables" below), and keep the diagram for the order and the branches.
+- **Readers often get one part wrong.** Put one short note in the margin about it, in the look's `note` style (`style=note`), with a thin dashed line (`dash=4,3`) to the place it means; at most two notes.
+
+Then choose the layout that shows those things most clearly. The kinds in the table below, and their guides, are patterns seen so far in diagrams that worked. They are not complete and not final: new patterns come up, and old ones get combined, changed or turn out to make things worse. Follow a kind's guide as far as it helps the reader; combine it with another, change it, or make up a layout when that reads better. When a rule in a kind's guide would make your diagram harder to understand, leave it out, and say which rule and why when you hand the diagram over, so the guide can be corrected.
 
 Choose by what the reader has to understand, not by a word in the request: a "request flow" or a "user flow" is not a flowchart, and "architecture diagram" is often said of any picture of a system. `fastdraw guide list` says what every kind shows. The usual choices:
 
@@ -53,17 +69,49 @@ Choose by what the reader has to understand, not by a word in the request: a "re
 | a data model | `er`; real tables: `db-schema`; classes: `uml-class` |
 | numbers | `bar`, `line`, `scatter`, `heatmap`, `sankey`, `treemap`, `waterfall` |
 
-- Name at least two kinds that could fit before you pick. When two fit, pick the one whose main axis is what the person asked about: order over time, structure, or decisions.
+- Name at least two ways to draw it before you pick, and pick the one the reader understands fastest.
 - Draw a flowchart only when there are real yes/no questions. Steps in a row with no decision are a swimlane, or a process.
-- If a three-column table would say the same thing, write the table instead.
+- If a three-column table would say the same thing, write the table instead. When the diagram shows the order and readers will also look things up, draw both.
 
-**Agree the kind and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
+### How much to show
 
-- the kind you would draw and the closest other kind, with a line on what each would show of *this* system;
+Pick a detail level before drawing:
+
+- **Full:** every part, up to about 24 boxes. Above 9 boxes every box sits in a named area, two to four of them, split by what the reader needs to know about the parts (a trust boundary, a tier, a team). Above 24, split: an overview with each area as one box, plus one diagram per area or per main path.
+- **Balanced** (the usual): about 12 boxes. The parts that carry the story; a small group is one box.
+- **Simple:** about 7 boxes. What happens and in which order; infrastructure is left out.
+
+When the system has more than the level holds, cut in this order and stop as soon as it fits:
+
+1. decoration and stray notes;
+2. identical parts: six workers become one box, `Worker ×6`;
+3. a group whose members nothing outside points at becomes one box that names them (`Core services` with `sub="user · catalog · search"`);
+4. parts with one line that do not change the story (a log bucket, a metrics hook);
+5. what every part uses (logging, secrets, CI);
+6. still too many: split.
+
+When you hand the diagram over, list what you merged, folded or left out: the reader cannot see what is missing. Who reads it sets the wording, separately from how much is shown: engineers get exact names, protocols and ports; a mixed audience gets plain names and verbs (`writes`, `notifies`).
+
+### The frame
+
+Pick the frame before placing anything: the size the whole drawing, title and legend included, has to fit, from where it will be seen. A drawing that grows until the last box fits ends up too wide or too tall for any screen, with empty corners nobody planned.
+
+- A docs page, README or wiki (the usual): landscape, 16:10. About 1600×1000pt at Full detail, 1280×800 at Balanced, 960×600 at Simple.
+- A slide: 16:9, 1600×900.
+- A printed page: A4 landscape, 1600×1132.
+- A person who names a size or shape: theirs.
+
+Lay out inside the frame from the first box: the groups divide its width and height between them. The width is the hard limit: a page or a screen scrolls down, not sideways, and a drawing wider than the column is shrunk until its text is too small to read. When the content does not fit, keep the width and let the height grow, up to about as tall as the frame is wide; put what does not fit across (a table, a second group) underneath, not beside. Past that, lower the detail level, cut in the order above, or split. Never shrink the text. A slide is the exception: its height is fixed too. When it fits with a large empty area left, the parts are spread too far apart, or the frame is a size too big. A small diagram need not fill a frame, and a layout a kind's guide gives a fixed shape (a single row, a timeline's axis) keeps it.
+
+**Agree what to draw and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
+
+- what you would draw (a kind, or your own layout described in a line) and the closest other choice, with a line on what each would show of *this* system;
+- the detail level, and what it will cut;
+- the frame ("a docs page, 1280×800");
 - when the system has several paths, which one to draw (name them);
 - when it is too big for one picture, the split you propose (an overview plus one per path).
 
-Use your tool for asking a question if you have one, your pick first. If you cannot ask, draw your pick and say which other kind, path or split would also have worked.
+Use your tool for asking a question if you have one, your pick first. If you cannot ask, draw your pick and say which other choice, path or split would also have worked.
 
 ## The file
 
@@ -297,7 +345,7 @@ Labels are drawn in small caps on a paper-coloured patch, above a horizontal lin
 
 ### Text
 
-`text "words" at x,y style=name` — `at` is the left end of the text baseline. `anchor=middle` or `anchor=end` changes that. `width=240` makes the text a box: `at` is the left end of its first line, the words wrap to the width, and `align=center` or `align=right` lines them up in it. `rotate=-90` turns the text to read upwards about its `at` point (`rotate=90`: downwards), for a label along a vertical axis; any other angle in degrees turns it that far clockwise. Overrides: `size=`, `color=`, `weight=`, `font=sans|mono|serif`, `italic=1` (only where the font has an italic face; the bundled sans and mono do not, the serif does).
+`text "words" at x,y style=name` — `at` is the left end of the text baseline. `anchor=middle` or `anchor=end` changes that. `width=240` makes the text a box: `at` is the left end of its first line, the words wrap to the width, and `align=center` or `align=right` lines them up in it. `rotate=-90` turns the text to read upwards about its `at` point (`rotate=90`: downwards), for a label along a vertical axis; any other angle in degrees turns it that far clockwise. Overrides: `size=`, `color=`, `weight=`, `font=sans|mono|serif`, `italic=1` (only where the look's font has an italic face; the built-in look's do not, so check the PNG).
 
 Spaces inside the quotes are drawn as written, here and in every other text (labels, `sub=`, table cells): leading spaces indent, and a run of spaces stays a run. So indented code or lined-up columns can be one text per line at the same x, with `font=mono` for the columns to line up: `text "  orders:" at 40,58 font=mono`.
 
@@ -335,8 +383,8 @@ A separator, an axis without a head, a grid line: write these with `--` between 
 
 These are what make a diagram look designed. `check` enforces the mechanical ones; the rest are yours.
 
-- **Fewer elements.** Aim for nine boxes or fewer and twelve arrows or fewer. If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
-- **One focus.** Use the look's accent style on one or two things only.
+- **Fewer elements.** Stay within the detail level ("How much to show"), and below it when the story survives; about a third more arrows than boxes at most (twelve for nine). If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
+- **One focus.** Use the look's accent on the one thing the diagram is about: one or two boxes, or the one path the reader follows. Nothing else is accent.
 - **A grid you can name.** Pick column x-positions and row y-positions and reuse them. Boxes in a row share a top edge and height; boxes in a column share a left edge or centre.
 - **Even gaps.** Use the same gap between neighbours along a row (48–56pt between boxes that an arrow with a label connects; at least 40pt otherwise).
 - **Margins.** There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52).

@@ -41,6 +41,26 @@ npm run rust:parity -- --check-links  # after cargo test: the crate's share link
 A new language feature also needs a case in `crates/fastdraw-render/tests/coverage/`:
 `npm run rust:parity -- --coverage` lists what no case uses.
 
+## Kind guides
+
+The kind guides in `guide/` are patterns seen so far in diagrams that worked, not rules. They change the
+way patterns do:
+
+- **A new behaviour** (parts that wait in a queue, a trust boundary, a lifecycle with retries) is a bullet in
+  `guide/guide.md` § "What it does, then how it looks": what must be visible for it to land. It is not a new kind.
+- **A new kind** is added only for a new layout, one the nearest kind cannot draw. The pull request says what
+  the layout shows and why the nearest kind fails, and the new guide is laid out like the nearest
+  existing one.
+- **A rule that makes diagrams harder to read** is changed, or turned into a bullet under that guide's
+  `## Traps` heading (added when it has none), saying what goes wrong. Agents are told to leave such a rule out and say which and why: that report is the trigger.
+- **A kind that no longer helps** is retired: `guide/<kind>.md` goes (so `fastdraw guide list` stops
+  showing it), and so do `examples/kinds/<kind>.fdraw`, `examples/trial/<kind>.fdraw` (the editor's
+  templates and the landing page read these), `compare/kinds/<kind>*.png`, and the general guide's table
+  entry.
+
+Each of these is recorded, dated, in `docs/guide-patterns.md`, and so is a proposal turned down, with its
+reason, so a later review does not reopen it.
+
 ## Releases and deployment
 
 - **fastdraw.dev** deploys from `main` through Cloudflare Workers Builds (`wrangler.jsonc`). Pull
