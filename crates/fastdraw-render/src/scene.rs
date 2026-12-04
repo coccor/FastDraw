@@ -2039,7 +2039,7 @@ impl Builder {
             };
             let l = wrap_lines(&t2, bw, drawn);
             // a word or a styled run wider than the box keeps a line to itself and is drawn past the box's edge
-            let widest = l.iter().map(|x| drawn(x)).fold(f64::NEG_INFINITY, f64::max);
+            let widest = max_of(l.iter().map(|x| drawn(x)));
             if widest > bw + 0.5 {
                 let need = (widest / 4.0).ceil() * 4.0;
                 self.warn(line, format!("a word or styled run in this text is wider than width={}; make it at least width={}", num_str(bw), num_str(need)));

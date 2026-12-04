@@ -33,7 +33,8 @@ function propsOf(look: Look, name: string): Props | null {
   // a text style is a whole look of its own: what it leaves out is the plain text's, not the words around it
   if (st && st.kind === 'text') return { weight: '400', spacing: '0', ...st.props };
   // the look's quiet colours are also regular weight, as diagram-design sets the aside after a bold name
-  if (look.colors.has(name)) return name === 'muted' || name === 'soft' ? { color: name, weight: '400' } : { color: name };
+  // paper and card are what pages and boxes are filled with: words in them would vanish, so they are no run name
+  if (look.colors.has(name) && name !== 'paper' && name !== 'card') return name === 'muted' || name === 'soft' ? { color: name, weight: '400' } : { color: name };
   if (name === 'bold') return { weight: '600' };
   if (FONTS.includes(name)) return { font: name };
   return null;

@@ -31,6 +31,13 @@ export type Shape = Box & {
 // frame: a turned text's (rotate=) box before it turns; x, y, w and h are then the box around the turned text
 export type TextEl = Box & { id: string; line: number; style: string; p: Props; text: string; ax: number; ay: number; lines?: string[]; frame?: Box };
 
+/** Math.max(...xs) without a spread, which throws past ~120k values (a file is untrusted): NaN if any is NaN, -Infinity for none. */
+export function maxOf(xs: Iterable<number>): number {
+  let m = -Infinity;
+  for (const x of xs) { if (Number.isNaN(x)) return NaN; if (x > m) m = x; }
+  return m;
+}
+
 // The lines of `text` no wider than `w`: each written line broken at its spaces; a word wider than w keeps a line to itself.
 // A {name: words} run is one word here, so a line never breaks inside it.
 export function wrapLines(text: string, w: number, measure: (s: string) => number): string[] {
@@ -136,7 +143,7 @@ export function turnPt(p: Pt, c: Pt, deg: number): Pt {
 export function turnedBox(b: Box, c: Pt, deg: number): Box {
   const q = [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x, y: b.y + b.h }, { x: b.x + b.w, y: b.y + b.h }].map((p) => turnPt(p, c, deg));
   const x0 = Math.min(...q.map((p) => p.x)), y0 = Math.min(...q.map((p) => p.y));
-  return { x: x0, y: y0, w: Math.max(...q.map((p) => p.x)) - x0, h: Math.max(...q.map((p) => p.y)) - y0 };
+  return { x: x0, y: y0, w: maxOf(q.map((p) => p.x)) - x0, h: maxOf(q.map((p) => p.y)) - y0 };
 }
 const mid = (b: Box): Pt => ({ x: cx(b), y: cy(b) });
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -379,11 +386,11 @@ export function layoutTable(sh: Shape, rows: Row[], minW: number, err: (m: strin
   // a row with a single cell in a table of several columns runs across the whole width instead of widening column 1
   const spans = (r: Row) => n > 1 && r.cells.length === 1 && r.kind !== 'head';
   for (let j = 0; j < n; j++) widths.push(Math.max(0, ...rows.filter((r) => !spans(r)).map((r) => (r.cells[j] === undefined ? 0 : textWidth(r.cells[j], fs, font, r.kind === 'head' ? 600 : 400, 0)))));
-  if (p.align === 'center' && n > 1) { const m = Math.max(...widths.slice(1)); for (let j = 1; j < n; j++) widths[j] = m; }
+  if (p.align === 'center' && n > 1) { const m = maxOf(widths.slice(1)); for (let j = 1; j < n; j++) widths[j] = m; }
   const spanW = Math.max(0, ...rows.filter(spans).map((r) => textWidth(r.cells[0], fs, font, 400, 0) + pad * 2));
   const colsW = n ? pad * 2 + widths.reduce((a, b) => a + b, 0) + gap * (n - 1) : 0;
   const natural = Math.max(spanW, colsW);
-  const titleW = sh.text ? Math.max(...tlines.map((l) => textWidth(l, tsize, p['title.font'] ?? 'sans', num(p['title.weight'], 600), num(p['title.spacing'], 0)))) + pad * 2 : 0;
+  const titleW = sh.text ? maxOf(tlines.map((l) => textWidth(l, tsize, p['title.font'] ?? 'sans', num(p['title.weight'], 600), num(p['title.spacing'], 0)))) + pad * 2 : 0;
   const W = Math.ceil(Math.max(minW, natural, titleW, 48) / 4) * 4;
   if (minW && Math.max(natural, titleW) > minW + 4) warn(`${sh.id} was given a width of ${minW} but its content needs ${W}, so it is drawn ${W} wide; shorten the cells or give it room`);
   if (n) widths[0] += W - colsW; // spare width goes to the first column, so the others sit against the right edge
@@ -584,7 +591,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       // a line with runs or a chip is as wide as it is drawn; a plain one gets the usual generous guess
       const runBase = { font: p.font ?? 'sans', size: fs, weight: num(p.weight, 400), color: p.color ?? 'ink', spacing: num(p.spacing, 0) };
       const measure = (l: string) => (needsRuns(look, l, p) ? runsWidth(look, l, runBase, p) : textWidth(l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0)));
-      let w = Math.max(...lines.map(measure));
+      let w = maxOf(lines.map(measure));
       // width=W makes a text box: "at" is its left end, its lines wrap to W and align= places them in it
       const box = num(p.width, 0) > 0 ? num(p.width, 0) : 0;
       let wrapped: string[] | undefined;
@@ -595,7 +602,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       if (box) {
         wrapped = wrapLines(t2, box, drawn); lines = wrapped; w = box;
         // a word or a styled run wider than the box keeps a line to itself and is drawn past the box's edge
-        const widest = Math.max(...wrapped.map(drawn));
+        const widest = maxOf(wrapped.map(drawn));
         if (widest > box + 0.5) warn(st.line, `a word or styled run in this text is wider than width=${box}; make it at least width=${Math.ceil(widest / 4) * 4}`);
       }
       else if (p.align !== undefined && p.align !== 'left') warn(st.line, `align= lines a text up inside its box; give it a width (width=240), or move its at point with anchor=${p.align === 'center' ? 'middle' : 'end'}`);
@@ -650,7 +657,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       const rel = (p.points ?? '').split(';').filter(Boolean).map((q) => { const [x, y] = q.split(',').map(Number); return { x, y }; });
       if (rel.length < 2 || rel.some((q) => isNaN(q.x) || isNaN(q.y))) err(st.line, 'a polygon needs its corners: points=x,y;x,y;x,y measured from its "at" position, e.g. points=60,0;120,100;0,100');
       else {
-        const nw = Math.max(...rel.map((q) => q.x)), nh = Math.max(...rel.map((q) => q.y));
+        const nw = maxOf(rel.map((q) => q.x)), nh = maxOf(rel.map((q) => q.y));
         if (rel.some((q) => q.x < 0 || q.y < 0)) err(st.line, 'polygon points cannot be negative; they are measured from the "at" position, which is the top-left of the shape');
         if (!size0) { sh.w = nw; sh.h = nh; }
         const kx = nw ? sh.w / nw : 1, ky = nh ? sh.h / nh : 1;
@@ -718,7 +725,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         // as wide as the rest of the drawing, measured from the legend's own left edge
         const rights = [...shapes.filter((o) => o.shape !== 'legend').map((o) => o.x + o.w), ...texts.map((t) => t.x + t.w),
           ...conns.flatMap((c) => [c.a, c.b].filter((e) => e.kind === 'point').map((e) => e.pt.x))]; // rules and axes drawn between free points
-        layout(rights.length ? Math.max(200, Math.round((Math.max(...rights) - sh.x) / 4) * 4) : 920);
+        layout(rights.length ? Math.max(200, Math.round((maxOf(rights) - sh.x) / 4) * 4) : 920);
       });
       if (!entries.length) warn(st.line, 'this legend has no entries; add style="what it means" for each style, e.g. focal="The main service"');
     }
@@ -732,7 +739,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   if (unplaced.length) {
     const placed = shapes.filter((s) => !unplaced.includes(s));
     let x = 40;
-    const y = placed.length ? Math.max(...placed.map((s) => s.y + s.h)) + 40 : 40;
+    const y = placed.length ? maxOf(placed.map((s) => s.y + s.h)) + 40 : 40;
     for (const s of unplaced) {
       s.x = x; s.y = y; x += s.w + 40;
       warn(s.line, `${s.id} has no position ("at x,y"); it was dropped in a row at ${s.x},${s.y}`);
@@ -953,7 +960,7 @@ export function extent(shapes: Box[], texts: Box[], conns: Conn[]): Box {
   const boxes: Box[] = [...shapes, ...texts, ...conns.flatMap((c) => [...c.pts.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })), ...(c.label ? [c.label] : [])])];
   if (!boxes.length) return { x: 0, y: 0, w: 400, h: 240 };
   const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
-  const x1 = Math.max(...boxes.map((b) => b.x + b.w)), y1 = Math.max(...boxes.map((b) => b.y + b.h));
+  const x1 = maxOf(boxes.map((b) => b.x + b.w)), y1 = maxOf(boxes.map((b) => b.y + b.h));
   const x = Math.floor((x0 - MARGIN) / 4) * 4, y = Math.floor((y0 - MARGIN) / 4) * 4;
   return { x, y, w: Math.ceil((x1 + MARGIN) / 4) * 4 - x, h: Math.ceil((y1 + MARGIN) / 4) * 4 - y };
 }

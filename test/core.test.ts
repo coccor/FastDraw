@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseStatements } from '../src/parse.ts';
 import { parseLook } from '../src/look.ts';
-import { buildScene, wrapLines } from '../src/scene.ts';
+import { buildScene, wrapLines, maxOf } from '../src/scene.ts';
 import { check } from '../src/check.ts';
 import { renderSvg, legible } from '../src/render.ts';
 import { patchSource, setAt, setSize, setText, setProp, setKind, setEnd, fmtStmt, appendStatements, moveStatement, freshId, setRows } from '../src/edit.ts';
@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { embedSvg, extractSvg, embedPng, extractPng } from '../src/embed.ts';
 import { defaultLook, bundledLook, lookForTheme } from '../src/look.ts';
 import { fontMeta } from '../src/fontmeta.ts';
+import { DEFAULT_LOOK } from '../src/defaultLook.ts';
 import { lookFonts } from '../src/node.ts';
 import { ICONS } from '../src/icons.ts';
 import { ICON_WEIGHTS, DUOTONE_TINT } from '../src/iconSet.ts';
@@ -1058,4 +1059,19 @@ test('wrapping finds the same lines without measuring a long line again per word
   // a look with thousands of styles: messages list 40 names and say how many more
   const big = parseLook(Array.from({ length: 100 }, (_, i) => `style s${i} text size=10`).join('\n'), 'big');
   assert.match(check(buildScene('c: rect "C" at 40,40 200x60\n  | style=nope "x"\n', big)).map((i) => i.msg).join('\n'), /, and \d+ more\)/);
+});
+
+test('page and box colours are no run names; a nearly solid chip is solid; the hint reads capitals; huge files do not overflow', () => {
+  // {card: …} and {paper: …} would draw the words in the box's or the page's own colour: they stay as written
+  for (const k of ['card', 'CARD', 'paper']) assert.ok(renderSvg(scene(`a: node "POST {${k}: 4242}" at 40,40 200x48\n`)).includes(`{${k}: 4242}`), k);
+  // a team chip at ink/0.9 hides the box under it: its paper text is not recoloured to match the chip
+  const team = parseLook(`${DEFAULT_LOOK}\nstyle pill text font=mono size=9 color=paper chip=ink/0.9`, 'team');
+  assert.equal(legible(buildScene('n: node "Deploy" at 40,40 200x64\nt: text "LIVE" at 176,56 style=pill\n', team)).texts[0].p.color, 'paper');
+  // {Muted: …} under title.caps draws as the muted run, so check does not call it "drawn as written"
+  assert.equal(check(scene('a: node "Total {Muted: incl. tax}" at 40,40 200x48 title.caps=1\n')).filter((i) => /drawn as written/.test(i.msg)).length, 0);
+  // the max of many values without a spread: 200,000 one-letter lines in a 1pt text box
+  assert.equal(maxOf([1, 3, 2]), 3);
+  assert.ok(Number.isNaN(maxOf([1, NaN])) && maxOf([]) === -Infinity);
+  const huge = buildScene(`t: text "${'a '.repeat(200000).trim()}" at 0,0 width=1\n`, look);
+  assert.equal(huge.texts[0].lines!.length, 200000);
 });

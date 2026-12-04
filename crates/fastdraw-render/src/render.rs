@@ -3309,7 +3309,13 @@ pub fn legible(sc: Scene) -> Scene {
             }
             // a solid chip (badge-solid) is the background of its own text; a see-through one (badge's ink/0.06)
             // shows the box under it, so its text is judged against that box like any other (legible)
-            if g(&t.p, "chip").is_some_and(|c| !c.is_empty() && c != "none" && !c.contains('/')) {
+            if g(&t.p, "chip").is_some_and(|c| {
+                // at least half opaque (ink, ink/0.9; not ink/0.06), as solidChip
+                let alpha = c
+                    .rsplit_once('/')
+                    .map(|(_, a)| a.parse::<f64>().unwrap_or(f64::NAN));
+                !c.is_empty() && c != "none" && alpha.is_none_or(|a| a >= 0.5)
+            }) {
                 return t.clone();
             }
             let Some(c) = swap(

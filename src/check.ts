@@ -171,7 +171,9 @@ export function check(sc: Scene): Issue[] {
       else if (align !== 'left' && tw / 2 + 8 + vw > s.w / 2 - CARD_PAD) warn(s.line, `value="${v}" runs into the text of ${s.id}; widen it to ${Math.ceil((tw + 2 * (vw + 8 + CARD_PAD)) / 4) * 4} or use title.align=left`);
     }
     if (p.value && p['tag.tr']) warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
-    for (const t of [s.text, p.sub, p.value, p.kicker, ...(s.rows ?? []).flatMap((r) => r.cells)]) unknownRuns(s.line, s.id, t);
+    const capsOf = (t: string | undefined, on: boolean) => (on && t ? t.toUpperCase() : t);
+    for (const t of [capsOf(s.text, p['title.caps'] === '1'), p.sub, p.value, p.kicker]) unknownRuns(s.line, s.id, t);
+    for (const r of s.rows ?? []) for (const c of r.cells) unknownRuns(s.line, s.id, capsOf(c, isCard(s) && rowStyle(sc.look, r).caps === '1'));
     if (p.kicker && !isCard(s) && (s.text || p.sub)) {
       const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;
       if (s.h < need) warn(s.line, `the kicker and text of ${s.id} need ${need}pt of height; make it taller`);

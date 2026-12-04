@@ -34,3 +34,4 @@ cg: node "Charge {Card: 4242}" at 520,520 200x48
 hp: node "Hot path" at 760,440 200x64 fill=ink title.color=paper
 text "12" at 916,456 style=badge
 text "word word word word word word word word word word word word word word word word" at 760,540 width=1000
+cc: node "POST {card: 4242} {CARD: 1}" at 520,600 200x48

@@ -74,7 +74,8 @@ fn props_of(look: &Look, name: &str) -> Option<Props> {
         }
         return Some(p);
     }
-    if look.colors.contains_key(name) {
+    // paper and card are what pages and boxes are filled with: words in them would vanish, so they are no run name
+    if look.colors.contains_key(name) && name != "paper" && name != "card" {
         return Some(if name == "muted" || name == "soft" {
             props(&[("color", name), ("weight", "400")])
         } else {

@@ -973,8 +973,8 @@ const FAINT = 1.8; // below this contrast text is close to invisible: the checke
 // look fills that box with. So when the fill is the look's own choice for that style and the text's colour would
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
-/** A chip with a fill of its own that hides what is under it: set, not none, and not see-through (ink/0.06). */
-export const solidChip = (c: string | undefined): boolean => !!c && c !== 'none' && !c.includes('/');
+/** A chip with a fill of its own that hides what is under it: set, not none, and at least half opaque (ink, ink/0.9; not ink/0.06). */
+export const solidChip = (c: string | undefined): boolean => { const a = /\/([\d.]+)$/.exec(c ?? ''); return !!c && c !== 'none' && (!a || +a[1] >= 0.5); };
 export function legible(sc: Scene): Scene {
   const look = sc.look, paper = rgbOf(look, look.canvas.paper ?? 'paper') ?? [255, 255, 255];
   const filled = (s: Shape) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && s.shape !== 'icon' && !!s.p.fill && s.p.fill !== 'none';
