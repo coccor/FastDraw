@@ -1,0 +1,26 @@
+# legend entries copied from elements (like.id), outlined and dashed marks, end labels on lines, filled corner tags
+z: zone "Admin" at 40,40 520x200 dash=4,3 stroke=accent
+users: table "users" at 72,88 tag.tr="TABLE" tag.fill=accent/0.12 tag.border=accent
+  | "id" "uuid"
+  | "email" "text"
+orders: table "orders" at 352,88 tag.tr="TABLE" tag.tr.fill=ink tag.tr.color=paper
+  | "id" "uuid"
+  | "user_id" "uuid"
+users.right -> orders.left "places" label.start="1" label.end="N"
+api: node "API" at 72,300 tag="SVC" tag.fill=accent tag.color=paper tag.border=none tag.br="v2" tag.br.fill=muted/0.15 tag.br.color=ink tag.bl="EU"
+db: node "Postgres" at 352,300 tag.tr="5432"
+q: api -> db "reads" style=primary dash=4,3 label.start="443" label.end="5432" label.caps=0
+up: api.top -> users.bottom label.start="out" label.end="in" label.ends.side=left
+side: db.top -> orders.bottom label.end="0..*" label.caps=0
+legend at 40,440 like.q="Replication" like.z="Admin band" like.api="Service" like.users="Table" box.ink="Removed" ring.accent="Planned" dash.link="Async" like.nope="Missing" swatch.paper="Blank"
+legend at 40,520 size=240x60 like.side="Sized legend, entry copied from a later line" like.late="Later shape"
+late: node "Late" at 600,300
+n1: node "N1" at 40,640
+n2: node "N2" at 256,640
+n1 -> n2 "places" label.start="0..*" label.end="1..*"
+slab: node "Slab" at 480,640 depth=16
+n3: node "N3" at 480,840
+n3.top -> slab.bottom label.end="N" label.ends.side=below
+n4: node "N4" at 40,840
+n5: node "N5" at 40,1000
+n4.bottom@136 -> n5.top@136 label.start="customer_id (FK)" label.caps=0

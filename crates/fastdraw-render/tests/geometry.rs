@@ -277,6 +277,7 @@ fn conn(v: &Json) -> Conn {
         curve: v.get("curve").as_bool(),
         text: v.get("text").as_str().map(str::to_string),
         label: None,
+        ends: Vec::new(),
     }
 }
 

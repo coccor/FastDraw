@@ -1,7 +1,7 @@
 // Draws a resolved scene as SVG. The same output feeds PNG export.
 import { color, fontFamily } from './look.ts';
 import type { Look, Props } from './look.ts';
-import { textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
+import { endLabels, textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
 import type { Scene, Shape, Conn, Pt, TextEl } from './scene.ts';
 import { drawChart } from './chart.ts';
 import { isIconUri, iconStandIn } from './iconfiles.ts';
@@ -315,8 +315,8 @@ function drawTable(look: Look, s: Shape): string {
       // tag.tr=: the type marker at the right end of the header (diagram-design's TABLE chip), level with the name
       const ta = textAttrs(look, p, 'tag.', { font: 'mono', size: 7, weight: 400, color: 'muted' }), h = Math.max(12, Math.ceil(ta.size + 4));
       const w = tagWidth(look, { ...p, tag: tr }), x = x2 - num(p['cell.pad'], 12) - w, y = r2(s.y + kh + (headH - kh - h) / 2);
-      out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="none" stroke="${col(look, p['tag.border'] ?? 'muted/0.4')}" stroke-width="0.8"/>`);
-      out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + ta.size * 0.36)}" text-anchor="middle" ${ta.a}>${esc(tr)}</text>`);
+      out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" ${tagPaint(look, p, 'tr')} stroke-width="0.8"/>`);
+      out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + ta.size * 0.36)}" text-anchor="middle" ${tagInk(look, p, 'tr', ta.a)}>${esc(tr)}</text>`);
     }
     if (rows.length) out.push(`<line x1="${s.x}" y1="${hy}" x2="${x2}" y2="${hy}" stroke="${stroke}" stroke-width="${sw}"/>`);
   }
@@ -509,7 +509,7 @@ export function drawShape(look: Look, s: Shape): string {
   if (tb) {
     const t = textAttrs(look, p, 'tag.', { font: 'mono', size: 7, weight: 400, color: 'muted' });
     const tw = tagWidth(look, p);
-    out.push(`<rect x="${s.x + tb.x}" y="${s.y + tb.y}" width="${tw}" height="${tb.h}" rx="2" fill="none" stroke="${col(look, p['tag.border'] ?? 'muted/0.4')}" stroke-width="0.8"/>`);
+    out.push(`<rect x="${s.x + tb.x}" y="${s.y + tb.y}" width="${tw}" height="${tb.h}" rx="2" ${tagPaint(look, p, '')} stroke-width="0.8"/>`);
     out.push(`<text x="${s.x + tb.x + tw / 2}" y="${r2(s.y + tb.y + tb.h / 2 + t.size * 0.36)}" text-anchor="middle" ${t.a}>${esc(p.tag)}</text>`);
   }
   out.push(...cornerTags(look, s));
@@ -590,6 +590,20 @@ function drawKicker(look: Look, s: Shape, tb: { x: number; y: number; h: number 
   return `<text x="${x}" y="${y}" ${k.a}${spacing}>${esc(caps ? s.p.kicker!.toUpperCase() : s.p.kicker!)}</text>`;
 }
 
+// A tag's box: no fill and a faint outline, or tag.fill= / tag.border= (a coloured type chip). A corner tag can have
+// its own: tag.tr.fill=, tag.tr.border= (corner is tr, bl or br; '' for the tag in the top-left corner).
+function tagPaint(look: Look, p: Props, corner: string): string {
+  const own = `tag.${corner}.`, k = (x: string) => (corner ? p[own + x] : undefined) ?? p['tag.' + x];
+  const fill = k('fill');
+  return `fill="${fill && fill !== 'none' ? col(look, fill) : 'none'}" stroke="${col(look, k('border') ?? 'muted/0.4')}"`;
+}
+// A corner tag's text in its own colour, tag.tr.color= (tag.color= colours every tag through its text attributes).
+function tagInk(look: Look, p: Props, corner: string, a: string): string {
+  const key = `tag.${corner}.color`, c = p[key];
+  // a replacer function, never a replacement string: "$'" and "$`" in a colour from the file must stay plain text
+  return c ? a.replace(/fill="[^"]*"/, () => `fill="${col(look, c)}"`) : a;
+}
+
 // tag.tr=, tag.bl= and tag.br=: more corner tags, at the top right and the bottom corners, drawn like the tag.
 function cornerTags(look: Look, s: Shape): string[] {
   const out: string[] = [], p = s.p;
@@ -599,8 +613,8 @@ function cornerTags(look: Look, s: Shape): string[] {
     if (!v) continue;
     const w = tagWidth(look, { ...p, tag: v });
     const x = corner === 'bl' ? s.x + 8 : s.x + s.w - 8 - w, y = corner === 'tr' ? s.y + 8 : s.y + s.h - 8 - h;
-    out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="none" stroke="${col(look, p['tag.border'] ?? 'muted/0.4')}" stroke-width="0.8"/>`);
-    out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + t.size * 0.36)}" text-anchor="middle" ${t.a}>${esc(v)}</text>`);
+    out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" ${tagPaint(look, p, corner)} stroke-width="0.8"/>`);
+    out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + t.size * 0.36)}" text-anchor="middle" ${tagInk(look, p, corner, t.a)}>${esc(v)}</text>`);
   }
   return out;
 }
@@ -953,6 +967,12 @@ function drawLabel(look: Look, c: Conn): string {
     `<text x="${r2(l.cx)}" y="${r2(l.baseline)}" text-anchor="middle" font-family="${fam(look, l.font)}" font-size="${l.size}" fill="${fill}"${weight !== 400 ? ` font-weight="${weight}"` : ''}${p['label.italic'] === '1' ? ' font-style="italic"' : ''}${l.spacing ? ` letter-spacing="${r2(l.spacing * l.size)}"` : ''}>${esc(l.text)}</text>`;
 }
 
+// label.start= and label.end=: plain text beside the ends, in the label's type and colour
+function drawEnds(look: Look, c: Conn): string {
+  const p = c.p, fill = col(look, p['label.color'] ?? p.stroke ?? 'muted'), weight = num(p['label.weight'], 400);
+  return (c.ends ?? []).map((l) => `<text x="${r2(l.cx)}" y="${r2(l.baseline)}" text-anchor="middle" font-family="${fam(look, l.font)}" font-size="${l.size}" fill="${fill}"${weight !== 400 ? ` font-weight="${weight}"` : ''}${p['label.italic'] === '1' ? ' font-style="italic"' : ''}${l.spacing ? ` letter-spacing="${r2(l.spacing * l.size)}"` : ''}>${esc(l.text)}</text>`).join('\n');
+}
+
 export function drawText(look: Look, t: TextEl): string {
   const a = textAttrs(look, t.p, '', { font: 'sans', size: 12, weight: 400, color: 'ink' });
   // a text box (width=) draws its wrapped lines at its left edge, middle or right edge (align=)
@@ -1069,7 +1089,8 @@ function footed(c: Conn, shapes: Shape[]): Conn {
       if (d > 0 && !s.back && !turnOf(s.p) && Math.abs(q.y - (s.y + s.h)) < 1 && q.x > s.x && q.x < s.x + s.w && n.y - q.y > d + 6) { q.y += d; moved = true; break; }
     }
   }
-  return moved ? { ...c, pts } : c;
+  // the end labels follow the ends down onto the slab's foot
+  return moved ? { ...c, pts, ends: endLabels({ ...c, pts }) } : c;
 }
 
 // Text is drawn as written: no ligatures, and glyphs placed at their true widths. A browser otherwise rounds
@@ -1175,9 +1196,11 @@ export function renderBody(sc: Scene, background = true): string {
   const under = conns.filter((c) => c.p.layer !== 'front'), over = conns.filter((c) => c.p.layer === 'front');
   for (const c of under) out.push(faded(c.p, drawConn(look, c, conns)));
   for (const c of under) if (c.label) out.push(faded(c.p, drawLabel(look, c)));
+  for (const c of under) if (c.ends) out.push(faded(c.p, drawEnds(look, c)));
   for (const s of sc.shapes) if (!s.back) out.push(faded(s.p, turned(s, drawShape(look, s))));
   for (const c of over) out.push(faded(c.p, drawConn(look, c, conns)));
   for (const c of over) if (c.label) out.push(faded(c.p, drawLabel(look, c)));
+  for (const c of over) if (c.ends) out.push(faded(c.p, drawEnds(look, c)));
   for (const t of sc.texts) out.push(faded(t.p, drawText(look, t)));
   if (background && num(cv.grain, 0) > 0) {
     // grain=0..1: the tooth of printed paper, laid over everything

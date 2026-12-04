@@ -110,6 +110,16 @@ export function check(sc: Scene): Issue[] {
       if (has && fg && fg[3] > 0.3 && contrast(over(fg, bg), bg) < FAINT) warn(s.line, `the ${what} of ${s.id} is almost the same colour as its background and cannot be read; set ${key}= to a colour that stands out (on a dark or accent fill, #ffffff)`);
     }
   }
+  // a filled corner tag (tag.fill=, tag.tr.fill=) is the background of its own text
+  for (const s of front) {
+    for (const corner of ['', 'tr', 'bl', 'br']) {
+      const key = corner ? 'tag.' + corner : 'tag', own = (x: string) => (corner ? s.p[key + '.' + x] : undefined) ?? s.p['tag.' + x];
+      const f = own('fill'), fill = s.p[key] && f && f !== 'none' ? rgba(sc.look, f) : null;
+      if (!fill) continue;
+      const bg = over(fill, fillOf(s) ?? paperRgb), fg = rgba(sc.look, own('color') ?? 'muted'), set = corner ? key + '.color' : 'tag.color';
+      if (fg && fg[3] > 0.3 && contrast(over(fg, bg), bg) < FAINT) warn(s.line, `the tag "${s.p[key]}" on ${s.id} is almost the same colour as its fill and cannot be read; set ${set}= to a colour that stands out (paper on a dark or accent fill)`);
+    }
+  }
   for (const t of sc.texts) {
     if (solidChip(sc.look, t.p.chip)) continue; // a solid chip is the background of its own text (see legible)
     // the last-drawn filled shape under the middle of the text is what the text sits on
@@ -227,6 +237,16 @@ export function check(sc: Scene): Issue[] {
       }
     }
     const first = c.pts[0], last = c.pts[c.pts.length - 1];
+    for (const e of c.ends ?? []) {
+      const s = front.find((o) => !tiny(o) && !isLine(o) && meets(e, 0, o, 1));
+      if (s) warn(c.line, `the end label "${e.text}" of ${name(c)} collides with ${s.id}; put the end labels on the other side of the line with label.ends.side=below (left on an upright end), or move things apart`);
+      // the line's own name, another line's name or end label
+      const near = [c.label, ...sc.conns.filter((o) => o !== c).flatMap((o) => [o.label, ...(o.line > c.line ? o.ends ?? [] : [])])];
+      const lab = near.find((l) => l && inter(e, l, 0));
+      if (lab) warn(c.line, `the end label "${e.text}" of ${name(c)} overlaps the label "${lab.text}"; lengthen the line, move the name with lpos=x,y or lside=, or flip the end labels with label.ends.side=`);
+      const on = sc.conns.find((o) => o !== c && o.pts.slice(1).some((q, i) => segHits(o.pts[i], q, inset(e, 1))));
+      if (on) warn(c.line, `the end label "${e.text}" of ${name(c)} sits on the line ${name(on)}; flip it with label.ends.side= or move the lines apart`);
+    }
     const l = c.label;
     if (!l) continue;
     for (const s of front) if (!tiny(s) && !isLine(s) && meets(l, 0, s, 1)) warn(c.line, `label "${l.text}" of ${name(c)} collides with ${s.id}; shorten it, move things apart, or place it with lpos=x,y or lside=below|left`);

@@ -1107,3 +1107,91 @@ test('tables draw runs and chips in cells and headers, a kicker above the name a
   assert.match(check(scene('t: table "T" at 40,40 tag="X"\n  | "a"\n')).map((i) => i.msg).join('\n'), /only tag\.tr= is drawn/);
   assert.match(check(scene('t: table at 40,40 kicker="K"\n  | "a"\n')).map((i) => i.msg).join('\n'), /need the table's name/);
 });
+
+test('a legend entry like.ID copies the element with that id, written before or after it; box, ring and dash draw outlines and dashes', () => {
+  const sc = scene([
+    'legend at 40,240 size=600x40 like.r="Replication" like.z="Admin" like.a="Service" box.ink="Removed" ring.accent="Planned" dash.link="Async" like.nope="Gone" swatch.paper="Blank"',
+    'z: zone "Admin" at 40,40 520x160 dash=4,3 stroke=accent',
+    'a: node "A" at 64,72', 'b: node "B" at 312,72',
+    'r: a -> b style=primary dash=4,3 route=curve',
+  ].join('\n') + '\n');
+  const lg = sc.shapes.find((s) => s.shape === 'legend')!, by = (k: string) => lg.legend!.find((e) => e.style === k);
+  // the dashed accent line: its dash and its arrowhead, drawn straight
+  assert.equal(by('like.r')!.kind, 'line');
+  assert.equal(by('like.r')!.props!.dash, '4,3');
+  assert.equal(by('like.r')!.props!.head, 'arrow');
+  assert.equal(by('like.r')!.props!.route, undefined);
+  // the dashed zone and the box keep their outline
+  assert.deepEqual([by('like.z')!.props!.dash, by('like.z')!.props!.stroke, by('like.z')!.props!.shape], ['4,3', 'accent', 'rect']);
+  assert.equal(by('like.a')!.kind, 'shape');
+  assert.deepEqual([by('box.ink')!.props!.fill, by('box.ink')!.props!.stroke], ['none', 'ink']);
+  assert.deepEqual([by('ring.accent')!.props!.shape, by('ring.accent')!.props!.fill], ['dot', 'none']);
+  assert.equal(by('dash.link')!.props!.dash, '4,3');
+  // an id that is not there is reported and left out; a swatch the colour of the page is reported
+  assert.equal(by('like.nope'), undefined);
+  const msgs = sc.issues.map((i) => i.msg).join('\n');
+  assert.match(msgs, /like\.nope: there is no shape or line with the id "nope"/);
+  assert.match(msgs, /swatch\.paper is filled with the colour of the page/);
+  const svg = renderSvg(sc);
+  assert.ok(svg.includes('>Replication<') && svg.includes('>Admin<'));
+});
+
+test('label.start= and label.end= write a short text beside each end of a line; label.ends.side= flips them', () => {
+  const sc = scene('a: node "A" at 40,40\nb: node "B" at 320,40\nc: node "C" at 40,240\na -> b label.start="1" label.end="n"\na.bottom -> c.top label.start="out" label.ends.side=left\n');
+  const [level, upright] = sc.conns;
+  const [s, e] = level.ends!;
+  // above a level line, 8pt along from each end, in capitals unless label.caps=0
+  assert.deepEqual([s.text, e.text], ['1', 'N']);
+  assert.ok(s.y + s.h <= level.pts[0].y - 4 && s.x >= level.pts[0].x + 8);
+  assert.ok(e.x + e.w <= level.pts[level.pts.length - 1].x - 8);
+  // left of an upright line with label.ends.side=left; a line with no end labels has none
+  const u = upright.ends![0];
+  assert.equal(upright.ends!.length, 1);
+  assert.ok(u.x + u.w <= upright.pts[0].x - 6 && u.y >= upright.pts[0].y + 8);
+  assert.equal(scene('a: node "A" at 40,40\nb: node "B" at 320,40\na -> b\n').conns[0].ends, undefined);
+  const svg = renderSvg(sc);
+  assert.ok(svg.includes('>1<') && svg.includes('>N<') && svg.includes('>OUT<'));
+  // an end label that runs into a shape is reported, with the property that moves it
+  const hit = scene('a: node "A" at 40,40\nb: node "B" at 320,40\nk: node "K" at 300,44 24x16\na -> b label.start="1" label.end="2"\n');
+  assert.match(check(hit).map((i) => i.msg).join('\n'), /the end label "2" of .* collides with k; .*label\.ends\.side=below/);
+});
+
+test('tag.fill= fills the corner tags; a corner can have its own fill, border and colour', () => {
+  const svg = renderSvg(scene('a: node "A" at 40,40 tag="SVC" tag.fill=accent tag.border=none tag.br="v2" tag.br.fill=ink tag.br.color=paper\nt: table "T" at 320,40 tag.tr="TABLE" tag.tr.fill=muted\n  | "a"\n'));
+  assert.match(svg, /<rect [^>]*rx="2" fill="(?!none)[^"]+" stroke="none"/, 'the top-left tag is filled and has no outline');
+  const fills = [...svg.matchAll(/<rect [^>]*rx="2" fill="([^"]+)" stroke=/g)].map((m) => m[1]);
+  assert.ok(fills.filter((f) => f !== 'none').length >= 3, 'the tag, the bottom-right tag and the table tag are filled');
+  assert.match(svg, />v2</);
+  // with no tag.fill= a tag is an outline, as before
+  assert.doesNotMatch(renderSvg(scene('a: node "A" at 40,40 tag="SVC"\n')), /rx="2" fill="(?!none)[^"]*" stroke=/);
+});
+
+test('a line\'s name keeps off its end labels, and check reports an end label on a label or another line (round 22)', () => {
+  // a short named relationship with cardinalities: the name goes to the other side of the line
+  const sc = scene('a: node "A" at 40,40\nb: node "B" at 256,40\na -> b "places" label.start="0..*" label.end="1..*"\n');
+  const c = sc.conns[0];
+  for (const e of c.ends!) assert.ok(!(e.x < c.label!.x + c.label!.w && c.label!.x < e.x + e.w && e.y < c.label!.y + c.label!.h && c.label!.y < e.y + e.h), `"${e.text}" clear of the name`);
+  // placed by hand on the end label, the name is reported
+  const msgs = check(scene('a: node "A" at 40,40\nb: node "B" at 256,40\na -> b "places" label.start="0..*" lpos=200,64\n')).map((i) => i.msg).join('\n');
+  assert.match(msgs, /the end label "0\.\.\*" of .* overlaps the label "PLACES"/);
+  const cross = check(scene('a: node "A" at 40,40\nb: node "B" at 320,40\na -> b label.start="1"\n195,40 -- 195,80\n')).map((i) => i.msg).join('\n');
+  assert.match(cross, /the end label "1" of .* sits on the line/);
+});
+
+test('end labels are inside the picture, and follow a line\'s end onto a depth= slab (round 22)', () => {
+  const sc = scene('a: node "A" at 40,40\nb: node "B" at 40,200\na.bottom@176 -> b.top@176 label.start="customer_id (FK)" label.caps=0\n');
+  const e = sc.conns[0].ends![0], vb = renderSvg(sc).match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/)!.slice(1).map(Number);
+  assert.ok(e.x + e.w <= vb[0] + vb[2], 'the end label ends inside the picture');
+  // the line into a slab's bottom is drawn down to the foot; its end label goes with it
+  const svg = renderSvg(scene('a: node "A" at 40,40 depth=16\nb: node "B" at 40,240\nb.top -> a.bottom label.end="N"\n'));
+  const y = +svg.match(/<text x="[\d.]+" y="([\d.]+)"[^>]*>N<\/text>/)![1];
+  assert.ok(y > 120 + 8, `"N" (baseline ${y}) is under the slab's foot at 120`);
+});
+
+test('check: a filled tag whose text cannot be read on its fill is reported (round 22)', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  // muted text, as store has, on an accent fill (node's own tag text is ink, which reads)
+  assert.match(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent\n'), /the tag "SVC" on a is almost the same colour as its fill/);
+  assert.match(msgs('a: node "A" at 40,40 tag.tr="V2" tag.fill=ink tag.tr.color=ink\n'), /set tag\.tr\.color=/);
+  assert.doesNotMatch(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent tag.color=paper\n'), /same colour as its fill/);
+});
