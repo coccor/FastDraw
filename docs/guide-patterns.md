@@ -4,6 +4,18 @@ How the kind guides change is in `CONTRIBUTING.md` § Kind guides. Each change t
 general guide's way of choosing what to draw is recorded here, newest first, with the reason. So is
 a proposal turned down.
 
+## 2026-12-04 · The frame's width is fixed; the height grows
+
+The owner observed that diagram-design grows a drawing's height when the content is too much, not its
+width: its platform drawing is 1280×852 and its lane drawing 1280×1032, both on the 1280-wide `doc-wide`
+preset. Its output spec gives the reason: a page scrolls down, and a drawing wider than the column scrolls
+sideways or shrinks. FastDraw's frame treated both directions alike, and one state-flow run grew sideways
+to 1896pt to fit its lookup tables.
+
+Changed: `guide/guide.md` § The frame keeps the width and lets the height grow up to about square, with
+what does not fit across placed underneath; past that, lower the detail level or split. Slides keep both.
+Step 8 flags a drawing wider than its frame or taller than it is wide.
+
 ## 2026-12-03 · State changes across projects; a lookup table beside the diagram
 
 A test modelled on an owner's project: four projects writing one database through stored procedures, a
