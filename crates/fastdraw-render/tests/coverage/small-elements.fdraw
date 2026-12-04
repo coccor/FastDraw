@@ -18,6 +18,7 @@ c: node "{badge: 7} centred" title.align=right at 40,200 244x48
 text "{badge: 2} Validated {muted:· ≤ 500 EUR} and {nope: literal}" at 40,280
 text "{badge-solid: 10} Closed" at 300,360 anchor=end
 text "middle {accent: run}" at 160,380 anchor=middle
+text "Config {{bold: true} and {{name}}" at 300,400
 text "9" at 40,400 style=badge
 text "{badge: 1}{badge: 2} two chips" at 80,400
 text "a long line that wraps {accent: with a run} inside a text box" at 40,420 width=160

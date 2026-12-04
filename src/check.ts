@@ -149,6 +149,13 @@ export function check(sc: Scene): Issue[] {
       const need = Math.ceil((block + 2 * (th + 10)) / 4) * 4;
       if (s.h < need) warn(s.line, `the tag "${low}" at the bottom of ${s.id} sits on its text; make it at least ${need}pt tall`);
     }
+    // a value shares the name's first line: a centred name must end before the value starts
+    if (p.value && s.text && !isCard(s) && p['title.pos'] !== 'top' && !p['title.align']) {
+      const size = num(p['title.size'], 12), first = s.text.split('\n')[0], vsize = num(p['value.size'], 9);
+      const tfont = p['title.font'] ?? 'sans', tw = needsRuns(sc.look, first) ? runsWidth(sc.look, first, { font: tfont, size, weight: num(p['title.weight'], 600), color: 'ink', spacing: num(p['title.spacing'], 0) }) : textWidth(first, size, tfont, num(p['title.weight'], 600), num(p['title.spacing'], 0));
+      const vw = textWidth(plainText(sc.look, p.value), vsize, p['value.font'] ?? 'mono', 400, 0);
+      if (tw / 2 + 8 + vw > s.w / 2 - CARD_PAD) warn(s.line, `value="${plainText(sc.look, p.value)}" runs into the text of ${s.id}; widen it to ${Math.ceil((tw + 2 * (vw + 8 + CARD_PAD)) / 4) * 4} or use title.align=left`);
+    }
     if (p.value && p['tag.tr']) warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
     if (p.kicker && !isCard(s) && (s.text || p.sub)) {
       const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;
@@ -164,7 +171,9 @@ export function check(sc: Scene): Issue[] {
         const tw = w(r.cells[0]) + (r.cells[1] ? w(r.cells[1]) + 8 : 0), room = s.w - CARD_PAD * 2;
         if (tw > room) warn(s.line, `the row "${plainText(sc.look, r.cells[0])}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${room}pt of room); widen it or shorten the row`);
       }
-      const last = s.rows![s.rows!.length - 1], need = Math.ceil((last.y + last.h + 8 - s.y) / 4) * 4;
+      // under the last row: 8pt, or room for a bottom corner tag and its 8pt margin
+      const th = Math.max(12, Math.ceil(num(p['tag.size'], 7) + 4)), foot = p['tag.bl'] || p['tag.br'] ? th + 12 : 8;
+      const last = s.rows![s.rows!.length - 1], need = Math.ceil((last.y + last.h + foot - s.y) / 4) * 4;
       if (s.h < need) warn(s.line, `the rows of ${s.id} need ${need}pt of height; make it ${s.w}x${need}`);
     }
   }

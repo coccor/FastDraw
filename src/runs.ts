@@ -4,7 +4,9 @@
 //   "{status: 9} Rejected"                       a chip: the text style `status` has chip=, so it draws a box
 //
 // The name before the colon is a text style of the look, a colour of the look (muted and soft are also regular
-// weight), or bold, mono, sans or serif. One space after the colon is not part of the run. Any
+// weight), or bold, mono, sans or serif. One space after the colon is not part of the run. A doubled opening brace
+// writes a run's shape as plain text: "{{bold: true}" draws {bold: true}. Text with no known name in braces, and
+// "{{name}}" templates (no colon), draw as written. Any
 // other name is not a run: the braces stay as written, so text that already had braces in it draws as before.
 // A run takes the style's font, size, weight, colour, letter-spacing and caps; whatever it leaves out comes from
 // the text around it. Each run is placed at its measured width (the look's fonts, as measureText measures them), so
@@ -13,7 +15,7 @@ import type { Look, Props } from './look.ts';
 import { color, fontFamily } from './look.ts';
 import { measureText } from './scene.ts';
 
-export type Run = { t: string; p?: Props };
+export type Run = { t: string; p?: Props; esc?: boolean }; // esc: an escaped run, drawn as plain text
 export type RunBase = { font: string; size: number; weight: number; color: string; spacing: number; italic?: boolean };
 
 const RUN = /\{([A-Za-z][\w-]*): ?([^{}]*)\}/g;
@@ -38,6 +40,12 @@ export function splitRuns(look: Look, text: string): Run[] {
   for (const m of text.matchAll(RUN)) {
     const p = runProps(look, m[1]);
     if (!p) continue;
+    if (m.index! > 0 && text[m.index! - 1] === '{') {
+      // {{name: words}: the doubled brace is the escape, and the run's shape is drawn as written with one brace
+      out.push({ t: text.slice(last, m.index! - 1) + m[0], esc: true });
+      last = m.index! + m[0].length;
+      continue;
+    }
     if (m.index! > last) out.push({ t: text.slice(last, m.index) });
     out.push({ t: m[2], p });
     last = m.index! + m[0].length;
@@ -105,7 +113,7 @@ export function layoutRuns(look: Look, runs: Run[], base: RunBase): { placed: Pl
 // Whether a line of text needs the run drawing: it has a run, or its own style is a chip.
 export function needsRuns(look: Look, text: string, own?: Props): boolean {
   if (own?.chip && own.chip !== 'none') return true;
-  return text.includes('{') && splitRuns(look, text).some((r) => r.p);
+  return text.includes('{') && splitRuns(look, text).some((r) => r.p || r.esc);
 }
 
 // How wide a line is when drawn with its runs.

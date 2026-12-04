@@ -955,6 +955,17 @@ test('a box takes a kicker over its name, more corner tags, and a value at the r
   assert.match(warns('a: node "A" value="1" tag.tr="x" at 40,40 200x64\n').join('\n'), /value= and tag.tr= both sit at the top right of a/);
   assert.match(warns('a: node "A" sub="b" kicker="k" at 40,40 200x40\n').join('\n'), /the kicker and text of a need 64pt of height/);
   assert.match(warns('a: node "A" sub="b" tag.bl="OPS" at 40,40 200x48\n').join('\n'), /the tag "OPS" at the bottom of a sits on its text; make it at least 76pt tall/);
+  // a value that runs into a centred name is reported, with the width that clears it
+  assert.match(warns('a: node "ValidationJob" value="p95 200ms" at 40,40 144x48\n').join('\n'), /value="p95 200ms" runs into the text of a; widen it to \d+ or use title.align=left/);
+  assert.deepEqual(warns('a: node "Job" value="2d" at 40,40 144x48\n'), []);
+  // a bottom corner tag on a card needs room under the last row
+  assert.match(warns('c: node "Job" tag.br="v2" at 40,40 200x56\n  | ready "Ready"\n').join('\n'), /the rows of c need 68pt of height/);
+  // rows only make a card on a box; a diamond refuses them
+  assert.match(check(scene('d: decision "Retry?" at 40,40\n  | yes "retry"\n')).map((i) => i.msg).join('\n'), /only work on a box, a table or a chart; "decision" is not one/);
+  // a doubled brace writes a run's shape as text; templates and unknown names stay as written
+  const esc = renderSvg(scene('t: text "Config {{bold: true} and {{name}}" at 40,40\n'));
+  assert.ok(esc.includes('>Config {bold: true}</tspan>') && esc.includes('> and {{name}}</tspan>'));
+  assert.ok(renderSvg(scene('t: text "{{name}}" at 40,40\n')).includes('>{{name}}</text>'));
   // two chips side by side keep one gap between them
   assert.match(renderSvg(scene('t: text "{badge: 1}{badge: 2}" at 40,40\n')), /<rect x="68" /);
 });

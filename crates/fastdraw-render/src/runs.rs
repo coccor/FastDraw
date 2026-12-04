@@ -5,7 +5,8 @@
 //!
 //! The name before the colon is a text style of the look, a colour of the look (muted and soft are also regular
 //! weight), or bold, mono, sans or serif. One space after the colon is not part of the run. Any other name is not
-//! a run: the braces stay as written. Each run is placed at its measured width, as the TypeScript places it.
+//! a run: the braces stay as written. A doubled opening brace writes a run's shape as plain text:
+//! "{{bold: true}" draws {bold: true}. Each run is placed at its measured width, as the TypeScript places it.
 
 use std::sync::OnceLock;
 
@@ -21,6 +22,8 @@ use crate::scene::{measure_text, num};
 pub struct Run {
     pub t: String,
     pub p: Option<Props>,
+    /// an escaped run, drawn as plain text
+    pub esc: bool,
 }
 
 /// What the text around the runs is drawn in.
@@ -81,15 +84,27 @@ pub fn split_runs(look: &Look, text: &str) -> Vec<Run> {
             continue;
         };
         let whole = m.get(0).unwrap();
+        if whole.start() > 0 && text.as_bytes()[whole.start() - 1] == b'{' {
+            // {{name: words}: the doubled brace is the escape, and the run's shape is drawn as written with one brace
+            out.push(Run {
+                t: format!("{}{}", &text[last..whole.start() - 1], whole.as_str()),
+                p: None,
+                esc: true,
+            });
+            last = whole.end();
+            continue;
+        }
         if whole.start() > last {
             out.push(Run {
                 t: text[last..whole.start()].to_string(),
                 p: None,
+                esc: false,
             });
         }
         out.push(Run {
             t: m[2].to_string(),
             p: Some(p),
+            esc: false,
         });
         last = whole.end();
     }
@@ -97,6 +112,7 @@ pub fn split_runs(look: &Look, text: &str) -> Vec<Run> {
         out.push(Run {
             t: text[last..].to_string(),
             p: None,
+            esc: false,
         });
     }
     out
@@ -283,7 +299,10 @@ pub fn needs_runs(look: &Look, text: &str, own: Option<&Props>) -> bool {
     if own.is_some_and(chip_of) {
         return true;
     }
-    text.contains('{') && split_runs(look, text).iter().any(|r| r.p.is_some())
+    text.contains('{')
+        && split_runs(look, text)
+            .iter()
+            .any(|r| r.p.is_some() || r.esc)
 }
 
 fn lines_runs(look: &Look, text: &str, own: Option<&Props>) -> Vec<Run> {
@@ -291,6 +310,7 @@ fn lines_runs(look: &Look, text: &str, own: Option<&Props>) -> Vec<Run> {
         Some(p) if chip_of(p) => vec![Run {
             t: text.to_string(),
             p: Some(p.clone()),
+            esc: false,
         }],
         _ => split_runs(look, text),
     }

@@ -651,7 +651,8 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         else if (n && r.vals.length !== n && !r.vals[0].includes(',')) warn(st.line, `the ${r.id} series ${r.cells[0] ? `"${r.cells[0]}" ` : ''}has ${r.vals.length} values but x= names ${n} categories`);
       }
     }
-    else if (rows.length && (sh.shape === 'legend' || sh.shape === 'icon')) err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
+    // a card is a box: its rows are laid out in a rectangle, so any other outline (a diamond, a circle) refuses them
+    else if (rows.length && sh.shape !== 'rect') err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
     else if (rows.length) layoutCard(sh, rows, look, (m) => err(st.line, m));
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry

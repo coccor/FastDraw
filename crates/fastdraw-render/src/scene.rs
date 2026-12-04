@@ -2139,7 +2139,8 @@ impl Builder {
             );
         } else if sh.shape == "chart" {
             self.chart(line, &mut sh, rows, size0.is_some());
-        } else if !rows.is_empty() && (sh.shape == "legend" || sh.shape == "icon") {
+        } else if !rows.is_empty() && sh.shape != "rect" {
+            // a card is a box: its rows are laid out in a rectangle, so any other outline refuses them
             self.err(line, format!("rows (the parts starting with \"|\") only work on a box, a table or a chart; \"{style_name}\" is not one"));
         } else if !rows.is_empty() {
             let look = self.look.clone();

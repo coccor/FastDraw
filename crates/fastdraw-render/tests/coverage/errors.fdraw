@@ -70,3 +70,5 @@ cr: node "Card errors" at 900,220 200x120
   | "three" "cells" "here"
 lr: legend at 900,360 node="Service"
   | "a row on a legend"
+dr: decision "Rows on a diamond" at 900,400
+  | "refused"
