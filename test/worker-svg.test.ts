@@ -65,6 +65,17 @@ test('a look named by its address on GitHub is read from there', async () => {
   assert.deepEqual(seen, [RAW + 'a.fdraw', at]);
 });
 
+test('look reference and reference-dark, which shipped in 0.7.0, draw as the built-in look and Night', async () => {
+  const body = 'a: node "A" at 40,40\n';
+  const d = deps({ [RAW + 'ref.fdraw']: 'look reference\n' + body, [RAW + 'refd.fdraw']: 'look reference-dark\n' + body, [RAW + 'none.fdraw']: body, [RAW + 'night.fdraw']: 'look night\n' + body });
+  // the drawing without the diagram text it carries, which differs by its look line
+  const svg = async (f: string) => (await text(await get(`/gh/acme/app/main/${f}`, d))).replace(/<metadata[\s\S]*?<\/metadata>|data-fastdraw="[^"]*"/g, '');
+  assert.doesNotMatch(await svg('ref.fdraw'), /could not draw/);
+  assert.equal(await svg('ref.fdraw'), await svg('none.fdraw'));
+  assert.equal(await svg('ref.fdraw?dark'), await svg('none.fdraw?dark'));
+  assert.equal(await svg('refd.fdraw'), await svg('night.fdraw'));
+});
+
 test('a look outside the repository, or not a .look file, is not read', async () => {
   for (const ref of ['../../../other/repo/main/x.look', 'https://evil.example/x.look', '../secrets.txt']) {
     const seen: string[] = [];

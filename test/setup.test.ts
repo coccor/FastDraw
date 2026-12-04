@@ -16,6 +16,9 @@ test('setup writes the Claude Code skill and an AGENTS.md section, and running i
   setup(root, dir, ['claude', 'agents']);
   setup(root, dir, ['agents']);
   assert.ok(existsSync(join(dir, '.claude/skills/fastdraw/SKILL.md')));
+  // the whole skill, with the references and examples SKILL.md points to
+  assert.ok(existsSync(join(dir, '.claude/skills/fastdraw/references/style-guide.md')));
+  assert.ok(existsSync(join(dir, '.claude/skills/fastdraw/assets/template.html')));
   const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
   assert.ok(agents.startsWith('# Rules\n\nBe nice.\n\n<!-- fastdraw:start -->'));
   assert.equal(agents.split('fastdraw:start').length, 2, 'one section, not two');
@@ -41,13 +44,13 @@ test('setup refuses to write through a link that leads out of the repository', (
   assert.ok(!existsSync(join(outside, 'skills')), 'nothing is created through the link either');
 });
 
-test('llms.txt carries the guide, every kind and the built-in look', () => {
+test('llms.txt carries the guide, the way to the skill and the built-in look', () => {
   const f = siteFiles(root);
   const llms = f.get('llms.txt')!;
   assert.ok(llms.includes('## How to work'));
-  assert.ok(llms.includes('(https://fastdraw.dev/guide/flowchart.md)'));
+  assert.ok(llms.includes('plugins/fastdraw/skills/fastdraw'));
   assert.ok(llms.includes('focal'));
-  assert.ok(f.has('guide/flowchart.md'));
+  assert.ok(f.has('guide/look.md') && !f.has('guide/flowchart.md'));
 });
 
 test('setup stamps its files with the version, and the guide notes say when a repo\'s copy is older or newer', () => {

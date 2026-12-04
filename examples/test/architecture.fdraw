@@ -1,4 +1,3 @@
-look "../../looks/reference.look"
 
 text "Content site in production" at 40,60 style=h1
 

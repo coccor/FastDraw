@@ -58,12 +58,13 @@ A new language feature also needs a case in `crates/fastdraw-render/tests/covera
 |---|---|
 | `src/` | Core: parser, look loader, arrow router, SVG renderer, checker, text-edit operations |
 | `src/cli.ts`, `bin/fastdraw` | The command-line tool |
-| `guide/` | What an agent reads to learn the language and how to compose each kind of diagram |
+| `guide/` | What `fastdraw guide` prints: the language (`guide.md`) and the look format (`look.md`) |
+| `plugins/fastdraw/skills/fastdraw/` | The agent skill: diagram-design's, with its references and assets, and a FastDraw section in `SKILL.md`. `agents/README.md` says how to update it from diagram-design |
 | `src/defaultLook.ts` | The built-in look, used when a diagram names none |
 | `agents/` | Thin instruction files that point coding agents at `fastdraw guide` |
-| `looks/reference.look` | Test look that mirrors diagram-design's default palette, for quality comparison |
+| `looks/classic.look` | Classic: the built-in look before 0.8 (tomato accent on white cards), and `classic-dark.look` its dark version |
 | `looks/whiteboard.look` | Whiteboard: an online-whiteboard look with pastel sticky notes, white rounded shapes, curved connectors and one blue accent. Samples in `examples/whiteboard/` |
-| `looks/night.look` | Night: the built-in look's dark version, on a deep navy page with the same styles; the dark theme draws a diagram with no look line in it |
+| `looks/night.look` | Night: the built-in look's dark version, diagram-design's dark skin with the same styles; the dark theme draws a diagram with no look line in it |
 | `looks/*-dark.look` | The dark version of each look that ships, named by its light look's `dark` line, with the same styles, shapes, sizes and fonts |
 | `looks/shade.look` | Shade: hairline boxes that cast a hatched shadow. Written by `tools/gen-style-looks.py` |
 | `test/fixtures/looks/` | Copies of the six looks that moved to [coccor/fastdraw-looks](https://github.com/coccor/fastdraw-looks) (engraved, headline, keys, listing, offset, transit). The renderer tests draw with them; the repository is where they are changed |

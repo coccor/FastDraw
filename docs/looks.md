@@ -10,7 +10,7 @@ npx fastdraw preview-look team.look
 ```
 
 A diagram picks its look with one line, `look "./team.look"`, or names one that ships with FastDraw:
-`look reference`, `look shade`, `look sketch` or `look whiteboard`. Each of these and the built-in look comes in a light and
+`look classic`, `look shade`, `look sketch` or `look whiteboard`. Each of these and the built-in look comes in a light and
 a dark version: the editor and an embedded diagram draw the one for their theme (Night for the built-in look,
 `shade-dark` for Shade), and `fastdraw render --dark` draws the dark one. The file names the light version. A look in a public GitHub repository
 is named by its address, `look "https://raw.githubusercontent.com/coccor/fastdraw-looks/main/engraved.look"`;

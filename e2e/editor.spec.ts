@@ -16,7 +16,10 @@ const pinSidebar = (page: import('@playwright/test').Page) =>
   page.addInitScript(() => localStorage.setItem('fastdraw.sidebar', JSON.stringify({ tab: 'components', pinned: true })));
 
 const SEQ = 'examples/test/sequence.fdraw';
-const folder = () => ({ [SEQ]: repoText(SEQ), 'looks/reference.look': repoText('looks/reference.look') });
+const folder = () => ({ [SEQ]: repoText(SEQ) });
+// the sequence diagram with a look file of its own, named by its path
+const SEQ_OWN = () => 'look "../../looks/classic.look"\n' + repoText(SEQ);
+const ownLookFolder = () => ({ [SEQ]: SEQ_OWN(), 'looks/classic.look': repoText('looks/classic.look') });
 const SMALL = 'canvas 900x420\nuser: external "Shopper" at 40,160\napi: focal "Orders API" sub="REST" at 280,160\ndb: store "Orders DB" at 560,156\nuser -> api "HTTPS" style=link\nr: api -> db "writes" style=primary\n';
 
 test('dragging a participant saves two lines, and its lifeline, bar and messages follow', async ({ page }) => {
@@ -104,7 +107,7 @@ test('the field sits over the label, not over a corner tag that is one of its wo
 });
 
 test('the text of a turned shape is edited turned with it, and its corner tag is found under the pointer', async ({ page }) => {
-  await paste(page, 'look reference\na: node "Orders API" tag="API" at 200,120 160x80 rotate=30\n');
+  await paste(page, 'look classic\na: node "Orders API" tag="API" at 200,120 160x80 rotate=30\n');
   const label = page.locator('svg.canvas text', { hasText: /^Orders API$/ });
   const before = (await label.boundingBox())!;
   await doubleClick(page, { x: before.x + before.width / 2, y: before.y + before.height / 2 });
@@ -720,7 +723,7 @@ test('stroke width shows the nearest width for a look\'s own widths, and picking
   };
   const widthOn = page.locator('.panel [role="radiogroup"][aria-label="Stroke width"] button.on');
   const line = async () => (await source(page)).split('\n').find((l) => l.startsWith('cf -> astro'))!;
-  await pick('_c19'); // cf -> astro style=primary: sw=1.4 in the look
+  await pick('_c18'); // cf -> astro style=primary: sw=1.4 in the look
   await expect(widthOn).toHaveAttribute('title', 'Medium');
   await widthOn.click();
   expect(await line()).toBe('cf -> astro "passes on" style=primary');
@@ -729,7 +732,7 @@ test('stroke width shows the nearest width for a look\'s own widths, and picking
   await expect(widthOn).toHaveAttribute('title', 'Bold');
   await page.locator('.panel button[title="Medium"]').click();
   expect(await line()).toBe('cf -> astro "passes on" style=primary');
-  await pick('_c17'); // reader -> cf style=link: sw=1.2
+  await pick('_c16'); // reader -> cf style=link: sw=1.2
   await expect(widthOn).toHaveAttribute('title', 'Thin');
   expect(errors).toEqual([]);
 });
@@ -993,7 +996,8 @@ test('icons: the sidebar offers five icons from the start, and a tile that opens
 test('icons: choose one for a box in the panel, move it above the text, and place an icon on its own', async ({ page }) => {
   await pinSidebar(page);
   const errors = noPageErrors(page);
-  await paste(page, SMALL);
+  // Classic's store tints its icon (the built-in look's does not), which the tint's "none" below needs
+  await paste(page, 'look classic\n' + SMALL);
   await page.mouse.click(...Object.values(await corner(page, 'db')) as [number, number]);
   // the tall panel scrolls; it never squashes the menu button above it
   expect((await page.getByRole('button', { name: 'Menu' }).boundingBox())!.height).toBe(38);
@@ -1563,13 +1567,12 @@ test('`fastdraw open` link naming a diagram it does not share: says so, and open
 
 test('`fastdraw open` on a diagram whose look is in a folder above it: the look loads and edits save', async ({ page, baseURL }) => {
   const repo = mkdtempSync(join(tmpdir(), 'fdopen-up-'));
-  mkdirSync(join(repo, 'examples', 'kinds'), { recursive: true });
+  mkdirSync(join(repo, 'docs', 'diagrams'), { recursive: true });
   mkdirSync(join(repo, 'looks'));
-  cpSync(resolve(import.meta.dirname, '../looks/reference.look'), join(repo, 'looks', 'reference.look'));
-  const file = join(repo, 'examples', 'kinds', 'deployment.fdraw');
-  cpSync(resolve(import.meta.dirname, '../examples/kinds/deployment.fdraw'), file);
+  cpSync(resolve(import.meta.dirname, '../looks/classic.look'), join(repo, 'looks', 'classic.look'));
+  const file = join(repo, 'docs', 'diagrams', 'deployment.fdraw');
+  writeFileSync(file, 'look "../../looks/classic.look"\ningress: node "Ingress" at 56,128\nsvc: node "Service" at 320,128\ningress -> svc\n');
   const src = readFileSync(file, 'utf8');
-  expect(src).toMatch(/^look "\.\.\/\.\.\/looks\/reference\.look"/);
   const { root, open } = openRoot(file, src, repo);
   const s = await serveDiagrams(root, { editor: baseURL!, open });
   try {
@@ -1779,7 +1782,7 @@ test('the look picker: hover shows the diagram in a look, a click uses it at onc
   await sidebar(page, 'Look');
   const cards = page.locator('.lookcard');
   const card = (name: string) => page.getByRole('button', { name: new RegExp('^' + name) });
-  await expect(page.locator('.lookcard > span')).toHaveText(['Built-in · in use', 'Reference', 'Shade', 'Sketch', 'Whiteboard']);
+  await expect(page.locator('.lookcard > span')).toHaveText(['Built-in · in use', 'Classic', 'Shade', 'Sketch', 'Whiteboard']);
   await expect(cards.locator('svg.lookthumb text', { hasText: 'Orders API' })).toHaveCount(5); // every card shows this diagram
   await expect(page.getByRole('button', { name: 'Apply' })).toHaveCount(0);
   // hovering tries a look on the canvas without touching the source
@@ -1822,14 +1825,14 @@ test('the theme picks each look\'s version: dark draws the dark one, and the men
   const PLAIN = SMALL.replace('canvas 900x420\n', '');
   await paste(page, PLAIN);
   const canvas = page.locator('svg.canvas');
-  await expect(canvas).toHaveCSS('background-color', 'rgb(243, 243, 245)'); // the built-in look
+  await expect(canvas).toHaveCSS('background-color', 'rgb(245, 245, 245)'); // the built-in look
   // dark: the built-in look is drawn in Night, and the file is not changed
   await page.getByRole('button', { name: 'Dark theme' }).click();
-  await expect(canvas).toHaveCSS('background-color', 'rgb(11, 18, 38)');
+  await expect(canvas).toHaveCSS('background-color', 'rgb(45, 49, 66)');
   expect(await source(page)).toBe(PLAIN);
   // the menu shows each look once, drawn dark: no Night and no shade-dark
   await sidebar(page, 'Look');
-  await expect(page.locator('.lookcard > span')).toHaveText(['Built-in · in use', 'Reference', 'Shade', 'Sketch', 'Whiteboard']);
+  await expect(page.locator('.lookcard > span')).toHaveText(['Built-in · in use', 'Classic', 'Shade', 'Sketch', 'Whiteboard']);
   await expect(page.locator('.lookcard').first().locator('svg.lookthumb rect').first()).toBeAttached();
   // choosing Shade names Shade; the canvas draws its dark version
   await page.getByRole('button', { name: /^Shade/ }).click();
@@ -1847,7 +1850,7 @@ test('the theme picks each look\'s version: dark draws the dark one, and the men
 test('a diagram that names Night is the built-in look in the light theme, in use under Built-in', async ({ page }) => {
   const PLAIN = SMALL.replace('canvas 900x420\n', '');
   await paste(page, 'look night\n' + PLAIN);
-  await expect(page.locator('svg.canvas')).toHaveCSS('background-color', 'rgb(243, 243, 245)');
+  await expect(page.locator('svg.canvas')).toHaveCSS('background-color', 'rgb(245, 245, 245)');
   await sidebar(page, 'Look');
   await expect(page.locator('.lookcard > span').first()).toHaveText('Built-in · in use');
   expect(await source(page)).toBe('look night\n' + PLAIN);
@@ -1861,9 +1864,11 @@ test('export draws the light or the dark version, starting with the theme\'s', a
   const version = page.getByRole('group', { name: 'Version' });
   await expect(version.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
   const img = page.locator('.exportpreview img');
-  expect(decodeURIComponent((await img.getAttribute('src'))!)).toContain('#0b1226');
+  // Night's page; #2d3142 is also the light look's ink, so the test looks at the page rectangle itself
+  const nightPage = /class="fd-page"[^>]*fill="#2d3142"/;
+  expect(decodeURIComponent((await img.getAttribute('src'))!)).toMatch(nightPage);
   await version.getByRole('button', { name: 'Light' }).click();
-  expect(decodeURIComponent((await img.getAttribute('src'))!)).not.toContain('#0b1226');
+  expect(decodeURIComponent((await img.getAttribute('src'))!)).not.toMatch(nightPage);
 });
 
 test('the right sidebar: the rail opens it for a moment, the open button keeps it open and remembers it', async ({ page }) => {
@@ -1898,7 +1903,7 @@ test('the right sidebar: the rail opens it for a moment, the open button keeps i
 });
 
 test("the look picker keeps a diagram's own look file as a choice, and a bundled look saves as its name", async ({ page }) => {
-  await openFolder(page, folder());
+  await openFolder(page, ownLookFolder());
   await sidebar(page, 'Look');
   const cards = page.locator('.lookcard');
   const card = (name: string) => page.getByRole('button', { name: new RegExp('^' + name) });
@@ -1908,13 +1913,13 @@ test("the look picker keeps a diagram's own look file as a choice, and a bundled
   await saved(page);
   const text = await diskText(page, SEQ);
   expect(text.split('\n')[0]).toBe('look sketch');
-  expect(text.split('\n').slice(1)).toEqual(repoText(SEQ).split('\n').slice(1));
+  expect(text.split('\n').slice(1)).toEqual(SEQ_OWN().split('\n').slice(1));
   await expect(page.locator('.banner')).toHaveCount(0); // a bundled look needs no file, fonts or folder
   await expect(page.locator('.problems')).toHaveText('No problems');
   // the picker stayed open, and the look file is still there to go back to
   await expect(cards).toHaveCount(6);
   await card('This diagram').click();
-  await expect.poll(async () => (await diskText(page, SEQ)).split('\n')[0]).toBe(repoText(SEQ).split('\n')[0]);
+  await expect.poll(async () => (await diskText(page, SEQ)).split('\n')[0]).toBe(SEQ_OWN().split('\n')[0]);
 });
 
 test('text on the canvas is drawn as written: no ligatures, as wide as it is measured', async ({ page }) => {

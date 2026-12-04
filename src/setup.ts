@@ -1,6 +1,6 @@
 // `fastdraw setup`: tell the coding agents in a repo about FastDraw, by writing the same thin
 // instruction files kept in agents/. Running it again updates them in place.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, lstatSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, lstatSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -61,6 +61,12 @@ export function detect(dir: string): Target[] {
   return found.length ? found : ['claude', 'agents'];
 }
 
+// Every file under a folder, as paths relative to it.
+function filesIn(folder: string, at = ''): string[] {
+  return readdirSync(join(folder, at), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? filesIn(folder, join(at, e.name)) : e.isFile() ? [join(at, e.name)] : []);
+}
+
 // Writes the files and returns one line per file for the person to read.
 export function setup(root: string, dir: string, targets: Target[], global = false): string[] {
   const lines: string[] = [], version = packageVersion(root);
@@ -68,14 +74,21 @@ export function setup(root: string, dir: string, targets: Target[], global = fal
   for (const t of targets) {
     if (t === 'claude') {
       const base = global ? join(homedir(), '.claude') : dir;
-      const file = join(global ? base : join(dir, '.claude'), 'skills', 'fastdraw', 'SKILL.md');
+      const folder = join(global ? base : join(dir, '.claude'), 'skills', 'fastdraw'), file = join(folder, 'SKILL.md');
       const was = existsSync(file);
       if (global) mkdirSync(base, { recursive: true });
-      prepare(base, file);
-      // the stamp goes right after the front matter, which has to stay first for Claude Code to read the skill
-      const skill = readFileSync(join(root, 'plugins', 'fastdraw', 'skills', 'fastdraw', 'SKILL.md'), 'utf8');
-      writeFileSync(file, skill.replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, `$1${stamp(version)}\n`));
-      lines.push(`${was ? 'updated' : 'wrote'} ${show(file)}  (Claude Code skill)`);
+      // the whole skill: SKILL.md and the references, examples and scripts it points to
+      const from = join(root, 'plugins', 'fastdraw', 'skills', 'fastdraw');
+      for (const rel of filesIn(from)) {
+        const to = join(folder, rel);
+        prepare(base, to);
+        if (rel === 'SKILL.md') {
+          // the stamp goes right after the front matter, which has to stay first for Claude Code to read the skill
+          const skill = readFileSync(join(from, rel), 'utf8');
+          writeFileSync(to, skill.replace(/^(---\r?\n[\s\S]*?\r?\n---\r?\n)/, `$1${stamp(version)}\n`));
+        } else writeFileSync(to, readFileSync(join(from, rel)));
+      }
+      lines.push(`${was ? 'updated' : 'wrote'} ${show(folder)}  (Claude Code skill)`);
     } else {
       const file = t === 'agents' ? join(dir, 'AGENTS.md') : join(dir, '.github', 'copilot-instructions.md');
       lines.push(`${upsert(dir, file, snippet(root), version)} ${show(file)}  (${t === 'agents' ? 'Codex, OpenCode and other agents that read AGENTS.md' : 'GitHub Copilot'})`);

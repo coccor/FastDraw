@@ -771,6 +771,12 @@ fn draw_legend(cx: &RenderCtx, look: &Look, s: &Shape) -> String {
             };
             let head = mk != "none";
             let paper = col(look, Some(paper_of(look)), None);
+            // head.color draws the end in its own colour, as on the line itself (a leader's ink dot)
+            let end_ink = if set_not_none(g(sp, "head.color")) {
+                col(look, g(sp, "head.color"), None)
+            } else {
+                stroke.clone()
+            };
             let hm = marker(
                 cx,
                 mk,
@@ -780,10 +786,11 @@ fn draw_legend(cx: &RenderCtx, look: &Look, s: &Shape) -> String {
                 },
                 Pt { x: e.x, y: y - 3.0 },
                 sw,
-                &stroke,
+                &end_ink,
                 &paper,
                 1.0,
-                &stroke,
+                &end_ink,
+                head_dims(sp),
             );
             let dash = if set_not_none(g(sp, "dash")) {
                 format!(" stroke-dasharray=\"{}\"", esc(g(sp, "dash").unwrap()))
@@ -1815,7 +1822,66 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
     out.join("\n")
 }
 
-fn path_d(pts: &[Pt], radius: f64, trim_end: f64, trim_start: f64) -> String {
+// hop=1: where a line crosses another line's straight run at right angles it bumps over it in a half circle of
+// this radius (diagram-design's bridge). Both runs keep this far plus 8 clear of their ends, so a hop never meets
+// a bend, a head or a box edge. The author puts it on the less important of the two lines. Mirrors hopsOf.
+const HOP: f64 = 8.0;
+const HOP_POINTS: usize = 5000;
+const HOP_MAX: usize = 32;
+fn hops_of(c: &Conn, all: &[Conn]) -> Vec<Pt> {
+    if g(&c.p, "hop") != Some("1") || c.curve {
+        return Vec::new();
+    }
+    // a bounded amount of work and SVG for an untrusted file (hopsOf's HOP_POINTS and HOP_MAX)
+    let mut total = 0;
+    for o in all {
+        total += o.pts.len();
+        if total > HOP_POINTS {
+            return Vec::new();
+        }
+    }
+    let runs = |pts: &[Pt]| -> Vec<(Pt, Pt)> {
+        pts.windows(2)
+            .map(|w| (w[0], w[1]))
+            .filter(|(a, b)| (a.x == b.x) != (a.y == b.y))
+            .collect()
+    };
+    let inside =
+        |u: f64, v: f64, w: f64| w > js::min(u, v) + HOP + 8.0 && w < js::max(u, v) - HOP - 8.0;
+    let mine = runs(&c.pts);
+    let mut out = Vec::new();
+    for o in all {
+        if std::ptr::eq(o, c) || o.curve {
+            continue;
+        }
+        for (p, q) in runs(&o.pts) {
+            for &(a, b) in &mine {
+                let flat = a.y == b.y;
+                if flat == (p.y == q.y) {
+                    continue;
+                }
+                let (x, y) = if flat { (p.x, a.y) } else { (a.x, p.y) };
+                let hit = if flat {
+                    inside(a.x, b.x, x) && inside(p.y, q.y, y)
+                } else {
+                    inside(a.y, b.y, y) && inside(p.x, q.x, x)
+                };
+                if !hit {
+                    continue;
+                }
+                if !out.iter().any(|h: &Pt| h.x == x && h.y == y) {
+                    out.push(Pt { x, y });
+                }
+                if out.len() >= HOP_MAX {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn path_d(pts: &[Pt], radius: f64, trim_end: f64, trim_start: f64, hops: &[Pt]) -> String {
     let mut pp: Vec<Pt> = pts.to_vec();
     let trim = |pp: &mut Vec<Pt>, i: usize, j: usize, by: f64| {
         let dx = pp[j].x - pp[i].x;
@@ -1836,6 +1902,46 @@ fn path_d(pts: &[Pt], radius: f64, trim_end: f64, trim_start: f64) -> String {
     let mut d = format!("M {},{}", n(r2(pp[0].x)), n(r2(pp[0].y)));
     for i in 1..pp.len() {
         let (cur, prev) = (pp[i], pp[i - 1]);
+        // the hops on this run, nearest first: a horizontal run bumps up, a vertical one to the left
+        let flat = prev.y == cur.y;
+        let len = hypot(&[cur.x - prev.x, cur.y - prev.y]);
+        if !hops.is_empty() && nz(len) {
+            let (ux, uy) = ((cur.x - prev.x) / len, (cur.y - prev.y) / len);
+            let mut on: Vec<Pt> = hops
+                .iter()
+                .copied()
+                .filter(|h| {
+                    if flat {
+                        h.y == prev.y && (h.x - prev.x) * ux > 0.0 && (cur.x - h.x) * ux > 0.0
+                    } else {
+                        prev.x == cur.x
+                            && h.x == prev.x
+                            && (h.y - prev.y) * uy > 0.0
+                            && (cur.y - h.y) * uy > 0.0
+                    }
+                })
+                .collect();
+            let dist = |h: &Pt| hypot(&[h.x - prev.x, h.y - prev.y]);
+            on.sort_by(|a, b| dist(a).total_cmp(&dist(b)));
+            for h in on {
+                let sweep = if flat {
+                    if ux > 0.0 { 1 } else { 0 }
+                } else if uy > 0.0 {
+                    0
+                } else {
+                    1
+                };
+                d += &format!(
+                    " L {},{} A {} {} 0 0 {sweep} {},{}",
+                    n(r2(h.x - ux * HOP)),
+                    n(r2(h.y - uy * HOP)),
+                    n(HOP),
+                    n(HOP),
+                    n(r2(h.x + ux * HOP)),
+                    n(r2(h.y + uy * HOP))
+                );
+            }
+        }
         let next = pp.get(i + 1).copied();
         let Some(next) = next.filter(|_| nz(radius)) else {
             d += &format!(" L {},{}", n(r2(cur.x)), n(r2(cur.y)));
@@ -2200,6 +2306,25 @@ fn outline_clear(s: &Shape, x: f64, w: f64, h: f64, from: f64, gap: f64) -> f64 
 // An end marker drawn at tip, pointing away from `from`. The second value (trim) is how much of the line to cut
 // back so it does not show through the marker.
 #[allow(clippy::too_many_arguments)]
+// head.len and head.width give the plain and open arrowheads other proportions (10 long, 8 or 10 wide), and
+// head.r the dot's radius (3.5); a look that leaves them out draws the heads as they always were. Mirrors headDims.
+#[derive(Clone, Copy, Default)]
+struct HeadDims {
+    len: Option<f64>,
+    width: Option<f64>,
+    r: Option<f64>,
+}
+
+fn head_dims(p: &Props) -> HeadDims {
+    let opt = |k: &str, d: f64| g(p, k).filter(|v| !v.is_empty()).map(|v| num(Some(v), d));
+    HeadDims {
+        len: opt("head.len", 10.0),
+        width: opt("head.width", 8.0),
+        r: opt("head.r", 3.5),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn marker(
     cx: &RenderCtx,
     kind: &str,
@@ -2210,6 +2335,7 @@ fn marker(
     paper: &str,
     k: f64,
     ring2: &str,
+    dims: HeadDims,
 ) -> (String, f64) {
     let dx = tip.x - from.x;
     let dy = tip.y - from.y;
@@ -2266,15 +2392,19 @@ fn marker(
     }
     match kind {
         "none" => (String::new(), 0.0),
-        "open" => (
-            format!(
-                "<path d=\"M {} L {} L {}\" {line}/>",
-                at(10.0 * k, 5.0 * k),
-                at(0.0, 0.0),
-                at(10.0 * k, -5.0 * k)
-            ),
-            0.0,
-        ),
+        "open" => {
+            let l = dims.len.unwrap_or(10.0);
+            let w = dims.width.map_or(5.0, |w| w / 2.0);
+            (
+                format!(
+                    "<path d=\"M {} L {} L {}\" {line}/>",
+                    at(l * k, w * k),
+                    at(0.0, 0.0),
+                    at(l * k, -w * k)
+                ),
+                0.0,
+            )
+        }
         // swept back, with a notch where the line goes in
         "stealth" => (
             format!(
@@ -2391,7 +2521,10 @@ fn marker(
             ),
             16.0,
         ),
-        "dot" => (ring(3.5, 3.5, &format!("fill=\"{stroke}\"")), 3.5),
+        "dot" => {
+            let r = dims.r.unwrap_or(3.5);
+            (ring(r, r, &format!("fill=\"{stroke}\"")), r)
+        }
         "circle" => (ring(4.0, 4.0, &hollow), 8.0),
         "one" => (bar(8.0), 0.0),
         "only-one" => (bar(7.0) + &bar(12.0), 0.0),
@@ -2399,15 +2532,19 @@ fn marker(
         "one-many" => (crow() + &bar(16.0), 0.0),
         "zero-one" => (bar(8.0) + &ring(16.0, 4.0, &hollow), 0.0),
         "zero-many" => (crow() + &ring(17.0, 4.0, &hollow), 0.0),
-        _ => (
-            format!(
-                "<polygon points=\"{} {} {}\" fill=\"{stroke}\"/>",
-                at(0.0, 0.0),
-                at(10.0 * k, 4.0 * k),
-                at(10.0 * k, -4.0 * k)
-            ),
-            7.0 * k,
-        ),
+        _ => {
+            let l = dims.len.unwrap_or(10.0);
+            let w = dims.width.map_or(4.0, |w| w / 2.0);
+            (
+                format!(
+                    "<polygon points=\"{} {} {}\" fill=\"{stroke}\"/>",
+                    at(0.0, 0.0),
+                    at(l * k, w * k),
+                    at(l * k, -w * k)
+                ),
+                0.7 * l * k,
+            )
+        }
     }
 }
 
@@ -2461,7 +2598,7 @@ fn see_through(c: &str) -> Option<(String, f64)> {
     (a < 1.0).then(|| (format!("rgb({},{},{})", v[0], v[1], v[2]), a))
 }
 
-fn draw_conn(cx: &RenderCtx, look: &Look, c: &Conn) -> String {
+fn draw_conn(cx: &RenderCtx, look: &Look, c: &Conn, all: &[Conn]) -> String {
     // a line with fewer than two points (a route that simplified down to one) has nothing to draw
     if c.pts.len() < 2 {
         return String::new();
@@ -2493,27 +2630,39 @@ fn draw_conn(cx: &RenderCtx, look: &Look, c: &Conn) -> String {
         Some(v) => col(look, Some(v), None),
         None => ink.clone(),
     };
+    // head.color draws the ends in their own colour, solid even on a see-through line (a leader's ink dot)
+    let own = g(p, "head.color")
+        .filter(|v| !v.is_empty() && *v != "none")
+        .map(|v| col(look, Some(v), None));
+    let end_ink = own.clone().unwrap_or_else(|| ink.clone());
+    let dims = head_dims(p);
     let head = marker(
         cx,
         &c.head_m,
         c.pts[cnt - 1],
         h_from,
         sw,
-        &ink,
+        &end_ink,
         &paper,
         hk,
         &ring_col,
+        dims,
     );
     let tail = marker(
-        cx, &c.tail_m, c.pts[0], t_from, sw, &ink, &paper, hk, &ring_col,
+        cx, &c.tail_m, c.pts[0], t_from, sw, &end_ink, &paper, hk, &ring_col, dims,
     );
     let d = if c.curve {
         let mut v = cut_end(c.pts.clone(), head.1);
         v.reverse();
         let mut v = cut_end(v, tail.1);
         v.reverse();
-        path_d(&v, 0.0, 0.0, 0.0)
+        path_d(&v, 0.0, 0.0, 0.0, &[])
     } else {
+        let hops = if nz(cx.rough_of(p)) {
+            Vec::new()
+        } else {
+            hops_of(c, all)
+        };
         path_d(
             &c.pts,
             if c.ortho {
@@ -2523,6 +2672,7 @@ fn draw_conn(cx: &RenderCtx, look: &Look, c: &Conn) -> String {
             },
             head.1,
             tail.1,
+            &hops,
         )
     };
     let cap = if g(p, "cap") == Some("round") {
@@ -2554,16 +2704,24 @@ fn draw_conn(cx: &RenderCtx, look: &Look, c: &Conn) -> String {
             n(num(g(p, "double.sw"), r2(sw * 0.42)))
         );
     }
-    if !head.0.is_empty() {
+    if !head.0.is_empty() && own.is_none() {
         s += "\n";
         s += &head.0;
     }
-    if !tail.0.is_empty() {
+    if !tail.0.is_empty() && own.is_none() {
         s += "\n";
         s += &tail.0;
     }
     if let Some((_, a)) = see {
         s = format!("<g opacity=\"{}\"{}>{s}</g>", n(a), blend_of(p));
+    }
+    if !head.0.is_empty() && own.is_some() {
+        s += "\n";
+        s += &head.0;
+    }
+    if !tail.0.is_empty() && own.is_some() {
+        s += "\n";
+        s += &tail.0;
     }
     // casing=colour is a wider line underneath, so routes cross cleanly
     if set_not_none(g(p, "casing")) {
@@ -3212,7 +3370,7 @@ pub fn render_body(sc: &Scene, background: bool) -> String {
     let under: Vec<&Conn> = conns.iter().filter(|c| !front(c)).collect();
     let over: Vec<&Conn> = conns.iter().filter(front).collect();
     for c in &under {
-        out.push(faded(&c.p, draw_conn(&cx, look, c)));
+        out.push(faded(&c.p, draw_conn(&cx, look, c, conns)));
     }
     for c in &under {
         if c.label.is_some() {
@@ -3225,7 +3383,7 @@ pub fn render_body(sc: &Scene, background: bool) -> String {
         }
     }
     for c in &over {
-        out.push(faded(&c.p, draw_conn(&cx, look, c)));
+        out.push(faded(&c.p, draw_conn(&cx, look, c, conns)));
     }
     for c in &over {
         if c.label.is_some() {

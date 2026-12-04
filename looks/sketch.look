@@ -43,6 +43,8 @@ style external extends node fill=paper stroke=muted dash=8,7 tag.color=soft
     use="a person or system outside what you own"
 style optional extends node fill=paper stroke=soft dash=2,6 tag.color=soft
     use="optional or asynchronous participant"
+style security extends node fill=accent/0.05 stroke=accent/0.5 dash=4,4 tag.color=accent tag.border=accent/0.5
+    use="a security control or trust boundary"
 style sticky extends node size=128x128 radius=4 fill=butter stroke=ink sw=1.5
     use="a yellow sticky note: an idea, comment or open question"
 style sticky-orange extends sticky fill=#ffd8a8 use="an orange sticky note: a risk or issue"
@@ -82,6 +84,8 @@ style return extends arrow stroke=muted dash=8,7 use="a response, or something o
 style relation extends relation sw=1.8 label.font=sans label.size=12 label.spacing=0 label.caps=0
 style lifeline line head=none stroke=soft sw=1.5 dash=6,6 route=straight use="sequence diagram lifeline"
 style rule line head=none stroke=ink/0.25 sw=1.5 route=straight use="thin separator, e.g. above a legend"
+style leader line head=dot head.r=2 head.color=ink stroke=ink/0.40 sw=1 dash=4,3 route=curve
+    use="a dashed pointer from a note to what it is about; draw it from the note: x,y -> id style=leader"
 
 // ---- text -----------------------------------------------------------------
 style h1 text font=sans size=30 weight=400 color=ink use="diagram title"

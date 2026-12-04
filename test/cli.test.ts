@@ -57,12 +57,18 @@ test('darkLookOf follows the dark line, from the look file\'s folder', () => {
   assert.deepEqual(lookArg('night'), { name: 'night' });
 });
 
-test('fastdraw guide list says what each kind shows', () => {
-  const r = fastdraw('guide', 'list');
+test('the kind guides are retired: guide list and a former kind say where choosing what to draw went', () => {
+  let r = fastdraw('guide', 'list');
   assert.equal(r.code, 0);
-  assert.match(r.out, /^flowchart +Shows a decision process/m);
-  assert.match(r.out, /^swimlane +Shows a process that passes between/m);
-  assert.ok(r.out.trim().split('\n').every((l) => /^[a-z-]+ +\S/.test(l)), 'every kind has a description');
+  assert.match(r.out, /retired in fastdraw 0\.8.*plugins\/fastdraw\/skills\/fastdraw/);
+  // an agent reads this: it tells the person how to update the skill instead of installing it itself
+  assert.match(r.out, /Do not install or update it yourself: tell the person/);
+  assert.doesNotMatch(r.out, /npx skills add/);
+  r = fastdraw('guide', 'flowchart');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /no guide called "flowchart"\. Topics: look\. The guides for each kind of diagram were retired/);
+  r = fastdraw('guide', 'look');
+  assert.equal(r.code, 0);
 });
 
 test('fastdraw render --look and --dark', () => {
@@ -80,6 +86,19 @@ test('fastdraw render --look and --dark', () => {
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /d-dark\.png .*look sketch-dark/, 'a look that ships draws its dark image with its dark version');
 
+  // look reference shipped in 0.7.0 and stands for the built-in look now: its dark image is Night's
+  writeFileSync(f, 'look reference\na: node "A" at 40,40\n');
+  r = fastdraw('render', f, '--dark', '--scale', '1');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /d-dark\.png .*look night/);
+
+  // a team look copied from 0.7.0's reference look says `dark reference-dark`: its dark image is Night
+  writeFileSync(join(dir, 'team.look'), 'dark reference-dark\ncolor paper #ffffff\nstyle node shape=rect');
+  writeFileSync(f, 'look "./team.look"\na: node "A" at 40,40\n');
+  r = fastdraw('render', f, '--dark', '--scale', '1');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /d-dark\.png .*look reference-dark/);
+
   writeFileSync(join(dir, 'bare.look'), 'color paper #ffffff\nstyle node shape=rect');
   writeFileSync(f, 'look "./bare.look"\na: node "A" at 40,40\n');
   r = fastdraw('render', f, '--dark');
@@ -90,7 +109,7 @@ test('fastdraw render --look and --dark', () => {
   r = fastdraw('render', f, '--dark', '--scale', '1', '-o', join(dir, 'out.svg'));
   assert.equal(r.code, 0, r.out);
   assert.ok(existsSync(join(dir, 'out.svg')) && existsSync(join(dir, 'out-dark.svg')));
-  assert.match(readFileSync(join(dir, 'out-dark.svg'), 'utf8'), /#0b1226/, 'drawn on Night\'s page');
+  assert.match(readFileSync(join(dir, 'out-dark.svg'), 'utf8'), /#2d3142/, 'drawn on Night\'s page');
 
   // a look file's dark line, read from the look's own folder
   mkdirSync(join(dir, 'looks'));
@@ -100,7 +119,7 @@ test('fastdraw render --look and --dark', () => {
   r = fastdraw('render', f, '--dark', '--scale', '1');
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /d-dark\.png .*look \.\/looks\/my-night\.look/);
-  assert.match(extractPng(new Uint8Array(readFileSync(join(dir, 'd-dark.png'))))!.look!, /#0b1226/, 'the dark image carries the dark look');
+  assert.match(extractPng(new Uint8Array(readFileSync(join(dir, 'd-dark.png'))))!.look!, /#2d3142/, 'the dark image carries the dark look');
 });
 
 test('fastdraw check and render take several files and folders', () => {

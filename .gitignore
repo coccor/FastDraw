@@ -3,7 +3,6 @@ node_modules/
 dist-editor/
 dist-embed/
 !compare/*.png
-!compare/kinds/*.png
 .playwright-mcp/
 test-results/
 playwright-report/

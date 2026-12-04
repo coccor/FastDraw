@@ -12,14 +12,14 @@ import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { embedSvg, extractSvg, embedPng, extractPng } from '../src/embed.ts';
-import { defaultLook } from '../src/look.ts';
+import { defaultLook, bundledLook, lookForTheme } from '../src/look.ts';
 import { fontMeta } from '../src/fontmeta.ts';
 import { lookFonts } from '../src/node.ts';
 import { ICONS } from '../src/icons.ts';
 import { ICON_WEIGHTS, DUOTONE_TINT } from '../src/iconSet.ts';
 const SOLID_ICONS = ICON_WEIGHTS.fill;
 
-const look = parseLook(readFileSync(new URL('../looks/reference.look', import.meta.url), 'utf8'));
+const look = defaultLook();
 const scene = (body: string) => buildScene(`look "x.look"\n${body}`, look);
 const warns = (body: string) => check(scene(body)).filter((i) => i.level !== 'hint').map((i) => i.msg);
 
@@ -416,7 +416,7 @@ test('route=curve draws a smooth line: bend bows it, via points are passed throu
   const drawn = /<path d="M [^"]* L ([\d.]+),([\d.]+)" fill="none"/.exec(renderSvg(back))!.slice(1).map(Number);
   assert.ok(drawn[1] - tri[0][1] >= 10, `line ends at ${drawn}`);
   // a bold line and a thin one carry the same arrowhead, in every look
-  for (const name of ['headline', 'reference', 'whiteboard']) {
+  for (const name of ['headline', 'classic', 'whiteboard']) {
     const lk = loadLook(name === 'headline' ? `test/fixtures/looks/${name}.look` : `looks/${name}.look`);
     const svg = renderSvg(buildScene(`look "${name}.look"\na: node "A" at 40,40\nb: node "B" at 400,40\nc: node "C" at 40,200\nd: node "D" at 400,200\na -> b\nc -> d style=primary\n`, lk));
     const heads = [...svg.matchAll(/<polygon points="([^"]+)" fill=/g)].map((m) => m[1].split(' ').map((p) => p.split(',').map(Number)))
@@ -455,7 +455,8 @@ test('a chart draws axes and its series from the numbers given', async () => {
   const svg = renderSvg(sc);
   // the scale runs 0..100 over 200px: a bar of 40 is 80px tall and stands on the axis at y=280
   assert.ok(svg.includes('y="200" width="62" height="80"'), svg.match(/<rect[^>]*height="80"[^>]*>/)?.[0] ?? svg);
-  assert.equal((svg.match(/rx="2" fill="#/g) ?? []).length >= 3, true);
+  // the built-in look's bars are diagram-design's: square, a 0.15 tint of their colour with an outline in it
+  assert.equal((svg.match(/fill="rgba\(79,93,117,0\.15\)" stroke="#4f5d75" stroke-width="1"\/>/g) ?? []).length, 3, svg);
   assert.ok(svg.includes('>100k<') && svg.includes('>Q3<') && svg.includes('>Plan<') && svg.includes('>Revenue<'));
   assert.ok(svg.includes('points="130,180 230,180 330,180 430,180"')); // the plan line at 50, through the middle of each category
   const msgs = (b: string) => check(scene(b)).map((i) => i.msg).join('\n');
@@ -544,7 +545,7 @@ test('sub text can run over several lines, and a tag on a short box is reported'
     assert.ok(!check(sc).some((i) => /sits on the text/.test(i.msg)), name);
   }
   // in every look a corner tag stays clear of the outline and of the title under it, even on a short box
-  for (const name of ['headline', 'reference', 'sketch', 'whiteboard']) {
+  for (const name of ['headline', 'classic', 'sketch', 'whiteboard']) {
     const lk = loadLook(name === 'headline' ? `test/fixtures/looks/${name}.look` : `looks/${name}.look`);
     const sc = buildScene(`look "${name}.look"\nd: external "DB Connection" sub="CDC · SQL · API" tag="EXT" at 72,316 160x56\n`, lk);
     assert.ok(!check(sc).some((i) => /sits on the text/.test(i.msg)), name);
@@ -702,7 +703,7 @@ test('icon files from a look folder: named from the file, drawn as images, carri
   const payload = readSources(file, sc);
   assert.deepEqual(Object.keys(payload.icons ?? {}).sort(), ['hostile', 'sample-grid', 'sample-screen']);
   // an image someone hands you can carry icons: only well-formed SVG data URIs under sane names are taken
-  const look = withIconImages(loadLook('looks/reference.look'), [{ name: 'not-svg.svg', bytes: new TextEncoder().encode('hello') }, { name: 'big.svg', bytes: new Uint8Array(400_000) }], {
+  const look = withIconImages(loadLook('looks/classic.look'), [{ name: 'not-svg.svg', bytes: new TextEncoder().encode('hello') }, { name: 'big.svg', bytes: new Uint8Array(400_000) }], {
     ok: svgDataUri(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>')), js: 'javascript:alert(1)', html: 'data:text/html;base64,PHNjcmlwdD4=',
     'bad name"': 'data:image/svg+xml;base64,AAAA', quote: 'data:image/svg+xml;base64,AAAA" onload="alert(1)', num: 5,
   });
@@ -916,4 +917,24 @@ test('a text box wraps where its drawn words reach the edge, measured in the loo
     assert.deepEqual(lines(Math.ceil(full) + 1), [words], `${font}: a box just wider than the words keeps one line`);
     assert.equal(lines(Math.floor(full) - 1).length, 2, `${font}: a box just narrower breaks once`);
   }
+});
+
+test('hop=1 bridges a crossing once, within a bounded amount of work; a leader legend dot is ink; reference still draws', () => {
+  const arcs = (svg: string) => (svg.match(/ A 8 8 0 0 /g) ?? []).length;
+  const pair = '0,50 -> 200,50 hop=1\n100,0 -> 100,100\n';
+  assert.equal(arcs(renderSvg(scene(pair))), 1, 'one crossing, one hop');
+  // the same crossing drawn many times over is still one hop on each hop line
+  assert.equal(arcs(renderSvg(scene('0,50 -> 200,50 hop=1\n' + '100,0 -> 100,100\n'.repeat(50)))), 1);
+  // lines with more than 5000 points in all draw no hops at all
+  assert.equal(arcs(renderSvg(scene(pair.repeat(1300)))), 0);
+  // the legend draws a leader's end as the line does: in its head.color (ink), not the faded stroke
+  assert.match(renderSvg(scene('legend at 40,40 leader="note"\n')), /<circle [^>]*fill="#2d3142"/);
+  // `reference` shipped once: it is the built-in look now, and reference-dark is Night
+  // (no look passed in: the name alone has to resolve, as it does on the Worker and in the embed)
+  for (const name of ['reference', 'reference-dark']) assert.deepEqual(check(buildScene(`look ${name}\na: node "A" at 40,40\n`, null)).filter((i) => i.level === 'error'), [], name);
+  assert.equal(buildScene('look reference\na: node "A" at 40,40\n', null).look, defaultLook());
+  assert.equal(buildScene('look reference-dark\na: node "A" at 40,40\n', null).look, bundledLook('night'));
+  // the editor's theme switch pairs them like the looks they stand for
+  assert.equal(lookForTheme('reference', 'dark'), 'night');
+  assert.equal(lookForTheme('reference-dark', 'light'), null);
 });

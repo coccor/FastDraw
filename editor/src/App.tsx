@@ -29,7 +29,6 @@ import type { IconStyle } from '../../src/iconStyle.ts';
 import demoArch from '../../examples/test/architecture.fdraw?raw';
 import demoFlow from '../../examples/test/flowchart.fdraw?raw';
 import demoSeq from '../../examples/test/sequence.fdraw?raw';
-import demoLook from '../../looks/reference.look?raw';
 import { setLookFonts, setWebFonts, BUNDLED_FAMILIES } from './fonts.ts';
 import { hasWebIcons, localIconDirs, fetchWebIcons, listWebIcons, fetchWebLook, hostOf, type WebIcons } from '../../src/webassets.ts';
 import { extractSvg, extractPng } from '../../src/embed.ts';
@@ -833,7 +832,7 @@ export function App() {
 
   const openDemo = (text: string, label: string) => {
     io.current = { fileMod: 0, lookMod: 0, written: '' };
-    load(text, demoLook, label + ' (example)');
+    load(text, null, label + ' (example)');
   };
 
   // dropping a file anywhere on the page opens it
@@ -1784,7 +1783,7 @@ export function App() {
         {!LOCAL && <div className="island group"><ThemeToggle className="iconbtn" /></div>}
         {LOCAL && (
           <div className="island group localbar">
-            <a className="sitelink" href={SITE} target="_blank" rel="noopener" title="FastDraw's site: the hosted editor, looks, kinds of diagram and setup">Local editor · fastdraw.dev</a>
+            <a className="sitelink" href={SITE} target="_blank" rel="noopener" title="FastDraw's site: the hosted editor, looks, example diagrams and setup">Local editor · fastdraw.dev</a>
             <button className="linkbtn" title="Open a copy of this diagram in the editor at fastdraw.dev, with the full icon set, dark theme, looks and templates. Edits there are not saved to this file." onClick={openOnSite}>Open there<ExternalLink size={13} /></button>
           </div>
         )}

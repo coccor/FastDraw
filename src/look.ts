@@ -104,7 +104,7 @@ export function parseLook(src: string, path = 'look'): Look {
     if (head.v === 'dark') {
       // dark night | dark "./team-night.look": the look `fastdraw render --dark` uses for the dark image
       const v = rest[0]?.v;
-      if (!v || rest.length > 1 || !(Object.hasOwn(BUNDLED_LOOKS, v) || /\.look$/i.test(v))) err(`dark needs one look: the name of a look that ships with FastDraw or a path to a .look file, e.g. dark night or dark "./team-night.look" (named looks: ${Object.keys(BUNDLED_LOOKS).join(', ')})`);
+      if (!v || rest.length > 1 || !(isBundledLook(v) || /\.look$/i.test(v))) err(`dark needs one look: the name of a look that ships with FastDraw or a path to a .look file, e.g. dark night or dark "./team-night.look" (named looks: ${Object.keys(BUNDLED_LOOKS).join(', ')})`);
       else look.dark = v;
       continue;
     }
@@ -315,7 +315,13 @@ let cachedDefault: Look | undefined;
 // The looks that ship inside FastDraw, by the name a diagram gives them: `look sketch`. A name is a
 // bare word; anything with a slash or ending in .look is a file path.
 export const BUNDLED_LOOK_NAMES = Object.keys(BUNDLED_LOOKS);
-export const isBundledLook = (p: string | undefined): p is string => !!p && Object.hasOwn(BUNDLED_LOOKS, p);
+// Names that shipped once and now mean another look: `reference` was diagram-design's palette, which is the
+// built-in look since 2026-12-04 (null), and `reference-dark` its dark version, which is Night. Every route that
+// asks whether a name ships (the Worker, the embed, --dark, the editor) takes them as shipped, so a diagram that
+// names them draws as before; no menu offers them, and their source is the look they stand for.
+const LOOK_ALIASES: Record<string, string | null> = { reference: null, 'reference-dark': 'night' };
+const isAlias = (p: string) => Object.hasOwn(LOOK_ALIASES, p);
+export const isBundledLook = (p: string | undefined): p is string => !!p && (Object.hasOwn(BUNDLED_LOOKS, p) || isAlias(p));
 
 // Looks that shipped with FastDraw once and now live in their own repository, read from GitHub like any other.
 export const LOOKS_REPO = 'coccor/fastdraw-looks';
@@ -327,12 +333,13 @@ export const movedLookUrl = (name: string): string | undefined =>
 export const isWebLook = (p: string | undefined): boolean => !!p && isWebUrl(p) && /^[^?#]*\.look(?:[?#]|$)/i.test(p);
 const bundledCache = new Map<string, Look>();
 export function bundledLook(name: string): Look | null {
+  if (isAlias(name)) return LOOK_ALIASES[name] === null ? defaultLook() : bundledLook(LOOK_ALIASES[name]!);
   if (!isBundledLook(name)) return null;
   let l = bundledCache.get(name);
   if (!l) bundledCache.set(name, (l = parseLook(BUNDLED_LOOKS[name]!, `${name} look`)));
   return l;
 }
-export const bundledLookSource = (name: string): string | null => (isBundledLook(name) ? BUNDLED_LOOKS[name]! : null);
+export const bundledLookSource = (name: string): string | null => (Object.hasOwn(BUNDLED_LOOKS, name) ? BUNDLED_LOOKS[name]! : null);
 
 // ---- light and dark ---------------------------------------------------------
 // Every look that ships comes in a light and a dark version: the light one names the dark one in its `dark`
@@ -363,6 +370,7 @@ export const isDarkVersion = (name: LookName): boolean => !!name && lightOf().ha
 
 /** The light look a diagram's look belongs to: the built-in look for night, shade for shade-dark, else itself. */
 export function lightLookName(name: LookName): LookName {
+  if (name && isAlias(name)) name = LOOK_ALIASES[name]!;
   return name && lightOf().has(name) ? lightOf().get(name)! : name;
 }
 
