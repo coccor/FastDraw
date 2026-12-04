@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseStatements } from '../src/parse.ts';
 import { parseLook } from '../src/look.ts';
-import { buildScene } from '../src/scene.ts';
+import { buildScene, wrapLines, maxOf } from '../src/scene.ts';
+import { runsWidth } from '../src/runs.ts';
 import { check } from '../src/check.ts';
-import { renderSvg } from '../src/render.ts';
+import { renderSvg, legible } from '../src/render.ts';
 import { patchSource, setAt, setSize, setText, setProp, setKind, setEnd, fmtStmt, appendStatements, moveStatement, freshId, setRows } from '../src/edit.ts';
 import { loadScene, readSources, loadLook } from '../src/node.ts';
 import { writeFileSync, mkdtempSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { join } from 'node:path';
 import { embedSvg, extractSvg, embedPng, extractPng } from '../src/embed.ts';
 import { defaultLook, bundledLook, lookForTheme } from '../src/look.ts';
 import { fontMeta } from '../src/fontmeta.ts';
+import { DEFAULT_LOOK } from '../src/defaultLook.ts';
 import { lookFonts } from '../src/node.ts';
 import { ICONS } from '../src/icons.ts';
 import { ICON_WEIGHTS, DUOTONE_TINT } from '../src/iconSet.ts';
@@ -325,9 +327,9 @@ test('a table sizes itself from its rows, and an arrow can end on a row', () => 
 test('tables and markers report mistakes in words an agent can act on', () => {
   const msgs = (body: string) => check(scene(body)).map((i) => i.msg).join('\n');
   assert.match(msgs(TABLES + 'x: node "X" at 40,300\nx -> users.nope\n'), /"users" has no row called "nope"; its rows: id, email/);
-  assert.match(msgs('x: node "X" at 40,40\n  | "a"\n'), /only work on a table style/);
+  assert.match(msgs('l: legend at 40,40 node="Service"\n  | "a"\n'), /only work on a box, a table or a chart/);
   assert.match(msgs('a: node "A" at 40,40\nb: node "B" at 300,40\na -> b head=fork\n'), /"fork" is not an end marker; use one of: none, arrow/);
-  assert.match(msgs('x: node "X" at 40,300\nx -> x.middle\n'), /only a table has rows/);
+  assert.match(msgs('x: node "X" at 40,300\nx -> x.middle\n'), /only a table or a card has rows/);
 });
 
 test('markers: the newer heads parse and draw, and scale with head.size', () => {
@@ -937,4 +939,171 @@ test('hop=1 bridges a crossing once, within a bounded amount of work; a leader l
   // the editor's theme switch pairs them like the looks they stand for
   assert.equal(lookForTheme('reference', 'dark'), 'night');
   assert.equal(lookForTheme('reference-dark', 'light'), null);
+});
+
+test('runs: words in braces take a look colour or text style, a chip sizes itself, and unknown names stay as written', () => {
+  const svg = renderSvg(scene('t: text "Rejected {muted:· invalid} and {nope: this}" at 40,40\nb: text "{badge: 9} Rejected" at 40,80\n'));
+  // the muted run is regular weight in the muted colour; an unknown name is left as text, braces and all
+  assert.match(svg, /<tspan font-family="[^"]*" font-size="12" fill="#4f5d75">· invalid<\/tspan>/);
+  assert.ok(svg.includes('> and {nope: this}</tspan>'));
+  // a chip is a box as wide as its text and padding (22 at least), and the words after it start 6pt on
+  assert.match(svg, /<rect x="40" y="[\d.]+" width="22" height="13" rx="2" fill="rgba\(45,49,66,0.06\)" stroke="#2d3142" stroke-width="0.8"\/>/);
+  assert.match(svg, /<tspan x="68" [^>]*>Rejected<\/tspan>/);
+  // a text whose style is a chip draws as one, and the checker measures a run line as drawn
+  assert.match(renderSvg(scene('c: text "10" at 40,40 style=badge-solid\n')), /<rect x="40" [^>]*fill="#2d3142" stroke="#2d3142"[^>]*\/>/);
+  assert.deepEqual(warns('a: node "{badge: 9} Rejected {muted:· a reason}" at 40,40 240x48\n'), []);
+  assert.match(warns('a: node "{badge: 9} Rejected {muted:· a much longer reason than fits}" at 40,40 160x48\n')[0], /text "9 Rejected · a much longer reason than fits" \(~\d+pt\) does not fit in a/);
+});
+
+test('cards: rows under a box are placed for lines to end on, and the checker asks for room', () => {
+  const body = 'vj: node at 40,40 244x96 kicker="ValidationJob"\n  | style=small "picks up 1"\n  | ---\n  | style=code "usp_Request_Reject"\n  | rej "{badge: 9} Rejected" "terminal"\nx: node "X" at 400,40\nvj.rej -> x\n';
+  const sc = scene(body), vj = sc.shapes.find((s) => s.id === 'vj')!;
+  // under the kicker the rows start at 24pt; a divider is 6pt, a line 1.4 times its size
+  assert.deepEqual(vj.rows!.map((r) => [r.y - vj.y, r.h]), [[24, 13], [37, 6], [43, 14], [57, 14]]);
+  assert.equal(sc.conns[0].pts[0].y, vj.y + 57 + 7, 'the line leaves from the middle of its row');
+  const svg = renderSvg(sc);
+  assert.match(svg, /<text x="52" y="55" font-family="[^"]*" font-size="8" fill="#5a6580" letter-spacing="0.96">VALIDATIONJOB<\/text>/);
+  assert.match(svg, /<line x1="52" y1="80" x2="272" y2="80" stroke="rgba\(45,49,66,0.12\)" stroke-width="0.8"\/>/);
+  assert.match(svg, /<text x="272" y="[\d.]+" text-anchor="end" [^>]*fill="#4f5d75"[^>]*>terminal<\/text>/);
+  assert.deepEqual(warns(body), []);
+  assert.match(warns(body.replace('244x96', '244x72')).join('\n'), /the rows of vj need 80pt of height; make it 244x80/);
+  assert.match(warns(body.replace('244x96', '120x96')).join('\n'), /the row "usp_Request_Reject" \(~\d+pt\) does not fit in vj/);
+});
+
+test('a box takes a kicker over its name, more corner tags, and a value at the right of its name', () => {
+  const svg = renderSvg(scene('a: node "Approver" kicker="team" value="p95 2d" tag.br="v2" at 40,40 200x64\n'));
+  assert.ok(svg.includes('>TEAM</text>') && svg.includes('>p95 2d</text>') && svg.includes('>v2</text>'));
+  assert.match(svg, /<text x="228" y="[\d.]+" text-anchor="end" [^>]*>p95 2d<\/text>/);
+  assert.match(warns('a: node "A" value="1" tag.tr="x" at 40,40 200x64\n').join('\n'), /value= and tag.tr= both sit at the top right of a/);
+  assert.match(warns('a: node "A" sub="b" kicker="k" at 40,40 200x40\n').join('\n'), /the kicker and text of a need 64pt of height/);
+  assert.match(warns('a: node "A" sub="b" tag.bl="OPS" at 40,40 200x48\n').join('\n'), /the tag "OPS" at the bottom of a sits on its text; make it at least 76pt tall/);
+  // a value that runs into a centred name is reported, with the width that clears it
+  assert.match(warns('a: node "ValidationJob" value="p95 200ms" at 40,40 144x48\n').join('\n'), /value="p95 200ms" runs into the text of a; widen it to \d+ or use title.align=left/);
+  assert.deepEqual(warns('a: node "Job" value="2d" at 40,40 144x48\n'), []);
+  // a bottom corner tag on a card needs room under the last row
+  assert.match(warns('c: node "Job" tag.br="v2" at 40,40 200x56\n  | ready "Ready"\n').join('\n'), /the rows of c need 68pt of height/);
+  // rows only make a card on a box; a diamond refuses them
+  // rows on another outline are a warning and still drawn, so a look that draws a style differently never stops a render
+  const dec = check(scene('d: decision "Retry?" at 40,40\n  | yes "retry"\n'));
+  assert.ok(dec.some((i) => i.level === 'warn' && /laid out in the box of d, but this look draws "decision" as a diamond/.test(i.msg)));
+  assert.ok(!dec.some((i) => i.level === 'error'));
+  const store = buildScene('look classic\ndb: store "Orders" at 40,40 200x96\n  | style=code "orders"\n', null);
+  assert.ok(!store.issues.some((i) => i.level === 'error'), 'a card on a drum-shaped store still draws');
+  // a doubled brace writes a run's shape as text; templates and unknown names stay as written
+  const esc = renderSvg(scene('t: text "Config {{bold: true} and {{name}}" at 40,40\n'));
+  assert.ok(esc.includes('>Config {bold: true}</tspan>') && esc.includes('> and {{name}}</tspan>'));
+  assert.ok(renderSvg(scene('t: text "{{name}}" at 40,40\n')).includes('>{{name}}</text>'));
+  // two chips side by side keep one gap between them
+  assert.match(renderSvg(scene('t: text "{badge: 1}{badge: 2}" at 40,40\n')), /<rect x="68" /);
+});
+
+test('styled words survive caps, wrapping and echo; a chip keeps its colours on a box; unknown names and value= overlaps are reported', () => {
+  // caps= turns {muted: …} into {MUTED: …}: still the muted run, in capitals, braces gone
+  const eye = renderSvg(scene('t: text "Ingest {muted:· nightly}" at 40,40 style=eyebrow\n'));
+  assert.ok(!/\{MUTED/.test(eye) && /· NIGHTLY<\/tspan>/.test(eye), eye);
+  // a text box never breaks a line inside a run
+  const wrapped = buildScene('t: text "Rejected {muted:· invalid, with reason}" at 40,40 width=60\n', look).texts[0].lines!;
+  for (const l of wrapped) assert.equal((l.match(/\{/g) ?? []).length, (l.match(/\}/g) ?? []).length, l);
+  // the echo copy is the words alone
+  assert.ok(!renderSvg(scene('t: text "Rejected {muted:· invalid}" at 40,40 echo=accent\n')).includes('{muted'));
+  // a solid badge on a box keeps its paper text on its ink chip: the chip is the background, not the box
+  const onBox = scene('a: node "Queue" at 40,40 200x64\nt: text "12" at 196,56 style=badge-solid\n');
+  assert.equal(legible(onBox).texts[0].p.color, 'paper');
+  assert.ok(!check(onBox).some((i) => /cannot be read/.test(i.msg)), 'the checker reads the chip as its background too');
+  // a chip style as a row style is refused with the way to write it; a legend shows the chip
+  assert.match(check(scene('c: node "C" at 40,40 200x60\n  | style=badge-solid "Closed"\n')).map((i) => i.msg).join('\n'), /is a chip; put it in the text instead: \| "\{badge-solid: Closed\}"/);
+  assert.match(renderSvg(scene('legend at 40,40 badge-solid="end state"\n')), /<rect [^>]*fill="#2d3142"/);
+  // a row naming a style the look lacks lists the look's text styles
+  assert.match(check(scene('c: node "C" at 40,40 200x60\n  | style=nope "x"\n')).map((i) => i.msg).join('\n'), /a row takes a text style of the look \([^)]*code[^)]*\)/);
+  // {name: …} with a name the look does not know is drawn as written: a hint says so; an escaped or known one is not reported
+  const hints = (src: string) => check(scene(src)).filter((i) => i.level === 'hint' && /drawn as written/.test(i.msg)).length;
+  assert.equal(hints('t: text "Rejected {nope: 9}" at 40,40\n'), 1);
+  assert.equal(hints('t: text "Rejected {{code: 9} {badge: 9}" at 40,40\n'), 0);
+  // value= against a left-aligned name or a card's name, and with a right-aligned name
+  const warns = (src: string) => check(scene(src)).filter((i) => /value=/.test(i.msg)).map((i) => i.msg).join('\n');
+  assert.match(warns('a: node "Validation processor" value="p95 200ms" at 40,40 200x48 title.align=left\n'), /runs into the text of a; widen it to/);
+  assert.match(warns('a: node "Validation processor" value="p95 200ms" at 40,40 200x60\n  | style=code "x"\n'), /runs into the text of a/);
+  assert.match(warns('a: node "A" value="9" at 40,40 200x48 title.align=right\n'), /both sit at the right of a/);
+  assert.equal(warns('a: node "A" value="9" at 40,40 200x48 title.align=left\n'), '');
+});
+
+test('wrapping finds the same lines without measuring a long line again per word; mixed-case braces, see-through chips, icons and long lists', () => {
+  // the old way: add one word at a time
+  const greedy = (text: string, w: number, m: (s: string) => number) => text.split('\n').flatMap((line) => {
+    const words = line.split(' '), out: string[] = [];
+    let cur = words[0];
+    for (const word of words.slice(1)) { const next = cur + ' ' + word; if (m(next) <= w) cur = next; else { out.push(cur); cur = word; } }
+    out.push(cur);
+    return out;
+  });
+  const m = (s: string) => [...s].reduce((a, c) => a + (c === ' ' ? 3 : 5 + (c.charCodeAt(0) % 7)), 0);
+  let seed = 7;
+  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (let k = 0; k < 400; k++) {
+    const text = Array.from({ length: 1 + rnd(40) }, () => 'abcdefghij'.slice(0, 1 + rnd(10)) + (rnd(9) ? '' : '\n')).join(' ');
+    const w = 5 + rnd(200);
+    assert.deepEqual(wrapLines(text, w, m), greedy(text, w, m), `${JSON.stringify(text)} at ${w}`);
+  }
+  // one huge line in a huge box: linear work, not quadratic
+  const t0 = Date.now();
+  assert.equal(buildScene(`t: text "${'word '.repeat(50000).trim()}" at 40,40 width=100000000\n`, look).texts[0].lines!.length, 1);
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0}ms`);
+  // a word or styled run wider than its box is reported
+  assert.match(check(scene('t: text "Rejected {muted:· invalid, with reason} and more" at 40,40 width=90\n')).map((i) => i.msg).join('\n'), /wider than width=90; make it at least width=/);
+  // a mixed-case key in braces is drawn as written; only all capitals (caps=) are read as a lower-case name
+  assert.ok(renderSvg(scene('a: node "Charge {Card: 4242}" at 40,40 200x48\n')).includes('{Card: 4242}'));
+  // a see-through chip (badge) on a dark box is judged against the box: ink on ink is reported
+  // (a fill the diagram chose itself is left to the checker, which reports it)
+  assert.match(check(scene('a: node "Hot path" at 40,40 200x64 fill=ink title.color=paper\nt: text "12" at 196,56 style=badge\n')).map((i) => i.msg).join('\n'), /cannot be read/);
+  // rows on an icon are refused: an icon draws no rows
+  assert.match(check(scene('api: icon "Orders API" icon=server at 40,40 48x48\n  | style=code "GET /orders"\n')).map((i) => i.msg).join('\n'), /only work on a box, a table or a chart; "icon" is not one/);
+  // a look with thousands of styles: messages list 40 names and say how many more
+  const big = parseLook(Array.from({ length: 100 }, (_, i) => `style s${i} text size=10`).join('\n'), 'big');
+  assert.match(check(buildScene('c: rect "C" at 40,40 200x60\n  | style=nope "x"\n', big)).map((i) => i.msg).join('\n'), /, and \d+ more\)/);
+});
+
+test('page and box colours are no run names; a nearly solid chip is solid; the hint reads capitals; huge files do not overflow', () => {
+  // {card: …} and {paper: …} would draw the words in the box's or the page's own colour: they stay as written
+  for (const k of ['card', 'CARD', 'paper']) assert.ok(renderSvg(scene(`a: node "POST {${k}: 4242}" at 40,40 200x48\n`)).includes(`{${k}: 4242}`), k);
+  // a team chip at ink/0.9 hides the box under it: its paper text is not recoloured to match the chip
+  const team = parseLook(`${DEFAULT_LOOK}\nstyle pill text font=mono size=9 color=paper chip=ink/0.9`, 'team');
+  assert.equal(legible(buildScene('n: node "Deploy" at 40,40 200x64\nt: text "LIVE" at 176,56 style=pill\n', team)).texts[0].p.color, 'paper');
+  // {Muted: …} under title.caps draws as the muted run, so check does not call it "drawn as written"
+  assert.equal(check(scene('a: node "Total {Muted: incl. tax}" at 40,40 200x48 title.caps=1\n')).filter((i) => /drawn as written/.test(i.msg)).length, 0);
+  // the max of many values without a spread: 200,000 one-letter lines in a 1pt text box
+  assert.equal(maxOf([1, 3, 2]), 3);
+  assert.ok(Number.isNaN(maxOf([1, NaN])) && maxOf([]) === -Infinity);
+  const huge = buildScene(`t: text "${'a '.repeat(200000).trim()}" at 0,0 width=1\n`, look);
+  assert.equal(huge.texts[0].lines!.length, 200000);
+});
+
+test('a chip is see-through only when the look resolves it under half opacity; a row value is read as written', () => {
+  const on = (chip: string) => legible(scene(`n: node "Deploy" at 40,40 200x64\nt: text "LIVE" at 176,56 style=badge-solid chip=${chip}\n`)).texts[0].p.color;
+  assert.equal(on('ink/0.9'), 'paper', 'nearly solid: the chip is the background');
+  assert.equal(on('ink/50%'), 'paper', 'a colour the look cannot read is passed on and counts as solid, as in Rust');
+  assert.notEqual(on('ink/0.2'), 'paper', 'see-through: judged against the box');
+  // rgba() as the contrast checks read it: spaces after the commas count, a space before the ) does not parse
+  assert.notEqual(on('"rgba(0, 0, 0, 0.2)"'), 'paper');
+  assert.equal(on('"rgba(0,0,0,0.2 )"'), 'paper');
+  // a transparent chip is an outline only: its text is judged against the box, so paper on white is made readable
+  assert.notEqual(on('transparent chip.border=ink'), 'paper');
+  // a card row's value is drawn as written, so a mixed-case name there is reported
+  assert.equal(check(scene('c: node "Plan" at 40,40 200x80\n  | style=eyebrow "Tier" "{Badge: 3}"\n')).filter((i) => /drawn as written/.test(i.msg)).length, 1);
+  // {paper: …} gets its own reason
+  assert.match(check(scene('t: text "Deploy {paper: v2}" at 40,40\n')).map((i) => i.msg).join('\n'), /paper is the colour of the page or a box/);
+});
+
+test('tables draw runs and chips in cells and headers, a kicker above the name and tag.tr= in the header', () => {
+  const sc = scene('t: table "Author {muted: v2}" at 40,40 title.align=left kicker="Entity" tag.tr="TABLE"\n  | id "id {badge: PK}" "uuid"\n  | "status" "text · {accent: enum}"\n');
+  const svg = renderSvg(sc), t = sc.shapes[0];
+  assert.ok(!/\{(badge|muted|accent):/.test(svg), 'no braces drawn');
+  assert.ok(svg.includes('>ENTITY<') && svg.includes('>TABLE<') && svg.includes('>PK<'));
+  // the header grows by the kicker's 12pt; the first column is wide enough for the name and its chip, drawn
+  assert.equal(t.headH, 44);
+  assert.ok(t.cols![0].w >= runsWidth(sc.look, 'id {badge: PK}', { font: 'mono', size: 10, weight: 400, color: 'ink', spacing: 0 }));
+  // tag.tr= needs room beside the name: the table is wider than the name alone would make it
+  assert.ok(scene('t: table "Author" at 40,40 title.align=left tag.tr="TABLE"\n  | "a"\n').shapes[0].w > scene('t: table "Author" at 40,40 title.align=left\n  | "a"\n').shapes[0].w);
+  // the corner tags a table has no room for, and a kicker or tag without a header, are reported
+  assert.match(check(scene('t: table "T" at 40,40 tag="X"\n  | "a"\n')).map((i) => i.msg).join('\n'), /only tag\.tr= is drawn/);
+  assert.match(check(scene('t: table at 40,40 kicker="K"\n  | "a"\n')).map((i) => i.msg).join('\n'), /need the table's name/);
 });

@@ -669,6 +669,27 @@ test('a table cell is edited in place by a double-click; the header still edits 
   expect(errors).toEqual([]);
 });
 
+test('a card row is edited in place by a double-click: its text, its value, and the row keeps its style and id', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, 'c: node at 200,120 240x80 kicker="ValidationJob"\n  | style=code "usp_Request_Reject"\n  | rej "Rejected" "terminal"\nx: node "X" at 560,120\nc.rej -> x\n');
+  await clearOfPanel(page);
+  const text = (t: string) => page.locator('svg.canvas text', { hasText: new RegExp(`^${t}$`) }).first();
+  const centre = async (t: string) => { const b = (await text(t).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const field = page.locator('.textedit');
+  await doubleClick(page, await centre('usp_Request_Reject'));
+  await expect(field).toHaveValue('usp_Request_Reject');
+  await field.fill('usp_Request_Validate');
+  await page.keyboard.press('Enter');
+  expect(await source(page)).toContain('c: node at 200,120 240x80 kicker="ValidationJob"\n  | "usp_Request_Validate" style=code\n  | rej "Rejected" "terminal"\n');
+  await doubleClick(page, await centre('terminal'));
+  await expect(field).toHaveValue('terminal');
+  await field.fill('end state');
+  await page.keyboard.press('Enter');
+  expect(await source(page)).toContain('  | rej "Rejected" "end state"\n');
+  expect(lineOf(await source(page), 'c.rej')).toBe('c.rej -> x');
+  expect(errors).toEqual([]);
+});
+
 test('with no gap between table columns, the end of the widest first cell is still that cell', async ({ page }) => {
   await paste(page, 'canvas 600x300\nt: table "t" at 40,40 cell.gap=0\n  | "email" "text"\n  | "id" "uuid"\n');
   const b = (await page.locator('svg.canvas text', { hasText: /^email$/ }).first().boundingBox())!;

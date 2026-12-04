@@ -99,6 +99,9 @@ style caption text font=sans size=8.5 color=muted use="legend entry"
 style legend extends legend rule=ink/0.10 title.size=8 item.font=sans item.size=8.5
 style note text font=serif italic=1 size=14 color=ink use="a short editorial aside, with a leader to what it is about; at most two"
 style small text font=mono size=9 color=muted use="technical detail: a port, path or command"
+style code text font=mono size=10 weight=500 color=ink use="a procedure, function or file name, e.g. in a card row"
+style badge text font=mono size=8.5 weight=600 color=ink chip=ink/0.06 chip.border=ink chip.min=22 chip.h=13 use="a chip that sizes itself to a status number or count; inline in any text as {badge: 9}"
+style badge-solid extends badge color=paper chip=ink use="a chip for an end state or the one that matters"
 
 guidance "focal, terminal-focal and primary are the accent. Use the accent on at most two things in one diagram."
 guidance "tag= is a 3 or 4 letter type marker in the corner of a box (EXT, EDGE, API, DB). Use it on architecture boxes, not flowchart shapes."

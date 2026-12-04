@@ -68,6 +68,9 @@ Text properties a shape understands (if the look's style supports them):
 |---|---|
 | `sub="..."` | a second, smaller line under the main text (`\n` for more lines) |
 | `tag="API"` | a 3–4 letter marker in the top-left corner |
+| `tag.tr="v2"` | another marker, top right; `tag.bl=` and `tag.br=` for the bottom corners |
+| `kicker="ValidationJob · every 5 min"` | a small caps line at the top left; the main text centres under it |
+| `value="p95 2d"` | a figure or note at the right end of the main text's first line |
 | `ghost="01"` | a large faint number in the bottom-right corner |
 | `title.align=left` | text against the left edge instead of centred (`right` too). On a zone, the caption moves to that corner |
 
@@ -170,9 +173,30 @@ users: table "users" at 40,100
 - The size works itself out: columns are as wide as their longest cell and the height follows the rows (32pt header, 24pt per row with the built-in look). To make a table wider, give a width: `at 40,100 240x0`. Spare width goes to the first column.
 - A row can have its own tint: `| late "Shipping" "3 days" fill=accent/0.1`. One cell can too, by column number from 1: `| "Analyst" "read" "none" fill.2=accent/0.15 color.3=muted`. That is how a matrix or heatmap shows levels.
 - A row with a single cell, in a table with more columns, runs across the full width (an index name, a note).
-- The header text may have two lines (`"«interface»\nPaymentMethod"`); `title.align=left` puts it at the left.
+- The header text may have two lines (`"«interface»\nPaymentMethod"`); `title.align=left` puts it at the left. `kicker="Entity"` writes a small caps line above the name instead, as an ER entity or a UML stereotype is headed (the header grows 12pt), and `tag.tr="TABLE"` puts a type marker at the right end of the header; a table draws no other corner tag.
+- Cells and the header take styled words and chips like any text: `| id "id {badge: PK}" "uuid"` puts a key chip after the column name, and the column widens to fit it.
 - `align=center grid=1` on the table centres every column after the first and draws column lines, for a matrix.
 - Rows come last in the statement. Properties of the table itself go on the first line.
+
+### Cards
+
+Rows under an ordinary box (not a table, a chart, a legend or an icon) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. They are laid out in the box's rectangle, so give a card a box style such as `node`; on a style the look draws as a diamond or a drum, `check` warns. A row takes a text style, not a chip style: write a badge inside the row's text (`| "{badge: 9} Rejected"`). A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
+
+```
+vj: node at 668,236 244x132 kicker="ValidationJob · every 5 min"
+  | style=small "picks up 1 · usp_Request_GetSubmitted"
+  | ---
+  | style=code "usp_Request_Reject"
+  | rej "{badge: 9} Rejected {muted:· invalid, with reason}"
+  | ---
+  | style=code "usp_Request_Validate"
+  | val "{badge: 2} Validated {muted:· ≤ 500 EUR}"
+```
+
+- A row is `| id "text" "value"`: the text at the left, an optional value at the right end in the muted colour. The id is optional; give one to a row a line leaves from or ends on (`vj.rej -> approver`).
+- `style=code`, `style=small` or any text style of the look sets a row's type; without one a row is sans 10. A row is 1.4 times its text size tall.
+- `| ---` is a hairline between groups of rows, 6pt tall.
+- The box keeps the size you give it; `fastdraw check` says how tall the rows need it to be.
 
 An arrow can end on a row: `orders.user_id -- users.id`. It attaches to the left or right edge of the table, level with that row, on the side facing the other end; `users.id.left` forces a side.
 
@@ -258,6 +282,10 @@ Labels are drawn in small caps on a paper-coloured patch, above a horizontal lin
 
 `text "words" at x,y style=name` — `at` is the left end of the text baseline. `anchor=middle` or `anchor=end` changes that. `width=240` makes the text a box: `at` is the left end of its first line, the words wrap to the width, and `align=center` or `align=right` lines them up in it. `rotate=-90` turns the text to read upwards about its `at` point (`rotate=90`: downwards), for a label along a vertical axis; any other angle in degrees turns it that far clockwise. Overrides: `size=`, `color=`, `weight=`, `font=sans|mono|serif`, `italic=1` (only where the font has an italic face; the bundled sans and mono do not, the serif does).
 
+Part of any text can have another look: write it in braces with a colour (not `paper` or `card`, the page's and the boxes' own) or text style of the look and a colon, `"Rejected {muted:· invalid, with reason}"`. This works in boxes, `sub=`, `text`, card rows and values, table cells and headers, not in a zone's caption; a text box never breaks a line inside the braces, and capitals (`caps=`) keep them working. `muted` and `soft` also make the words regular weight, for the quiet half of a line; `{accent: word}` colours a word, `{bold: word}`, `{mono: word}` change its type. One space after the colon is dropped. A brace with any other name is drawn as written (`check` gives a hint), and a doubled brace writes the shape itself: `"Config {{bold: true}"` draws `Config {bold: true}`.
+
+A chip is a small box that sizes itself to its text, for a status number or a count: `{badge: 9}` inline, or `text "9" at 40,96 style=badge` on its own. `badge-solid` is the filled one, for an end state. The words after a chip start 6pt after it.
+
 Spaces inside the quotes are drawn as written, here and in every other text (labels, `sub=`, table cells): leading spaces indent, and a run of spaces stays a run. So indented code or lined-up columns can be one text per line at the same x, with `font=mono` for the columns to line up: `text "  orders:" at 40,58 font=mono`.
 
 ### Legend
@@ -273,6 +301,24 @@ legend at 40,404 focal="The service this is about" store="Holds data" primary="M
 - `title="Key"` changes the heading; `title=none` removes it.
 - For a mark that is not a style of the look, write `swatch.COLOUR="meaning"` (a small filled square), `dot.COLOUR="meaning"` or `line.COLOUR="meaning"`, where COLOUR is a colour name from the look or a hex colour, optionally with a tint (`swatch.muted/0.2="Flow"`, `swatch.#4a7c59="Stream"`): `legend at 40,400 dot.accent="Shipped" swatch.muted="Planned" line.link="Depends on"`.
 - Put it 24pt under the lowest element.
+
+### Drawing what has no style
+
+Some parts of a diagram have no style of their own. Draw them this way:
+
+- **A lane, band, column or phase:** a `rect` with `radius=0 layer=back fill=ink/0.03 stroke=none`, or a `zone` with `title.align=left`; its dividers are `--` lines with `style=rule`, its name free text.
+- **A zone caption set into the zone's border:** `title.dy=-8` on the zone, with `title.align=left` for the corner.
+- **A sequence fragment (alt, opt, loop):** a `zone` for the frame, a 40x16 `rect` with `fill=paper` for the operator tab, the guard as `small` text, and a `--` divider with `dash=4,3 layer=back`.
+- **Start and end states:** a 12x12 `ellipse` with `fill=ink`; for the end, a 16x16 ring (`fill=none stroke=ink`) with a 10x10 dot in it, both `overlap=ok`.
+- **Tree and org chart lines:** `parent.bottom@0.5 -- child.top route=ortho`, so the lines share a trunk instead of fanning out.
+- **A Gantt bar:** a `rect` at x = axis start + time × pitch. `chart` bars stand upright only.
+- **A plotted dot (Wardley, quadrant):** a 12x12 `ellipse` with no text, its label free text beside it.
+- **A Sankey ribbon:** `a.right@y -- b.left@y route=curve sw=<thickness> stroke=muted/0.18`.
+- **An arc diagram's arc:** `arc open=1 from=270 to=450 overlap=ok`, 2r wide, over the rail; the rail takes `layer=back`.
+- **An exploded or axonometric drawing:** generate each face as a `polygon` with a script; file order is paint order, and each face takes `overlap=ok`.
+- **A pill or step chip:** `text "STEP 1" style=badge chip=accent/0.15 chip.radius=8 chip.border=none`; an outlined chip is `chip=transparent chip.border=accent`.
+- **A leader that crosses the parts it points at:** `layer=front`, since lines are drawn under shapes.
+- **A y-axis title read upwards:** a `text` with `rotate=-90`; a chart's `ytitle=` is drawn flat above the plot.
 
 ### Groups
 

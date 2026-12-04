@@ -92,6 +92,9 @@ style caption text font=sans size=9.5 color=muted use="small explanatory text"
 style legend extends legend rule=ink/0.1 title.font=mono item.size=9.5
 style note text font=sans size=13 color=muted use="a short aside; at most two"
 style small text font=mono size=9 color=muted use="technical detail: a port, path or command"
+style code text font=mono size=10 weight=500 color=ink use="a procedure, function or file name, e.g. in a card row"
+style badge text font=mono size=8.5 weight=600 color=ink chip=ink/0.06 chip.border=ink chip.min=22 chip.h=13 use="a chip that sizes itself to a status number or count; inline in any text as {badge: 9}"
+style badge-solid extends badge color=paper chip=ink use="a chip for an end state or the one that matters"
 
 guidance "focal, terminal-focal and primary are the accent. Use the accent on at most two things in one diagram."
 guidance "Never fill a shape with ink to make it stand out; use the accent, or a tint such as accent/0.14."

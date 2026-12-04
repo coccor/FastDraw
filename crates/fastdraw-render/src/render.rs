@@ -14,8 +14,10 @@ use crate::icons::{ICON_BOX, IconStyle, icon_layers, is_built_in, weight_for};
 use crate::js::{self, hypot, num_str, round, to_fixed, to_number};
 use crate::look::{Kind, Look, Props, color, font_family};
 use crate::router::Pt;
+use crate::runs::{RunBase, needs_runs, plain_text, runs_svg};
 use crate::scene::{
-    Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TextEl, measure_text, text_width, turn_of,
+    CARD_PAD, Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TABLE_KICKER, TextEl, card_top,
+    is_card, measure_text, row_style, text_block_of, text_width, turn_of,
 };
 use crate::sketch::{can_sketch, ellipse_d, rect_d, sketch_svg};
 
@@ -826,12 +828,34 @@ fn draw_legend(cx: &RenderCtx, look: &Look, s: &Shape) -> String {
         } else if e.kind == Kind::Text {
             let tp = with(sp, "size", n(js::min(num(g(sp, "size"), 12.0), 11.0)));
             let t = text_attrs(look, &tp, "", &td("sans", 11.0, 400.0, "ink"));
-            out.push(format!(
-                "<text x=\"{}\" y=\"{}\" {}>Aa</text>",
-                n(e.x),
-                n(y),
-                t.a
-            ));
+            // a chip style (a badge) shows its chip
+            if set_not_none(g(sp, "chip")) {
+                let base = RunBase {
+                    font: t.font.clone(),
+                    size: t.size,
+                    weight: t.weight,
+                    color: g(sp, "color").unwrap_or("ink").to_string(),
+                    spacing: t.spacing,
+                    italic: false,
+                };
+                out.push(runs_svg(
+                    look,
+                    "9",
+                    e.x,
+                    y,
+                    Some("start"),
+                    &base,
+                    "",
+                    Some(sp),
+                ));
+            } else {
+                out.push(format!(
+                    "<text x=\"{}\" y=\"{}\" {}>Aa</text>",
+                    n(e.x),
+                    n(y),
+                    t.a
+                ));
+            }
         } else {
             let a = stroke_attrs(
                 look,
@@ -957,20 +981,66 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         let tl: Vec<&str> = txt.split('\n').collect();
         let tlh = round(t.size * 1.25);
         let left = g(p, "title.align") == Some("left");
+        let tx = if left {
+            s.x + num(g(p, "cell.pad"), 12.0)
+        } else {
+            s.x + s.w / 2.0
+        };
+        let anchor = if left { "start" } else { "middle" };
+        // a kicker takes the top of the header and the name centres in the rest (TABLE_KICKER, layout_table)
+        let kh = if g(p, "kicker").is_some_and(|k| !k.is_empty()) {
+            TABLE_KICKER
+        } else {
+            0.0
+        };
+        let t_base = RunBase {
+            font: t.font.clone(),
+            size: t.size,
+            weight: t.weight,
+            color: g(p, "title.color").unwrap_or("ink").to_string(),
+            spacing: t.spacing,
+            italic: false,
+        };
         for (i, l) in tl.iter().enumerate() {
+            let y = r2(hy - (head_h - kh) / 2.0
+                + t.size * 0.36
+                + (i as f64 - (tl.len() as f64 - 1.0) / 2.0) * tlh);
+            if needs_runs(look, l, None) {
+                out.push(runs_svg(look, l, tx, y, Some(anchor), &t_base, "", None));
+            } else {
+                out.push(format!(
+                    "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
+                    n(tx),
+                    n(y),
+                    t.a,
+                    esc(l)
+                ));
+            }
+        }
+        if kh > 0.0 {
+            out.push(table_kicker(look, s, tx, anchor));
+        }
+        if let Some(tr) = g(p, "tag.tr").filter(|v| !v.is_empty()) {
+            // tag.tr=: the type marker at the right end of the header (diagram-design's TABLE chip), level with the name
+            let ta = text_attrs(look, p, "tag.", &td("mono", 7.0, 400.0, "muted"));
+            let h = js::max(12.0, (ta.size + 4.0).ceil());
+            let w = tag_width(look, &with(p, "tag", tr.to_string()));
+            let x = x2 - num(g(p, "cell.pad"), 12.0) - w;
+            let y = r2(s.y + kh + (head_h - kh - h) / 2.0);
             out.push(format!(
-                "<text x=\"{}\" y=\"{}\" text-anchor=\"{}\" {}>{}</text>",
-                n(if left {
-                    s.x + num(g(p, "cell.pad"), 12.0)
-                } else {
-                    s.x + s.w / 2.0
-                }),
-                n(r2(hy - head_h / 2.0
-                    + t.size * 0.36
-                    + (i as f64 - (tl.len() as f64 - 1.0) / 2.0) * tlh)),
-                if left { "start" } else { "middle" },
-                t.a,
-                esc(l)
+                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.8\"/>",
+                n(x),
+                n(y),
+                n(w),
+                n(h),
+                col(look, Some(g(p, "tag.border").unwrap_or("muted/0.4")), None)
+            ));
+            out.push(format!(
+                "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" {}>{}</text>",
+                n(x + w / 2.0),
+                n(r2(y + h / 2.0 + ta.size * 0.36)),
+                ta.a,
+                esc(tr)
             ));
         }
         if !rows.is_empty() {
@@ -1086,13 +1156,36 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
                 base.a.clone()
             };
             let mid = center && j > 0;
-            out.push(format!(
-                "<text x=\"{}\" y=\"{}\"{} {a}>{}</text>",
-                n(r2(s.x + c.x + if mid { c.w / 2.0 } else { 0.0 })),
-                n(r2(row.y + row.h / 2.0 + base.size * 0.36)),
-                if mid { " text-anchor=\"middle\"" } else { "" },
-                esc(cell)
-            ));
+            let cx = r2(s.x + c.x + if mid { c.w / 2.0 } else { 0.0 });
+            let cy = r2(row.y + row.h / 2.0 + base.size * 0.36);
+            if needs_runs(look, cell, None) {
+                // a cell with runs ({badge: PK} NN, {muted: …}) is drawn run by run, from the cell's own colour and weight
+                let colour = if truthy(cc) {
+                    cc.unwrap_or_default()
+                } else if row.kind == RowKind::Head || j == 0 {
+                    g(p, "cell.color").unwrap_or("ink")
+                } else {
+                    g(p, "detail.color").unwrap_or("muted")
+                };
+                let rb = RunBase {
+                    font: base.font.clone(),
+                    size: base.size,
+                    weight: base.weight,
+                    color: colour.to_string(),
+                    spacing: base.spacing,
+                    italic: false,
+                };
+                let anchor = if mid { "middle" } else { "start" };
+                out.push(runs_svg(look, cell, cx, cy, Some(anchor), &rb, "", None));
+            } else {
+                out.push(format!(
+                    "<text x=\"{}\" y=\"{}\"{} {a}>{}</text>",
+                    n(cx),
+                    n(cy),
+                    if mid { " text-anchor=\"middle\"" } else { "" },
+                    esc(cell)
+                ));
+            }
         }
     }
     if g(p, "grid") == Some("1") && !rows.is_empty() {
@@ -1597,6 +1690,11 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         ));
     }
     let title = text_attrs(look, p, "title.", &td("sans", 12.0, 600.0, "ink"));
+    let card = is_card(s);
+    // a kicker takes the top 20pt, so the name centres in what is left under it
+    if truthy(g(p, "kicker")) && !card && g(p, "title.pos") != Some("top") {
+        cym += 10.0;
+    }
     let mut tb = if truthy(g(p, "tag")) {
         Some(tag_layout(
             s,
@@ -1652,6 +1750,10 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
             esc(g(p, "tag").unwrap())
         ));
     }
+    out.extend(corner_tags(look, s));
+    if truthy(g(p, "kicker")) && g(p, "title.pos") != Some("top") {
+        out.push(draw_kicker(look, s, tb.as_ref()));
+    }
     let ib = icon_box(s);
     // icon.dx and icon.dy move the icon from where it would sit (a group's badge out onto its corner)
     let (idx, idy) = (num(g(p, "icon.dx"), 0.0), num(g(p, "icon.dy"), 0.0));
@@ -1664,7 +1766,9 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
             out.push(draw_icon(look, p, ib.x + idx, ib.y + idy, ib.size));
         }
     }
-    if let Some(text) = s.text.as_deref().filter(|t| !t.is_empty())
+    if card {
+        out.extend(draw_card(look, s, &title));
+    } else if let Some(text) = s.text.as_deref().filter(|t| !t.is_empty())
         && g(p, "title.pos") == Some("top")
     {
         let txt = if g(p, "title.caps") == Some("1") {
@@ -1796,30 +1900,320 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         } else {
             "middle"
         };
+        // a line with runs ({muted: ...}, a chip) is laid out run by run; a plain one is one text, as it always was
+        let t_base = RunBase {
+            font: title.font.clone(),
+            size: title.size,
+            weight: title.weight,
+            color: g(p, "title.color").unwrap_or("ink").to_string(),
+            spacing: title.spacing,
+            italic: g(p, "title.italic") == Some("1"),
+        };
+        let s_base = RunBase {
+            font: sub.font.clone(),
+            size: sub.size,
+            weight: sub.weight,
+            color: g(p, "sub.color").unwrap_or("muted").to_string(),
+            spacing: sub.spacing,
+            italic: g(p, "sub.italic") == Some("1"),
+        };
         for (i, l) in lines.iter().enumerate() {
-            out.push(format!(
-                "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
-                n(tx),
-                n(r2(top + title.size * 0.86 + i as f64 * lh)),
-                title.a,
-                esc(l)
-            ));
+            let y = r2(top + title.size * 0.86 + i as f64 * lh);
+            out.push(if needs_runs(look, l, None) {
+                runs_svg(look, l, tx, y, Some(anchor), &t_base, "", None)
+            } else {
+                format!(
+                    "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
+                    n(tx),
+                    n(y),
+                    title.a,
+                    esc(l)
+                )
+            });
         }
         for (i, l) in subs.iter().enumerate() {
-            out.push(format!(
-                "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
-                n(tx),
-                n(r2(top
-                    + lines.len() as f64 * lh
-                    + sub.size
-                    + 3.0
-                    + i as f64 * slh)),
-                sub.a,
-                esc(l)
-            ));
+            let y = r2(top + lines.len() as f64 * lh + sub.size + 3.0 + i as f64 * slh);
+            out.push(if needs_runs(look, l, None) {
+                runs_svg(look, l, tx, y, Some(anchor), &s_base, "", None)
+            } else {
+                format!(
+                    "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
+                    n(tx),
+                    n(y),
+                    sub.a,
+                    esc(l)
+                )
+            });
+        }
+        if truthy(g(p, "value")) {
+            out.push(draw_value(look, s, r2(top + title.size * 0.86)));
         }
     }
     out.join("\n")
+}
+
+// value="..." on a box: a figure or note at the right end of the name's first line (drawValue).
+fn draw_value(look: &Look, s: &Shape, y: f64) -> String {
+    let v = text_attrs(look, &s.p, "value.", &td("mono", 9.0, 400.0, "muted"));
+    let base = RunBase {
+        font: v.font.clone(),
+        size: v.size,
+        weight: v.weight,
+        color: g(&s.p, "value.color").unwrap_or("muted").to_string(),
+        spacing: v.spacing,
+        italic: false,
+    };
+    let x = s.x + s.w - CARD_PAD;
+    let t = g(&s.p, "value").unwrap_or("");
+    if needs_runs(look, t, None) {
+        runs_svg(look, t, x, y, Some("end"), &base, "", None)
+    } else {
+        format!(
+            "<text x=\"{}\" y=\"{}\" text-anchor=\"end\" {}>{}</text>",
+            n(x),
+            n(y),
+            v.a,
+            esc(t)
+        )
+    }
+}
+
+// kicker="..." on a table: a small caps line at the top of the header, lined up with the name (tableKicker).
+fn table_kicker(look: &Look, s: &Shape, x: f64, anchor: &str) -> String {
+    let soft = if look.colors.contains_key("soft") {
+        "soft"
+    } else {
+        "muted"
+    };
+    let k = text_attrs(look, &s.p, "kicker.", &td("mono", 8.0, 400.0, soft));
+    let caps = g(&s.p, "kicker.caps") != Some("0");
+    let spacing = if g(&s.p, "kicker.spacing").is_none() {
+        format!(" letter-spacing=\"{}\"", n(r2(0.12 * k.size)))
+    } else {
+        String::new()
+    };
+    let text = g(&s.p, "kicker").unwrap_or("");
+    let text = if caps {
+        text.to_uppercase()
+    } else {
+        text.to_string()
+    };
+    format!(
+        "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}{spacing}>{}</text>",
+        n(x),
+        n(r2(s.y + 8.0 + k.size)),
+        k.a,
+        esc(&text)
+    )
+}
+
+// kicker="..." on a box: a small caps line at its top left, after the tag when it has one (drawKicker).
+fn draw_kicker(look: &Look, s: &Shape, tb: Option<&TagLayout>) -> String {
+    let soft = if look.colors.contains_key("soft") {
+        "soft"
+    } else {
+        "muted"
+    };
+    let k = text_attrs(look, &s.p, "kicker.", &td("mono", 8.0, 400.0, soft));
+    let caps = g(&s.p, "kicker.caps") != Some("0");
+    let spacing = if g(&s.p, "kicker.spacing").is_none() {
+        format!(" letter-spacing=\"{}\"", n(r2(0.12 * k.size)))
+    } else {
+        String::new()
+    };
+    let (x, y) = match tb {
+        Some(t) => (
+            s.x + t.x + tag_width(look, &s.p) + 6.0,
+            r2(s.y + t.y + t.h / 2.0 + k.size * 0.36),
+        ),
+        None => (s.x + CARD_PAD, s.y + 15.0),
+    };
+    let text = g(&s.p, "kicker").unwrap_or("");
+    let text = if caps {
+        text.to_uppercase()
+    } else {
+        text.to_string()
+    };
+    format!(
+        "<text x=\"{}\" y=\"{}\" {}{spacing}>{}</text>",
+        n(x),
+        n(y),
+        k.a,
+        esc(&text)
+    )
+}
+
+// tag.tr=, tag.bl= and tag.br=: more corner tags, at the top right and the bottom corners (cornerTags).
+fn corner_tags(look: &Look, s: &Shape) -> Vec<String> {
+    let p = &s.p;
+    let mut out = Vec::new();
+    let t = text_attrs(look, p, "tag.", &td("mono", 7.0, 400.0, "muted"));
+    let h = js::max(12.0, (t.size + 4.0).ceil());
+    for corner in ["tr", "bl", "br"] {
+        let Some(v) = g(p, &format!("tag.{corner}")).filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        let w = tag_width(look, &with(p, "tag", v.to_string()));
+        let x = if corner == "bl" {
+            s.x + 8.0
+        } else {
+            s.x + s.w - 8.0 - w
+        };
+        let y = if corner == "tr" {
+            s.y + 8.0
+        } else {
+            s.y + s.h - 8.0 - h
+        };
+        out.push(format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.8\"/>",
+            n(x),
+            n(y),
+            n(w),
+            n(h),
+            col(look, Some(g(p, "tag.border").unwrap_or("muted/0.4")), None)
+        ));
+        out.push(format!(
+            "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" {}>{}</text>",
+            n(x + w / 2.0),
+            n(r2(y + h / 2.0 + t.size * 0.36)),
+            t.a,
+            esc(v)
+        ));
+    }
+    out
+}
+
+fn weight_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    re(&R, r#" font-weight="[^"]*""#)
+}
+
+// A card's name, second line and rows, left-aligned from its top (drawCard; the rows are placed by layout_card).
+fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
+    let p = &s.p;
+    let mut out = Vec::new();
+    let (x, x2) = (s.x + CARD_PAD, s.x + s.w - CARD_PAD);
+    let sub = text_attrs(look, p, "sub.", &td("mono", 9.0, 400.0, "muted"));
+    let lines: Vec<String> = match s.text.as_deref().filter(|t| !t.is_empty()) {
+        Some(t) => {
+            let t = if g(p, "title.caps") == Some("1") {
+                t.to_uppercase()
+            } else {
+                t.to_string()
+            };
+            t.split('\n').map(str::to_string).collect()
+        }
+        None => Vec::new(),
+    };
+    let lh = round(title.size * 1.17);
+    let slh = round(sub.size * 1.3);
+    let top = card_top(s);
+    let t_base = RunBase {
+        font: title.font.clone(),
+        size: title.size,
+        weight: title.weight,
+        color: g(p, "title.color").unwrap_or("ink").to_string(),
+        spacing: title.spacing,
+        italic: false,
+    };
+    let s_base = RunBase {
+        font: sub.font.clone(),
+        size: sub.size,
+        weight: sub.weight,
+        color: g(p, "sub.color").unwrap_or("muted").to_string(),
+        spacing: sub.spacing,
+        italic: false,
+    };
+    for (i, l) in lines.iter().enumerate() {
+        out.push(runs_svg_or(
+            look,
+            l,
+            x,
+            r2(top + title.size * 0.86 + i as f64 * lh),
+            &t_base,
+            &title.a,
+        ));
+    }
+    if let Some(sb) = g(p, "sub").filter(|t| !t.is_empty()) {
+        for (i, l) in sb.split('\n').enumerate() {
+            let y = r2(top + lines.len() as f64 * lh + sub.size + 3.0 + i as f64 * slh);
+            out.push(runs_svg_or(look, l, x, y, &s_base, &sub.a));
+        }
+    }
+    if truthy(g(p, "value")) && !lines.is_empty() {
+        out.push(draw_value(look, s, r2(top + title.size * 0.86)));
+    }
+    for r in s.rows.as_deref().unwrap_or(&[]) {
+        if r.kind == RowKind::Rule {
+            let y = r2(r.y + r.h / 2.0);
+            out.push(format!(
+                "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-width=\"0.8\"/>",
+                n(x),
+                n(y),
+                n(x2),
+                n(y),
+                col(look, Some(g(p, "rule").unwrap_or("ink/0.12")), None)
+            ));
+            continue;
+        }
+        let rp = row_style(look, r);
+        let a = text_attrs(look, &rp, "", &td("sans", 10.0, 500.0, "ink"));
+        let base = RunBase {
+            font: a.font.clone(),
+            size: a.size,
+            weight: a.weight,
+            color: g(&rp, "color").unwrap_or("ink").to_string(),
+            spacing: a.spacing,
+            italic: g(&rp, "italic") == Some("1"),
+        };
+        let y = r2(r.y + a.size * 1.05);
+        let caps = g(&rp, "caps") == Some("1");
+        if let Some(c0) = r.cells.first().filter(|c| !c.is_empty()) {
+            let c0 = if caps { c0.to_uppercase() } else { c0.clone() };
+            out.push(runs_svg_or(look, &c0, x, y, &base, &a.a));
+        }
+        if let Some(c1) = r.cells.get(1).filter(|c| !c.is_empty()) {
+            let v = RunBase {
+                color: g(&rp, "value.color").unwrap_or("muted").to_string(),
+                weight: 400.0,
+                ..base.clone()
+            };
+            out.push(if needs_runs(look, c1, None) {
+                runs_svg(look, c1, x2, y, Some("end"), &v, "", None)
+            } else {
+                let attrs = replace_first(
+                    weight_re(),
+                    &replace_first(
+                        fill_re(),
+                        &a.a,
+                        &format!("fill=\"{}\"", col(look, Some(&v.color), None)),
+                    ),
+                    "",
+                );
+                format!(
+                    "<text x=\"{}\" y=\"{}\" text-anchor=\"end\" {attrs}>{}</text>",
+                    n(x2),
+                    n(y),
+                    esc(c1)
+                )
+            });
+        }
+    }
+    out
+}
+
+// One left-aligned line: with its runs when it has any, else a plain text with the given attributes.
+fn runs_svg_or(look: &Look, l: &str, x: f64, y: f64, base: &RunBase, attrs: &str) -> String {
+    if needs_runs(look, l, None) {
+        runs_svg(look, l, x, y, Some("start"), base, "", None)
+    } else {
+        format!(
+            "<text x=\"{}\" y=\"{}\" {attrs}>{}</text>",
+            n(x),
+            n(y),
+            esc(l)
+        )
+    }
 }
 
 // hop=1: where a line crosses another line's straight run at right angles it bumps over it in a half circle of
@@ -1973,22 +2367,7 @@ fn path_d(pts: &[Pt], radius: f64, trim_end: f64, trim_start: f64, hops: &[Pt]) 
 
 // How tall a shape's title and sub lines are together.
 pub fn text_block(s: &Shape, title_size: f64) -> f64 {
-    let p = &s.p;
-    let sub_size = num(g(p, "sub.size"), 9.0);
-    let subs = g(p, "sub")
-        .filter(|t| !t.is_empty())
-        .map_or(0, |t| t.split('\n').count());
-    let lines = s
-        .text
-        .as_deref()
-        .filter(|t| !t.is_empty())
-        .map_or(0, |t| t.split('\n').count());
-    lines as f64 * round(title_size * 1.17)
-        + if subs > 0 {
-            sub_size + 7.0 + (subs as f64 - 1.0) * round(sub_size * 1.3)
-        } else {
-            0.0
-        }
+    text_block_of(s.text.as_deref(), &s.p, title_size)
 }
 
 /// Where a corner tag and the text under it sit on a shape (`tagLayout`).
@@ -2831,10 +3210,31 @@ fn draw_text(look: &Look, t: &TextEl) -> String {
     };
     let blend = blend_of(&t.p);
     let y0 = t.ay + num(g(&t.p, "dy"), 0.0);
+    // a line with runs, or a text whose style is a chip (a badge), is laid out run by run
+    let base = RunBase {
+        font: a.font.clone(),
+        size: a.size,
+        weight: a.weight,
+        color: g(&t.p, "color").unwrap_or("ink").to_string(),
+        spacing: a.spacing,
+        italic: g(&t.p, "italic") == Some("1"),
+    };
     let mut body = lines
         .iter()
         .enumerate()
         .map(|(i, l)| {
+            if needs_runs(look, l, Some(&t.p)) {
+                return runs_svg(
+                    look,
+                    l,
+                    x0,
+                    r2(y0 + i as f64 * a.size * 1.3),
+                    ta,
+                    &base,
+                    blend,
+                    Some(&t.p),
+                );
+            }
             format!(
                 "<text x=\"{}\" y=\"{}\"{anchor} {}{blend}>{}</text>",
                 n(x0),
@@ -2862,7 +3262,8 @@ fn draw_text(look: &Look, t: &TextEl) -> String {
                     "<text x=\"{}\" y=\"{}\"{anchor} {ea}>{}</text>",
                     n(x0 + dx),
                     n(r2(y0 + dy + i as f64 * a.size * 1.3)),
-                    esc(l)
+                    // the echo is the words alone, without the runs' braces and names
+                    esc(&plain_text(look, l))
                 )
             })
             .collect::<Vec<_>>()
@@ -2888,9 +3289,19 @@ type Rgb = [f64; 3];
 const JS_SPACE: &str = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
 
 // A colour as numbers, laid over the page when it is see-through; None for anything that is not a plain colour.
+/// rgb(r,g,b) or rgba(r,g,b,a) as color() resolves a look colour (RGBA in render.ts): the one pattern for a colour's
+/// parts and its opacity, with JavaScript's whitespace, so both renderers read the same text the same way.
+fn rgba_parts(c: &str) -> Option<regex::Captures<'_>> {
+    static RGBA: OnceLock<Regex> = OnceLock::new();
+    let pattern = format!(
+        r"^rgba?\(([0-9.]+),{s}*([0-9.]+),{s}*([0-9.]+)(?:,{s}*([0-9.]+))?\)$",
+        s = JS_SPACE
+    );
+    re(&RGBA, &pattern).captures(c)
+}
+
 fn rgb_of(look: &Look, v: Option<&str>, over: Option<Rgb>) -> Option<Rgb> {
     static HEX: OnceLock<Regex> = OnceLock::new();
-    static RGBA: OnceLock<Regex> = OnceLock::new();
     let c = color(look, v, None);
     if let Some(m) = re(&HEX, r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$").captures(&c) {
         let h = &m[1];
@@ -2902,11 +3313,7 @@ fn rgb_of(look: &Look, v: Option<&str>, over: Option<Rgb>) -> Option<Rgb> {
         let part = |i: usize| f64::from(u8::from_str_radix(&h[i..i + 2], 16).unwrap());
         return Some([part(0), part(2), part(4)]);
     }
-    let pattern = format!(
-        r"^rgba?\(([0-9.]+),{s}*([0-9.]+),{s}*([0-9.]+)(?:,{s}*([0-9.]+))?\)$",
-        s = JS_SPACE
-    );
-    let m = re(&RGBA, &pattern).captures(&c)?;
+    let m = rgba_parts(&c)?;
     let al = m.get(4).map_or(1.0, |a| to_number(a.as_str()));
     let o = over.unwrap_or([255.0, 255.0, 255.0]);
     Some([0, 1, 2].map(|i| to_number(&m[i + 1]) * al + o[i] * (1.0 - al)))
@@ -2934,6 +3341,18 @@ const FAINT: f64 = 1.8; // below this contrast text is close to invisible: the c
 // look fills that box with. So when the fill is the look's own choice for that style and the text's colour would
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
+/// A chip that hides what is under it: set, not none or transparent, and at least half opaque as the look resolves
+/// the colour, read with rgba_parts (solidChip); any other value counts as solid.
+fn solid_chip(look: &Look, c: Option<&str>) -> bool {
+    let Some(c) = c.filter(|c| !c.is_empty() && *c != "none") else {
+        return false;
+    };
+    let v = color(look, Some(c), None);
+    // transparent resolves to none: an outlined chip with no fill of its own
+    let alpha = rgba_parts(&v).and_then(|m| m.get(4).map(|a| to_number(a.as_str())));
+    v != "none" && alpha.is_none_or(|a| a >= 0.5)
+}
+
 pub fn legible(sc: Scene) -> Scene {
     static FAINT_RE: OnceLock<Regex> = OnceLock::new();
     static ALPHA: OnceLock<Regex> = OnceLock::new();
@@ -3002,6 +3421,11 @@ pub fn legible(sc: Scene) -> Scene {
         .map(|t| {
             // a watermark is meant to be faint
             if re(&FAINT_RE, r"/0?\.[0-3][0-9]*$").is_match(g(&t.p, "color").unwrap_or("")) {
+                return t.clone();
+            }
+            // a solid chip (badge-solid) is the background of its own text; a see-through one (badge's ink/0.06)
+            // shows the box under it, so its text is judged against that box like any other (legible)
+            if solid_chip(look, g(&t.p, "chip")) {
                 return t.clone();
             }
             let Some(c) = swap(

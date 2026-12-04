@@ -1,0 +1,7 @@
+// a card on a style another look draws in another outline (classic's store is a drum): laid out in its box
+look classic
+db: store "Orders DB" at 40,40 200x96
+  | style=code "orders"
+  | style=code "payments"
+d: decision "Retry?" at 300,40 160x96
+  | "yes" "again"

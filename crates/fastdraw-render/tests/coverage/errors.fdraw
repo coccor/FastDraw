@@ -65,3 +65,14 @@ a -> b via=10,20;30
 rb: node "Bad turn" at 900,40 rotate=sideways
 text "Bad turn" at 900,140 rotate=1e999
 text "Bad drop" at 900,180 dy=abc
+cr: node "Card errors" at 900,220 200x120
+  | style=node "a row in a shape style"
+  | "three" "cells" "here"
+  | style=badge-solid "a chip style as a row"
+  | style= "an empty row style"
+lr: legend at 900,360 node="Service"
+  | "a row on a legend"
+ir: icon "Rows on an icon" icon=server at 900,520 48x48
+  | style=code "refused"
+dr: decision "Rows on a diamond" at 900,400
+  | "laid out in its box, with a warning"

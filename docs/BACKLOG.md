@@ -77,5 +77,4 @@ Added 2026-12-03 from an ideas round with the owner; not ordered yet. Live editi
 | The Rust crate as the only renderer, via WebAssembly | 2026-11-19, owner: not worth it yet | The owner brings it back |
 | A whole folder through `fastdraw open` and VS Code, paid | 2026-11-26, owner: one diagram free; folder server `src/serve.ts` at 6e47298 | Enough users for a paid tier |
 | Export to draw.io and other tools in core | 2026-11-23, owner: it "takes users away from us"; see `coccor/fastdraw-drawio` | The owner asks for it |
-| `setup claude` keeps skill files a newer version dropped | Round 11, Low: it only overwrites | Upstream renames a reference |
-| `guide` calls an unstamped skill "0.2.0 or earlier" | Round 11, pre-existing: a `skills add` copy has no stamp | A user reports the note |
+| Review Lows: `setup` keeps dropped skill files; unstamped skill: 0.2.0; card-row label end opens value; chip `value=` unchecked; `{code: x}` styled; `isBundledLook` narrows to `never`; per-error style lists; uncapped lines; table widths cost columns × rows; spreads left; `#rrggbbaa` chips read solid; check's narrower colour pattern; table height/tag checks, unitalic runs | Rounds 9–21: crafted files | One bites |
