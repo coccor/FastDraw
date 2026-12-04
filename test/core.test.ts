@@ -1194,6 +1194,9 @@ test('check: a filled tag whose text cannot be read on its fill is reported (rou
   assert.match(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent\n'), /the tag "SVC" on a is almost the same colour as its fill/);
   assert.match(msgs('a: node "A" at 40,40 tag.tr="V2" tag.fill=ink tag.tr.color=ink\n'), /set tag\.tr\.color=/);
   assert.doesNotMatch(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent tag.color=paper\n'), /same colour as its fill/);
+  // a zone's tag is checked too; a table's tag=, which it does not draw, is not (round 23)
+  assert.match(msgs('z: zone "Admin" at 40,40 400x200 tag="EU" tag.fill=accent tag.color=muted\n'), /the tag "EU" on z/);
+  assert.doesNotMatch(msgs('t: table "users" at 40,40 tag="PK" tag.fill=accent tag.color=muted\n  | "id"\n'), /the tag "PK"/);
 });
 
 test('check: a table is not asked to grow for a kicker, a bottom tag or value= with tag.tr=, which it does not draw or sizes itself for', () => {

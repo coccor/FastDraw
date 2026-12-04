@@ -167,8 +167,9 @@ export function check(sc: Scene): Issue[] {
     }
   }
   // a filled corner tag (tag.fill=, tag.tr.fill=) is the background of its own text
-  for (const s of front) {
-    for (const corner of ['', 'tr', 'bl', 'br']) {
+  // every shape, a zone's caption-row tag included; a table draws only tag.tr
+  for (const s of sc.shapes) {
+    for (const corner of s.shape === 'table' ? ['tr'] : ['', 'tr', 'bl', 'br']) {
       const key = corner ? 'tag.' + corner : 'tag', own = (x: string) => (corner ? s.p[key + '.' + x] : undefined) ?? s.p['tag.' + x];
       const f = own('fill'), fill = s.p[key] && f && f !== 'none' ? rgba(sc.look, f) : null;
       if (!fill) continue;
