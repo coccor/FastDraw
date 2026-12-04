@@ -3463,14 +3463,21 @@ impl<'s> Resolver<'s> {
                 self.taken.push((w[0], w[1]));
             }
         }
+        // the end labels first: they sit where they must, by the ends, and the name keeps off them
+        c.ends = end_labels(c);
         let avoid: Vec<Rect> = self
             .shapes
             .iter()
             .filter(|o| !o.back && o.shape != "legend")
             .map(footprint)
+            .chain(c.ends.iter().map(|l| Rect {
+                x: l.x,
+                y: l.y,
+                w: l.w,
+                h: l.h,
+            }))
             .collect();
         c.label = make_label(c, &avoid);
-        c.ends = end_labels(c);
         self.done.insert(ci);
     }
 
@@ -3648,7 +3655,7 @@ pub fn extent(shapes: &[Rect], texts: &[Rect], conns: &[Conn]) -> Rect {
             w: 0.0,
             h: 0.0,
         }));
-        if let Some(l) = &c.label {
+        for l in c.label.iter().chain(&c.ends) {
             boxes.push(Rect {
                 x: l.x,
                 y: l.y,

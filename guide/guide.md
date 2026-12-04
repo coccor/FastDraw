@@ -69,7 +69,7 @@ Text properties a shape understands (if the look's style supports them):
 | `sub="..."` | a second, smaller line under the main text (`\n` for more lines) |
 | `tag="API"` | a 3–4 letter marker in the top-left corner |
 | `tag.tr="v2"` | another marker, top right; `tag.bl=` and `tag.br=` for the bottom corners |
-| `tag.fill=accent` | fills the markers, for a coloured type chip; `tag.border=` and `tag.color=` set the outline and text. One corner can have its own: `tag.tr.fill=`, `tag.tr.border=`, `tag.tr.color=` |
+| `tag.fill=accent tag.color=paper` | fills the markers, for a coloured type chip, with `tag.color=` for text that reads on the fill and `tag.border=` for the outline. One corner can have its own: `tag.tr.fill=`, `tag.tr.border=`, `tag.tr.color=` |
 | `kicker="ValidationJob · every 5 min"` | a small caps line at the top left; the main text centres under it |
 | `value="p95 2d"` | a figure or note at the right end of the main text's first line |
 | `ghost="01"` | a large faint number in the bottom-right corner |
@@ -279,7 +279,7 @@ Routing: arrows turn at right angles with rounded corners, and go around a box t
 
 Labels are drawn in small caps on a paper-coloured patch, above a horizontal line or to the right of a vertical one, at the middle of the longest segment. Keep them to about 14 characters. To move one: `lside=below` (or `left` for vertical lines), or `lpos=x,y` (centre x, text baseline y; the default baseline is 10pt above a horizontal line, or 18pt below it with `lside=below`). `label.caps=0` keeps the label's own letter case, for paths and header names.
 
-`label.start="1"` and `label.end="N"` write a short text beside each end of a line, for a cardinality or a port number: above an end that runs level, to the right of one that runs upright, 8pt along from the end. `label.ends.side=below` (or `left`) puts both on the other side. They take the label's type and colour (`label.size=`, `label.caps=0`, `label.color=`).
+`label.start="1"` and `label.end="N"` write a short text beside each end of a line, for a cardinality or a port number: above an end that runs level, to the right of one that runs upright, 8pt along from the end. `label.ends.side=below` (or `left`) puts both on the other side. They take the label's type and colour (`label.size=`, `label.caps=0`, `label.color=`), and the line's name moves to the other side of the line when they would cover it; on a short line, check says when they still meet.
 
 ### Text
 

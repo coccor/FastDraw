@@ -17,7 +17,7 @@ use crate::router::Pt;
 use crate::runs::{RunBase, needs_runs, plain_text, runs_svg};
 use crate::scene::{
     CARD_PAD, Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TABLE_KICKER, TextEl, card_top,
-    is_card, measure_text, row_style, text_block_of, text_width, turn_of,
+    end_labels, is_card, measure_text, row_style, text_block_of, text_width, turn_of,
 };
 use crate::sketch::{can_sketch, ellipse_d, rect_d, sketch_svg};
 
@@ -3596,7 +3596,10 @@ fn footed(c: &Conn, shapes: &[Shape]) -> Conn {
         }
     }
     if moved {
-        Conn { pts, ..c.clone() }
+        // the end labels follow the ends down onto the slab's foot
+        let mut moved = Conn { pts, ..c.clone() };
+        moved.ends = end_labels(&moved);
+        moved
     } else {
         c.clone()
     }

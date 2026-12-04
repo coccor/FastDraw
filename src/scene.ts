@@ -987,8 +987,9 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         if (crosses(c.pts, obs)) { const alt = routeAround(a.pt, a.dir, b.pt, b.dir, obs, taken); if (alt) c.pts = alt; }
       }
       if (c.ortho) for (let i = 0; i < c.pts.length - 1; i++) taken.push([c.pts[i], c.pts[i + 1]]);
-      c.label = makeLabel(c, shapes.filter((o) => !o.back && o.shape !== 'legend').map(footprint));
+      // the end labels first: they sit where they must, by the ends, and the name keeps off them
       c.ends = endLabels(c);
+      c.label = makeLabel(c, [...shapes.filter((o) => !o.back && o.shape !== 'legend').map(footprint), ...(c.ends ?? [])]);
       done.add(c);
     }
   };
@@ -1027,11 +1028,11 @@ export function captionFootprint(s: Shape): Box | null {
   return b && t ? turnedBox(b, mid(s), t) : b;
 }
 
-// The picture's extent: the box around every shape, text, line and line label, 40px clear on all sides,
+// The picture's extent: the box around every shape, text, line and line label (its name and end labels), 40px clear on all sides,
 // on the 4px grid. An empty drawing still gets a small picture.
 export const MARGIN = 40;
 export function extent(shapes: Box[], texts: Box[], conns: Conn[]): Box {
-  const boxes: Box[] = [...shapes, ...texts, ...conns.flatMap((c) => [...c.pts.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })), ...(c.label ? [c.label] : [])])];
+  const boxes: Box[] = [...shapes, ...texts, ...conns.flatMap((c) => [...c.pts.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })), ...(c.label ? [c.label] : []), ...(c.ends ?? [])])];
   if (!boxes.length) return { x: 0, y: 0, w: 400, h: 240 };
   const x0 = minOf(boxes.map((b) => b.x)), y0 = minOf(boxes.map((b) => b.y));
   const x1 = maxOf(boxes.map((b) => b.x + b.w)), y1 = maxOf(boxes.map((b) => b.y + b.h));

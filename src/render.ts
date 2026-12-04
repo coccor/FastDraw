@@ -1,7 +1,7 @@
 // Draws a resolved scene as SVG. The same output feeds PNG export.
 import { color, fontFamily } from './look.ts';
 import type { Look, Props } from './look.ts';
-import { textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
+import { endLabels, textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
 import type { Scene, Shape, Conn, Pt, TextEl } from './scene.ts';
 import { drawChart } from './chart.ts';
 import { isIconUri, iconStandIn } from './iconfiles.ts';
@@ -1089,7 +1089,8 @@ function footed(c: Conn, shapes: Shape[]): Conn {
       if (d > 0 && !s.back && !turnOf(s.p) && Math.abs(q.y - (s.y + s.h)) < 1 && q.x > s.x && q.x < s.x + s.w && n.y - q.y > d + 6) { q.y += d; moved = true; break; }
     }
   }
-  return moved ? { ...c, pts } : c;
+  // the end labels follow the ends down onto the slab's foot
+  return moved ? { ...c, pts, ends: endLabels({ ...c, pts }) } : c;
 }
 
 // Text is drawn as written: no ligatures, and glyphs placed at their true widths. A browser otherwise rounds
