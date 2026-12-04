@@ -973,8 +973,16 @@ const FAINT = 1.8; // below this contrast text is close to invisible: the checke
 // look fills that box with. So when the fill is the look's own choice for that style and the text's colour would
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
-/** A chip with a fill of its own that hides what is under it: set, not none, and at least half opaque (ink, ink/0.9; not ink/0.06). */
-export const solidChip = (c: string | undefined): boolean => { const a = /\/([\d.]+)$/.exec(c ?? ''); return !!c && c !== 'none' && (!a || +a[1] >= 0.5); };
+/**
+ * A chip with a fill of its own that hides what is under it: set, not none, and at least half opaque as the look
+ * resolves the colour (ink and ink/0.9 are; ink/0.06, which color() makes rgba(…,0.06), is not). A value color()
+ * cannot read (ink/50%) is passed on as written and counts as solid, the same in both renderers.
+ */
+export const solidChip = (look: Look, c: string | undefined): boolean => {
+  if (!c || c === 'none') return false;
+  const a = /^rgba\(.*,\s*([\d.]+)\)$/.exec(color(look, c));
+  return !a || +a[1] >= 0.5;
+};
 export function legible(sc: Scene): Scene {
   const look = sc.look, paper = rgbOf(look, look.canvas.paper ?? 'paper') ?? [255, 255, 255];
   const filled = (s: Shape) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && s.shape !== 'icon' && !!s.p.fill && s.p.fill !== 'none';
@@ -1001,7 +1009,7 @@ export function legible(sc: Scene): Scene {
     if (/\/0?\.[0-3]\d*$/.test(t.p.color ?? '')) return t; // a watermark is meant to be faint
     // a solid chip (badge-solid) is the background of its own text; a see-through one (badge's ink/0.06) shows the
     // box under it, so its text is judged against that box like any other
-    if (solidChip(t.p.chip)) return t;
+    if (solidChip(look, t.p.chip)) return t;
     const c = swap(under(t.x + t.w / 2, t.y + t.h / 2, sc.shapes.length), t.p.color ?? 'ink');
     if (!c) return t;
     changed = true;

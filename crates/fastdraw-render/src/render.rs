@@ -3237,6 +3237,22 @@ const FAINT: f64 = 1.8; // below this contrast text is close to invisible: the c
 // look fills that box with. So when the fill is the look's own choice for that style and the text's colour would
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
+/// A chip that hides what is under it: set, not none, and at least half opaque as the look resolves the colour
+/// (solidChip): `rgba(…,a)` with a below 0.5 is see-through; anything else, including a value color() cannot read, is solid.
+fn solid_chip(look: &Look, c: Option<&str>) -> bool {
+    let Some(c) = c.filter(|c| !c.is_empty() && *c != "none") else {
+        return false;
+    };
+    let v = color(look, Some(c), None);
+    let alpha = v
+        .strip_prefix("rgba(")
+        .and_then(|r| r.strip_suffix(')'))
+        .and_then(|r| r.rsplit_once(','))
+        .map(|(_, a)| a.trim())
+        .filter(|a| !a.is_empty() && a.chars().all(|ch| ch.is_ascii_digit() || ch == '.'));
+    alpha.is_none_or(|a| js::to_number(a) >= 0.5)
+}
+
 pub fn legible(sc: Scene) -> Scene {
     static FAINT_RE: OnceLock<Regex> = OnceLock::new();
     static ALPHA: OnceLock<Regex> = OnceLock::new();
@@ -3309,13 +3325,7 @@ pub fn legible(sc: Scene) -> Scene {
             }
             // a solid chip (badge-solid) is the background of its own text; a see-through one (badge's ink/0.06)
             // shows the box under it, so its text is judged against that box like any other (legible)
-            if g(&t.p, "chip").is_some_and(|c| {
-                // at least half opaque (ink, ink/0.9; not ink/0.06), as solidChip
-                let alpha = c
-                    .rsplit_once('/')
-                    .map(|(_, a)| a.parse::<f64>().unwrap_or(f64::NAN));
-                !c.is_empty() && c != "none" && alpha.is_none_or(|a| a >= 0.5)
-            }) {
+            if solid_chip(look, g(&t.p, "chip")) {
                 return t.clone();
             }
             let Some(c) = swap(

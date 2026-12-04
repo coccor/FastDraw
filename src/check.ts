@@ -75,7 +75,9 @@ export function check(sc: Scene): Issue[] {
   const unknownRuns = (line: number, id: string, text: string | undefined) => {
     for (const m of (text ?? '').matchAll(/(\{?)\{([A-Za-z][\w-]*): ?[^{}]*\}/g)) {
       if (m[1] || runProps(sc.look, m[2]) || /^\d/.test(m[2])) continue;
-      hint(line, `{${m[2]}: …} in ${id} is drawn as written, braces and all: "${m[2]}" is no text style or colour of the look (its text styles: ${textStyleNames(sc.look)})`);
+      const bg = ['paper', 'card'].includes(m[2].toLowerCase());
+      hint(line, bg ? `{${m[2]}: …} in ${id} is drawn as written, braces and all: ${m[2].toLowerCase()} is the colour of the page or a box, so words in it would vanish; use another colour or text style`
+        : `{${m[2]}: …} in ${id} is drawn as written, braces and all: "${m[2]}" is no text style or colour of the look (its text styles: ${textStyleNames(sc.look)})`);
     }
   };
   for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
@@ -109,7 +111,7 @@ export function check(sc: Scene): Issue[] {
     }
   }
   for (const t of sc.texts) {
-    if (solidChip(t.p.chip)) continue; // a solid chip is the background of its own text (see legible)
+    if (solidChip(sc.look, t.p.chip)) continue; // a solid chip is the background of its own text (see legible)
     // the last-drawn filled shape under the middle of the text is what the text sits on
     const mx = t.x + t.w / 2, my = t.y + t.h / 2;
     const under = [...sc.shapes].reverse().find((s) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && fillOf(s) && hasPtIn(s, { x: mx, y: my }));
@@ -173,7 +175,7 @@ export function check(sc: Scene): Issue[] {
     if (p.value && p['tag.tr']) warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
     const capsOf = (t: string | undefined, on: boolean) => (on && t ? t.toUpperCase() : t);
     for (const t of [capsOf(s.text, p['title.caps'] === '1'), p.sub, p.value, p.kicker]) unknownRuns(s.line, s.id, t);
-    for (const r of s.rows ?? []) for (const c of r.cells) unknownRuns(s.line, s.id, capsOf(c, isCard(s) && rowStyle(sc.look, r).caps === '1'));
+    for (const r of s.rows ?? []) r.cells.forEach((c, k) => unknownRuns(s.line, s.id, capsOf(c, k === 0 && isCard(s) && rowStyle(sc.look, r).caps === '1')));
     if (p.kicker && !isCard(s) && (s.text || p.sub)) {
       const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;
       if (s.h < need) warn(s.line, `the kicker and text of ${s.id} need ${need}pt of height; make it taller`);

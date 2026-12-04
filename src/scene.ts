@@ -31,6 +31,12 @@ export type Shape = Box & {
 // frame: a turned text's (rotate=) box before it turns; x, y, w and h are then the box around the turned text
 export type TextEl = Box & { id: string; line: number; style: string; p: Props; text: string; ax: number; ay: number; lines?: string[]; frame?: Box };
 
+/** Math.min(...xs) without a spread: NaN if any is NaN, Infinity for none. */
+export function minOf(xs: Iterable<number>): number {
+  let m = Infinity;
+  for (const x of xs) { if (Number.isNaN(x)) return NaN; if (x < m) m = x; }
+  return m;
+}
 /** Math.max(...xs) without a spread, which throws past ~120k values (a file is untrusted): NaN if any is NaN, -Infinity for none. */
 export function maxOf(xs: Iterable<number>): number {
   let m = -Infinity;
@@ -142,7 +148,7 @@ export function turnPt(p: Pt, c: Pt, deg: number): Pt {
 // The box around b once it is turned by deg about c.
 export function turnedBox(b: Box, c: Pt, deg: number): Box {
   const q = [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x, y: b.y + b.h }, { x: b.x + b.w, y: b.y + b.h }].map((p) => turnPt(p, c, deg));
-  const x0 = Math.min(...q.map((p) => p.x)), y0 = Math.min(...q.map((p) => p.y));
+  const x0 = minOf(q.map((p) => p.x)), y0 = minOf(q.map((p) => p.y));
   return { x: x0, y: y0, w: maxOf(q.map((p) => p.x)) - x0, h: maxOf(q.map((p) => p.y)) - y0 };
 }
 const mid = (b: Box): Pt => ({ x: cx(b), y: cy(b) });
@@ -959,7 +965,7 @@ export const MARGIN = 40;
 export function extent(shapes: Box[], texts: Box[], conns: Conn[]): Box {
   const boxes: Box[] = [...shapes, ...texts, ...conns.flatMap((c) => [...c.pts.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })), ...(c.label ? [c.label] : [])])];
   if (!boxes.length) return { x: 0, y: 0, w: 400, h: 240 };
-  const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
+  const x0 = minOf(boxes.map((b) => b.x)), y0 = minOf(boxes.map((b) => b.y));
   const x1 = maxOf(boxes.map((b) => b.x + b.w)), y1 = maxOf(boxes.map((b) => b.y + b.h));
   const x = Math.floor((x0 - MARGIN) / 4) * 4, y = Math.floor((y0 - MARGIN) / 4) * 4;
   return { x, y, w: Math.ceil((x1 + MARGIN) / 4) * 4 - x, h: Math.ceil((y1 + MARGIN) / 4) * 4 - y };

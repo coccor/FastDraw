@@ -1075,3 +1075,14 @@ test('page and box colours are no run names; a nearly solid chip is solid; the h
   const huge = buildScene(`t: text "${'a '.repeat(200000).trim()}" at 0,0 width=1\n`, look);
   assert.equal(huge.texts[0].lines!.length, 200000);
 });
+
+test('a chip is see-through only when the look resolves it under half opacity; a row value is read as written', () => {
+  const on = (chip: string) => legible(scene(`n: node "Deploy" at 40,40 200x64\nt: text "LIVE" at 176,56 style=badge-solid chip=${chip}\n`)).texts[0].p.color;
+  assert.equal(on('ink/0.9'), 'paper', 'nearly solid: the chip is the background');
+  assert.equal(on('ink/50%'), 'paper', 'a colour the look cannot read is passed on and counts as solid, as in Rust');
+  assert.notEqual(on('ink/0.2'), 'paper', 'see-through: judged against the box');
+  // a card row's value is drawn as written, so a mixed-case name there is reported
+  assert.equal(check(scene('c: node "Plan" at 40,40 200x80\n  | style=eyebrow "Tier" "{Badge: 3}"\n')).filter((i) => /drawn as written/.test(i.msg)).length, 1);
+  // {paper: …} gets its own reason
+  assert.match(check(scene('t: text "Deploy {paper: v2}" at 40,40\n')).map((i) => i.msg).join('\n'), /paper is the colour of the page or a box/);
+});

@@ -35,3 +35,9 @@ hp: node "Hot path" at 760,440 200x64 fill=ink title.color=paper
 text "12" at 916,456 style=badge
 text "word word word word word word word word word word word word word word word word" at 760,540 width=1000
 cc: node "POST {card: 4242} {CARD: 1}" at 520,600 200x48
+n9: node "Deploy" at 760,600 200x64
+text "LIVE" at 916,616 style=badge-solid chip=ink/0.9
+n5: node "Deploy" at 760,680 200x64
+text "LIVE" at 916,696 style=badge-solid chip=ink/50%
+n1: node "Deploy" at 760,760 200x64
+text "LIVE" at 916,776 style=badge-solid chip=ink/0.2
