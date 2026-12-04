@@ -326,7 +326,12 @@ export const movedLookUrl = (name: string): string | undefined =>
 /** A look named by its web address: an https address of a .look file. */
 export const isWebLook = (p: string | undefined): boolean => !!p && isWebUrl(p) && /^[^?#]*\.look(?:[?#]|$)/i.test(p);
 const bundledCache = new Map<string, Look>();
+// Names that shipped once and now mean another look: `reference` was diagram-design's palette, which is the
+// built-in look since 2026-12-04, and `reference-dark` its dark version, which is Night. They are not offered in
+// any menu; they only keep diagrams that name them drawing.
+const LOOK_ALIASES: Record<string, string | null> = { reference: null, 'reference-dark': 'night' };
 export function bundledLook(name: string): Look | null {
+  if (Object.hasOwn(LOOK_ALIASES, name)) return LOOK_ALIASES[name] === null ? defaultLook() : bundledLook(LOOK_ALIASES[name]!);
   if (!isBundledLook(name)) return null;
   let l = bundledCache.get(name);
   if (!l) bundledCache.set(name, (l = parseLook(BUNDLED_LOOKS[name]!, `${name} look`)));

@@ -943,6 +943,13 @@ pub fn is_bundled_look(p: &str) -> bool {
 /// A bundled look, parsed once and shared.
 pub fn bundled_look(name: &str) -> Option<Arc<Look>> {
     static CACHE: OnceLock<IndexMap<&'static str, Arc<Look>>> = OnceLock::new();
+    // names that shipped once and now mean another look (bundledLook's LOOK_ALIASES): `reference` is the
+    // built-in look since 2026-12-04, `reference-dark` is Night
+    match name {
+        "reference" => return Some(default_look()),
+        "reference-dark" => return bundled_look("night"),
+        _ => {}
+    }
     if !is_bundled_look(name) {
         return None;
     }

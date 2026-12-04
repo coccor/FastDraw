@@ -32,7 +32,8 @@ its own look. Diagrams written from them kept differing from diagram-design's: a
 skills installed still worked from FastDraw's guides, and copying diagram-design's rules across one at a
 time kept missing some. The owner chose to use diagram-design as it is, look included, and to keep as
 little of FastDraw's as possible. So the kind guides, `examples/kinds/`, `compare/kinds/` and the
-`reference` look are gone; the skill is diagram-design's; the built-in look and Night are its style
+`reference` look file are gone (a diagram that still says `look reference` draws in the built-in look,
+`reference-dark` in Night); the skill is diagram-design's; the built-in look and Night are its style
 guide in light and dark, with its arrowheads, leader dots, line hops (`hop=1`) and chart colours as look
 keys; and the old built-in look ships as `look classic`. `fastdraw guide` is now the language and the
 look format only, and `fastdraw guide list` says where choosing the kind went.

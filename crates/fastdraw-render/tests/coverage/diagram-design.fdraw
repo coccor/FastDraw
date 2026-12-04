@@ -6,6 +6,7 @@ c: focal "C" at 360,196
 s: security "WAF" at 360,360
 a.bottom -> b.top
 c.left -> 0,228 hop=1
+a.bottom -> b.top dash=2,2
 c.bottom -> s.top head=open head.len=8 head.width=6 head.size=1.2
 note: text "Never twice." at 560,120 style=note
 560,126 -> c.top style=leader
