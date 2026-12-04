@@ -1028,18 +1028,18 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
             let x = x2 - num(g(p, "cell.pad"), 12.0) - w;
             let y = r2(s.y + kh + (head_h - kh - h) / 2.0);
             out.push(format!(
-                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.8\"/>",
+                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" {} stroke-width=\"0.8\"/>",
                 n(x),
                 n(y),
                 n(w),
                 n(h),
-                col(look, Some(g(p, "tag.border").unwrap_or("muted/0.4")), None)
+                tag_paint(look, p, "tr")
             ));
             out.push(format!(
                 "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" {}>{}</text>",
                 n(x + w / 2.0),
                 n(r2(y + h / 2.0 + ta.size * 0.36)),
-                ta.a,
+                tag_ink(look, p, "tr", &ta.a),
                 esc(tr)
             ));
         }
@@ -1735,12 +1735,12 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         let t = text_attrs(look, p, "tag.", &td("mono", 7.0, 400.0, "muted"));
         let tw = tag_width(look, p);
         out.push(format!(
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.8\"/>",
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" {} stroke-width=\"0.8\"/>",
             n(s.x + tb.x),
             n(s.y + tb.y),
             n(tw),
             n(tb.h),
-            col(look, Some(g(p, "tag.border").unwrap_or("muted/0.4")), None)
+            tag_paint(look, p, "")
         ));
         out.push(format!(
             "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" {}>{}</text>",
@@ -2043,6 +2043,42 @@ fn draw_kicker(look: &Look, s: &Shape, tb: Option<&TagLayout>) -> String {
     )
 }
 
+/// A tag's box: no fill and a faint outline, or tag.fill= / tag.border=; a corner tag can have its own,
+/// tag.tr.fill= and tag.tr.border= (corner is tr, bl or br; "" for the tag in the top-left corner). (tagPaint)
+fn tag_paint(look: &Look, p: &Props, corner: &str) -> String {
+    let k = |x: &str| {
+        let own = if corner.is_empty() {
+            None
+        } else {
+            g(p, &format!("tag.{corner}.{x}"))
+        };
+        own.or_else(|| g(p, &format!("tag.{x}")))
+    };
+    let fill = k("fill");
+    format!(
+        "fill=\"{}\" stroke=\"{}\"",
+        if truthy(fill) && fill != Some("none") {
+            col(look, fill, None)
+        } else {
+            "none".to_string()
+        },
+        col(look, Some(k("border").unwrap_or("muted/0.4")), None)
+    )
+}
+
+/// A corner tag's text in its own colour, tag.tr.color= (tagInk).
+fn tag_ink(look: &Look, p: &Props, corner: &str, a: &str) -> String {
+    match g(p, &format!("tag.{corner}.color")).filter(|c| !c.is_empty()) {
+        // a replacer function, never a replacement string: "$'" and "$`" in a colour from the file must stay plain text
+        Some(c) => replace_first(
+            fill_re(),
+            a,
+            &format!("fill=\"{}\"", col(look, Some(c), None)),
+        ),
+        None => a.to_string(),
+    }
+}
+
 // tag.tr=, tag.bl= and tag.br=: more corner tags, at the top right and the bottom corners (cornerTags).
 fn corner_tags(look: &Look, s: &Shape) -> Vec<String> {
     let p = &s.p;
@@ -2065,18 +2101,18 @@ fn corner_tags(look: &Look, s: &Shape) -> Vec<String> {
             s.y + s.h - 8.0 - h
         };
         out.push(format!(
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.8\"/>",
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2\" {} stroke-width=\"0.8\"/>",
             n(x),
             n(y),
             n(w),
             n(h),
-            col(look, Some(g(p, "tag.border").unwrap_or("muted/0.4")), None)
+            tag_paint(look, p, corner)
         ));
         out.push(format!(
             "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" {}>{}</text>",
             n(x + w / 2.0),
             n(r2(y + h / 2.0 + t.size * 0.36)),
-            t.a,
+            tag_ink(look, p, corner, &t.a),
             esc(v)
         ));
     }
@@ -3177,6 +3213,46 @@ fn draw_label(look: &Look, c: &Conn) -> String {
     )
 }
 
+/// label.start= and label.end=: plain text beside the ends, in the label's type and colour (drawEnds)
+fn draw_ends(look: &Look, c: &Conn) -> String {
+    let p = &c.p;
+    let fill = col(
+        look,
+        Some(g(p, "label.color").or(g(p, "stroke")).unwrap_or("muted")),
+        None,
+    );
+    let weight = num(g(p, "label.weight"), 400.0);
+    c.ends
+        .iter()
+        .map(|l| {
+            format!(
+                "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" font-family=\"{}\" font-size=\"{}\" fill=\"{fill}\"{}{}{}>{}</text>",
+                n(r2(l.cx)),
+                n(r2(l.baseline)),
+                fam(look, Some(&l.font)),
+                n(l.size),
+                if weight != 400.0 {
+                    format!(" font-weight=\"{}\"", n(weight))
+                } else {
+                    String::new()
+                },
+                if g(p, "label.italic") == Some("1") {
+                    " font-style=\"italic\""
+                } else {
+                    ""
+                },
+                if nz(l.spacing) {
+                    format!(" letter-spacing=\"{}\"", n(r2(l.spacing * l.size)))
+                } else {
+                    String::new()
+                },
+                esc(&l.text)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn draw_text(look: &Look, t: &TextEl) -> String {
     let a = text_attrs(look, &t.p, "", &td("sans", 12.0, 400.0, "ink"));
     // a text box (width=) draws its wrapped lines at its left edge, middle or right edge (align=)
@@ -3801,6 +3877,11 @@ pub fn render_body(sc: &Scene, background: bool) -> String {
             out.push(faded(&c.p, draw_label(look, c)));
         }
     }
+    for c in &under {
+        if !c.ends.is_empty() {
+            out.push(faded(&c.p, draw_ends(look, c)));
+        }
+    }
     for s in &sc.shapes {
         if !s.back {
             out.push(faded(&s.p, turned(s, draw_shape(&mut cx, look, s))));
@@ -3812,6 +3893,11 @@ pub fn render_body(sc: &Scene, background: bool) -> String {
     for c in &over {
         if c.label.is_some() {
             out.push(faded(&c.p, draw_label(look, c)));
+        }
+    }
+    for c in &over {
+        if !c.ends.is_empty() {
+            out.push(faded(&c.p, draw_ends(look, c)));
         }
     }
     for t in &sc.texts {

@@ -97,7 +97,8 @@ impl Side {
     }
 }
 
-/// `style` is the key written in the legend statement: a style name, or swatch.colour / dot.colour / line.colour.
+/// `style` is the key written in the legend statement: a style name, swatch.colour / dot.colour / line.colour /
+/// box.colour / ring.colour / dash.colour, or like.id (a sample drawn like that shape or line).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegendItem {
     pub style: String,
@@ -296,6 +297,8 @@ pub struct Conn {
     pub curve: bool,
     pub text: Option<String>,
     pub label: Option<Label>,
+    /// label.start= and label.end=: a short text beside each end
+    pub ends: Vec<Label>,
 }
 
 #[derive(Debug, Clone)]
@@ -897,6 +900,63 @@ pub fn point_along(c: &Conn, v: f64) -> Pt {
     }
 }
 
+/// label.start= and label.end=: a short text beside each end of the line (a cardinality, a port number), above an
+/// end that runs level and right of one that runs upright; label.ends.side=below or left puts both on the other side.
+pub fn end_labels(c: &Conn) -> Vec<Label> {
+    let prop = |k: &str| c.p.get(k).map(String::as_str);
+    let size = num(prop("label.size"), 8.0);
+    let spacing = num(prop("label.spacing"), 0.08);
+    let font = prop("label.font").unwrap_or("mono").to_string();
+    let flip = matches!(prop("label.ends.side"), Some("below" | "left"));
+    let h = size + 4.0;
+    let n = c.pts.len();
+    let mut out = Vec::new();
+    if n < 2 {
+        return out;
+    }
+    for (k, p, q) in [
+        ("label.start", c.pts[0], c.pts[1]),
+        ("label.end", c.pts[n - 1], c.pts[n - 2]),
+    ] {
+        let Some(v) = prop(k).filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        let text = if prop("label.caps") == Some("0") {
+            v.to_string()
+        } else {
+            v.to_uppercase()
+        };
+        let w = text_width(&text, size, &font, 400.0, spacing).ceil();
+        let (dx, dy) = (q.x - p.x, q.y - p.y);
+        // 8 along the line from the end, clear of its marker, and 4 off the line
+        let level = dx.abs() >= dy.abs();
+        let side = |f: bool| if f { 1.0 } else { -1.0 };
+        let cx = round(if level {
+            p.x + js::sign(dx) * (8.0 + w / 2.0)
+        } else {
+            p.x + side(!flip) * (6.0 + w / 2.0)
+        });
+        let cy = round(if level {
+            p.y + side(flip) * (4.0 + h / 2.0)
+        } else {
+            p.y + js::sign(dy) * (8.0 + h / 2.0)
+        });
+        out.push(Label {
+            x: cx - w / 2.0,
+            y: cy - h / 2.0,
+            w,
+            h,
+            text,
+            cx,
+            baseline: cy + h / 2.0 - 3.0,
+            size,
+            spacing,
+            font: font.clone(),
+        });
+    }
+    out
+}
+
 pub fn make_label(c: &Conn, avoid: &[Rect]) -> Option<Label> {
     let ctext = c.text.as_deref().filter(|t| !t.is_empty())?;
     let prop = |k: &str| c.p.get(k).map(String::as_str);
@@ -1465,10 +1525,14 @@ pub fn parse_end(raw: &str) -> Option<End> {
 
 // ---- buildScene ---------------------------------------------------------------------------------------------------
 
-/// A legend with no size of its own, laid out once the content's width is known (the TypeScript's `legends` closures).
+/// A legend, laid out once the whole file is read (the TypeScript's `legends` closures): like.id can name an element
+/// written after it, and one with no size of its own is as wide as the content.
 struct LegendSpec {
     /// the legend's index in `shapes`
     shape: usize,
+    line: u32,
+    /// the width it was given, if any
+    sized: Option<f64>,
     /// every style="label" pair of the statement
     entries: Vec<(String, String)>,
     fs: f64,
@@ -1476,12 +1540,20 @@ struct LegendSpec {
     titled: bool,
 }
 
-/// `/^(swatch|dot|line)\.(.+)$/`: a legend entry for something that is not a style of the look.
+/// `/^(swatch|dot|line|box|ring|dash)\.(.+)$/`: a legend entry for something that is not a style of the look.
 fn adhoc(k: &str) -> Option<(&str, &str)> {
     static ADHOC: OnceLock<Regex> = OnceLock::new();
-    let m = re(&ADHOC, r"^(swatch|dot|line)\.(.+)$").captures(k)?;
+    let m = re(&ADHOC, r"^(swatch|dot|line|box|ring|dash)\.(.+)$").captures(k)?;
     Some((m.get(1).unwrap().as_str(), m.get(2).unwrap().as_str()))
 }
+
+/// `/^like\.(.+)$/`: a legend entry drawn as the shape or line with that id is drawn.
+fn like_of(k: &str) -> Option<&str> {
+    k.strip_prefix("like.").filter(|id| !id.is_empty())
+}
+
+/// A like.id entry, resolved: the sample's kind, its width and the properties it is drawn with.
+type Liked = HashMap<String, (Kind, f64, Props)>;
 
 fn props(p: &[(&str, &str)]) -> Props {
     p.iter()
@@ -1522,7 +1594,7 @@ fn text_rect(t: &TextEl) -> Rect {
 }
 
 /// The legend's layout at width `w_total`: its entries in rows, the legend's size following them.
-fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64) {
+fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64, liked: &Liked) {
     let items: Vec<LegendItem> = lg
         .entries
         .iter()
@@ -1536,8 +1608,12 @@ fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64) {
                 sample,
                 props,
             };
+            if let Some((kind, sample, p)) = liked.get(k) {
+                return item(*kind, *sample, Some(p.clone()));
+            }
             if let Some((what, c)) = adhoc(k) {
-                // an entry for something that is not a style of the look: a colour swatch, a dot or a line
+                // an entry for something that is not a style of the look: a colour swatch, a dot or a line, filled
+                // or outlined (box, ring), or a dashed line
                 if what == "line" {
                     return item(
                         Kind::Line,
@@ -1545,18 +1621,36 @@ fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64) {
                         Some(props(&[("stroke", c), ("sw", "1.6"), ("head", "none")])),
                     );
                 }
+                if what == "dash" {
+                    return item(
+                        Kind::Line,
+                        28.0,
+                        Some(props(&[
+                            ("stroke", c),
+                            ("sw", "1.6"),
+                            ("head", "none"),
+                            ("dash", "4,3"),
+                        ])),
+                    );
+                }
                 return item(
                     Kind::Shape,
                     14.0,
-                    Some(if what == "dot" {
-                        props(&[("shape", "dot"), ("fill", c), ("stroke", "none")])
-                    } else {
-                        props(&[
+                    Some(match what {
+                        "dot" => props(&[("shape", "dot"), ("fill", c), ("stroke", "none")]),
+                        "ring" => props(&[("shape", "dot"), ("fill", "none"), ("stroke", c)]),
+                        "box" => props(&[
+                            ("shape", "rect"),
+                            ("fill", "none"),
+                            ("stroke", c),
+                            ("radius", "2"),
+                        ]),
+                        _ => props(&[
                             ("shape", "rect"),
                             ("fill", c),
                             ("stroke", "none"),
                             ("radius", "2"),
-                        ])
+                        ]),
                     }),
                 );
             }
@@ -1925,6 +2019,7 @@ impl Builder {
             ushape: false,
             text,
             label: None,
+            ends: Vec::new(),
             p,
         });
     }
@@ -2560,25 +2655,35 @@ impl Builder {
         let entries: Vec<(String, String)> = over
             .iter()
             .filter(|(k, _)| {
-                *k != "style" && (self.look.styles.contains_key(*k) || adhoc(k).is_some())
+                *k != "style"
+                    && (self.look.styles.contains_key(*k)
+                        || adhoc(k).is_some()
+                        || like_of(k).is_some())
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
+        for (k, _) in &entries {
+            if let Some((what @ ("swatch" | "dot"), "paper")) = adhoc(k) {
+                let outline = if what == "dot" { "ring" } else { "box" };
+                self.warn(
+                    line,
+                    format!("{k} is filled with the colour of the page, so it cannot be seen; {outline}.ink draws an outline instead"),
+                );
+            }
+        }
         let prop = |k: &str| sh.p.get(k).map(String::as_str);
         let empty = entries.is_empty();
+        // every legend is laid out once the whole file is read, so like.id can name an element written after it
         let lg = LegendSpec {
             shape: self.shapes.len(),
+            line,
+            sized: if sized { Some(sh.w) } else { None },
             entries,
             fs: num(prop("item.size"), 8.5),
             font: prop("item.font").unwrap_or("sans").to_string(),
             titled: prop("title").unwrap_or("none") != "none",
         };
-        if sized {
-            let w = sh.w;
-            lay_out_legend(&self.look, sh, &lg, w);
-        } else {
-            self.legends.push(lg);
-        }
+        self.legends.push(lg);
         if empty {
             self.warn(line, "this legend has no entries; add style=\"what it means\" for each style, e.g. focal=\"The main service\"".into());
         }
@@ -2587,7 +2692,53 @@ impl Builder {
     /// The legends with no size of their own: as wide as the rest of the drawing, measured from the legend's own
     /// left edge.
     fn lay_out_legends(&mut self) {
-        for lg in std::mem::take(&mut self.legends) {
+        for mut lg in std::mem::take(&mut self.legends) {
+            // like.id: a sample drawn as that line or shape is drawn, dash, outline and all
+            let mut liked: Liked = HashMap::new();
+            for (k, _) in &lg.entries {
+                let Some(id) = like_of(k) else { continue };
+                if let Some(c) = self.conns.iter().find(|c| c.id == id) {
+                    // the sample is a short straight line, so the line's route does not apply; its head is the one it draws
+                    let mut p = c.p.clone();
+                    p.shift_remove("route");
+                    let head = if c.head {
+                        c.head_m.clone()
+                    } else {
+                        "none".to_string()
+                    };
+                    p.insert("head".to_string(), head);
+                    liked.insert(k.clone(), (Kind::Line, 28.0, p));
+                } else if let Some(s) = self
+                    .shapes
+                    .iter()
+                    .enumerate()
+                    .find(|(i, s)| s.id == id && *i != lg.shape)
+                    .map(|(_, s)| s)
+                    .filter(|s| s.shape != "legend")
+                {
+                    let shape = match s.shape.as_str() {
+                        "ellipse" => "dot",
+                        "diamond" => "diamond",
+                        _ => "rect",
+                    };
+                    let mut p = s.p.clone();
+                    p.insert("shape".to_string(), shape.to_string());
+                    let sample = if shape == "diamond" { 22.0 } else { 14.0 };
+                    liked.insert(k.clone(), (Kind::Shape, sample, p));
+                } else {
+                    let msg = format!(
+                        "{k}: there is no shape or line with the id \"{id}\" for this legend entry to copy"
+                    );
+                    self.warn(lg.line, msg);
+                }
+            }
+            lg.entries
+                .retain(|(k, _)| like_of(k).is_none() || liked.contains_key(k));
+            if let Some(w) = lg.sized {
+                let sh = &mut self.shapes[lg.shape];
+                lay_out_legend(&self.look, sh, &lg, w, &liked);
+                continue;
+            }
             let rights: Vec<f64> = self
                 .shapes
                 .iter()
@@ -2608,7 +2759,7 @@ impl Builder {
             } else {
                 js::max(200.0, round((max_of(rights) - sh.x) / 4.0) * 4.0)
             };
-            lay_out_legend(&self.look, sh, &lg, w);
+            lay_out_legend(&self.look, sh, &lg, w, &liked);
         }
     }
 
@@ -3319,6 +3470,7 @@ impl<'s> Resolver<'s> {
             .map(footprint)
             .collect();
         c.label = make_label(c, &avoid);
+        c.ends = end_labels(c);
         self.done.insert(ci);
     }
 

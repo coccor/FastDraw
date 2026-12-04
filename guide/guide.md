@@ -69,6 +69,7 @@ Text properties a shape understands (if the look's style supports them):
 | `sub="..."` | a second, smaller line under the main text (`\n` for more lines) |
 | `tag="API"` | a 3–4 letter marker in the top-left corner |
 | `tag.tr="v2"` | another marker, top right; `tag.bl=` and `tag.br=` for the bottom corners |
+| `tag.fill=accent` | fills the markers, for a coloured type chip; `tag.border=` and `tag.color=` set the outline and text. One corner can have its own: `tag.tr.fill=`, `tag.tr.border=`, `tag.tr.color=` |
 | `kicker="ValidationJob · every 5 min"` | a small caps line at the top left; the main text centres under it |
 | `value="p95 2d"` | a figure or note at the right end of the main text's first line |
 | `ghost="01"` | a large faint number in the bottom-right corner |
@@ -278,6 +279,8 @@ Routing: arrows turn at right angles with rounded corners, and go around a box t
 
 Labels are drawn in small caps on a paper-coloured patch, above a horizontal line or to the right of a vertical one, at the middle of the longest segment. Keep them to about 14 characters. To move one: `lside=below` (or `left` for vertical lines), or `lpos=x,y` (centre x, text baseline y; the default baseline is 10pt above a horizontal line, or 18pt below it with `lside=below`). `label.caps=0` keeps the label's own letter case, for paths and header names.
 
+`label.start="1"` and `label.end="N"` write a short text beside each end of a line, for a cardinality or a port number: above an end that runs level, to the right of one that runs upright, 8pt along from the end. `label.ends.side=below` (or `left`) puts both on the other side. They take the label's type and colour (`label.size=`, `label.caps=0`, `label.color=`).
+
 ### Text
 
 `text "words" at x,y style=name` — `at` is the left end of the text baseline. `anchor=middle` or `anchor=end` changes that. `width=240` makes the text a box: `at` is the left end of its first line, the words wrap to the width, and `align=center` or `align=right` lines them up in it. `rotate=-90` turns the text to read upwards about its `at` point (`rotate=90`: downwards), for a label along a vertical axis; any other angle in degrees turns it that far clockwise. Overrides: `size=`, `color=`, `weight=`, `font=sans|mono|serif`, `italic=1` (only where the font has an italic face; the bundled sans and mono do not, the serif does).
@@ -299,7 +302,8 @@ legend at 40,404 focal="The service this is about" store="Holds data" primary="M
 - Each `style="what it means"` pair is an entry, in the order written. Use only the styles the diagram uses.
 - It is as wide as the rest of the drawing: from its x to the right edge of everything else. Give `WxH` to set another width (the height is always worked out).
 - `title="Key"` changes the heading; `title=none` removes it.
-- For a mark that is not a style of the look, write `swatch.COLOUR="meaning"` (a small filled square), `dot.COLOUR="meaning"` or `line.COLOUR="meaning"`, where COLOUR is a colour name from the look or a hex colour, optionally with a tint (`swatch.muted/0.2="Flow"`, `swatch.#4a7c59="Stream"`): `legend at 40,400 dot.accent="Shipped" swatch.muted="Planned" line.link="Depends on"`.
+- For a mark that is not a style of the look, write `swatch.COLOUR="meaning"` (a small filled square), `dot.COLOUR="meaning"` or `line.COLOUR="meaning"`, where COLOUR is a colour name from the look or a hex colour, optionally with a tint (`swatch.muted/0.2="Flow"`, `swatch.#4a7c59="Stream"`): `legend at 40,400 dot.accent="Shipped" swatch.muted="Planned" line.link="Depends on"`. `box.COLOUR=` and `ring.COLOUR=` draw the square and the dot as outlines, and `dash.COLOUR=` a dashed line.
+- `like.ID="meaning"` draws the entry as the element with that id is drawn, with its colours, dash and arrowhead: `like.repl="Replication"` for a line `repl: a -> b style=primary dash=4,3`, or `like.admin="Admin only"` for a dashed zone. Use it when an element changes its style's look on the statement.
 - Put it 24pt under the lowest element.
 
 ### Drawing what has no style

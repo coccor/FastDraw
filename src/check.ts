@@ -227,6 +227,10 @@ export function check(sc: Scene): Issue[] {
       }
     }
     const first = c.pts[0], last = c.pts[c.pts.length - 1];
+    for (const e of c.ends ?? []) {
+      const s = front.find((o) => !tiny(o) && !isLine(o) && meets(e, 0, o, 1));
+      if (s) warn(c.line, `the end label "${e.text}" of ${name(c)} collides with ${s.id}; put the end labels on the other side of the line with label.ends.side=below (left on an upright end), or move things apart`);
+    }
     const l = c.label;
     if (!l) continue;
     for (const s of front) if (!tiny(s) && !isLine(s) && meets(l, 0, s, 1)) warn(c.line, `label "${l.text}" of ${name(c)} collides with ${s.id}; shorten it, move things apart, or place it with lpos=x,y or lside=below|left`);

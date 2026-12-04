@@ -16,7 +16,8 @@ import { FONT_WIDTHS, WIDTH_CHARS } from './fontWidths.ts';
 export type Pt = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
 export type Side = 'top' | 'bottom' | 'left' | 'right';
-// style is the key written in the legend statement: a style name, or swatch.colour / dot.colour / line.colour
+// style is the key written in the legend statement: a style name, swatch.colour / dot.colour / line.colour /
+// box.colour / ring.colour / dash.colour, or like.id (a sample drawn like that shape or line)
 export type LegendItem = { style: string; kind: Kind; label: string; x: number; baseline: number; sample: number; props?: Props };
 // One row of a table box. y and h are filled in by the layout; a 'rule' row is a dividing line with no height.
 // On a chart a row is one series: id is its kind (bars, line, area, dots), cells[0] its name, vals its numbers.
@@ -78,6 +79,7 @@ export type Conn = {
   a: End; b: End; pts: Pt[]; head: boolean; tail: boolean; headM: string; tailM: string; ortho: boolean; ushape: boolean;
   curve: boolean; // route=curve: pts holds the smooth line as many short steps
   text?: string; label?: Label;
+  ends?: Label[]; // label.start= and label.end=: a short text beside each end
 };
 export type Scene = {
   // the picture's extent: everything drawn, plus a margin all round (there is no fixed page)
@@ -286,6 +288,26 @@ export function pointAlong(c: Conn, v: number): Pt {
   }
   const f = Math.min(Math.max(v, 0), 1);
   return { x: Math.round(first.x + (last.x - first.x) * f), y: Math.round(first.y + (last.y - first.y) * f) };
+}
+
+// label.start= and label.end=: a short text beside each end of the line (a cardinality, a port number), above an end
+// that runs level and right of one that runs upright; label.ends.side=below or left puts both on the other side.
+export function endLabels(c: Conn): Label[] | undefined {
+  const size = num(c.p['label.size'], 8), spacing = num(c.p['label.spacing'], 0.08), font = c.p['label.font'] ?? 'mono';
+  const flip = c.p['label.ends.side'] === 'below' || c.p['label.ends.side'] === 'left', h = size + 4, n = c.pts.length;
+  const out: Label[] = [];
+  for (const [k, P, Q] of [['label.start', c.pts[0], c.pts[1]], ['label.end', c.pts[n - 1], c.pts[n - 2]]] as const) {
+    const v = c.p[k];
+    if (!v || n < 2) continue;
+    const text = c.p['label.caps'] === '0' ? v : v.toUpperCase();
+    const w = Math.ceil(textWidth(text, size, font, 400, spacing)), dx = Q.x - P.x, dy = Q.y - P.y;
+    // 8 along the line from the end, clear of its marker, and 4 off the line
+    const level = Math.abs(dx) >= Math.abs(dy);
+    const cx = Math.round(level ? P.x + Math.sign(dx) * (8 + w / 2) : P.x + (flip ? -1 : 1) * (6 + w / 2));
+    const cy = Math.round(level ? P.y + (flip ? 1 : -1) * (4 + h / 2) : P.y + Math.sign(dy) * (8 + h / 2));
+    out.push({ text, cx, baseline: cy + h / 2 - 3, x: cx - w / 2, y: cy - h / 2, w, h, size, spacing, font });
+  }
+  return out.length ? out : undefined;
 }
 
 export function makeLabel(c: Conn, avoid: Box[] = []): Label | undefined {
@@ -708,18 +730,45 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     }
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry
-      const adhoc = (k: string) => /^(swatch|dot|line)\.(.+)$/.exec(k);
-      const entries = Object.entries(over).filter(([k]) => k !== 'style' && (look.styles.has(k) || adhoc(k)));
+      const adhoc = (k: string) => /^(swatch|dot|line|box|ring|dash)\.(.+)$/.exec(k);
+      const like = (k: string) => /^like\.(.+)$/.exec(k);
+      let entries = Object.entries(over).filter(([k]) => k !== 'style' && (look.styles.has(k) || adhoc(k) || like(k)));
+      for (const [k] of entries) {
+        const m = adhoc(k);
+        if (m && (m[1] === 'swatch' || m[1] === 'dot') && m[2] === 'paper') warn(st.line, `${k} is filled with the colour of the page, so it cannot be seen; ${m[1] === 'dot' ? 'ring' : 'box'}.ink draws an outline instead`);
+      }
+      // like.id: a sample drawn as that shape or line is drawn, dash, outline and all, found once every element is read
+      const liked = new Map<string, { kind: Kind; sample: number; props: Props }>();
+      const resolveLikes = () => {
+        for (const [k] of entries) {
+          const m = like(k);
+          if (!m) continue;
+          const c = conns.find((o) => o.id === m[1]), s = shapes.find((o) => o.id === m[1] && o !== sh);
+          if (c) {
+            // the sample is a short straight line, so the line's route does not apply; its head is the one it draws
+            const { route: _route, ...rest } = c.p;
+            liked.set(k, { kind: 'line', sample: 28, props: { ...rest, head: c.head ? c.headM : 'none' } });
+          } else if (s && s.shape !== 'legend') {
+            const shape = s.shape === 'ellipse' ? 'dot' : s.shape === 'diamond' ? 'diamond' : 'rect';
+            liked.set(k, { kind: 'shape', sample: shape === 'diamond' ? 22 : 14, props: { ...s.p, shape } });
+          } else warn(st.line, `${k}: there is no shape or line with the id "${m[1]}" for this legend entry to copy`);
+        }
+        entries = entries.filter(([k]) => !like(k) || liked.has(k));
+      };
       const fs = num(p['item.size'], 8.5), font = p['item.font'] ?? 'sans';
       const titled = (p.title ?? 'none') !== 'none';
       const layout = (W: number) => {
       const items: LegendItem[] = entries.map(([k, label]): LegendItem => {
+        const lk = liked.get(k);
+        if (lk) return { style: k, kind: lk.kind, label, x: 0, baseline: 0, sample: lk.sample, props: lk.props };
         const m = adhoc(k);
         if (m) {
-          // an entry for something that is not a style of the look: a colour swatch, a dot or a line
+          // an entry for something that is not a style of the look: a colour swatch, a dot or a line, filled or
+          // outlined (box, ring), or a dashed line
           const c = m[2];
-          if (m[1] === 'line') return { style: k, kind: 'line', label, x: 0, baseline: 0, sample: 28, props: { stroke: c, sw: '1.6', head: 'none' } };
-          return { style: k, kind: 'shape', label, x: 0, baseline: 0, sample: 14, props: m[1] === 'dot' ? { shape: 'dot', fill: c, stroke: 'none' } : { shape: 'rect', fill: c, stroke: 'none', radius: '2' } };
+          if (m[1] === 'line' || m[1] === 'dash') return { style: k, kind: 'line', label, x: 0, baseline: 0, sample: 28, props: { stroke: c, sw: '1.6', head: 'none', ...(m[1] === 'dash' ? { dash: '4,3' } : {}) } };
+          const props: Props = m[1] === 'dot' ? { shape: 'dot', fill: c, stroke: 'none' } : m[1] === 'ring' ? { shape: 'dot', fill: 'none', stroke: c } : m[1] === 'box' ? { shape: 'rect', fill: 'none', stroke: c, radius: '2' } : { shape: 'rect', fill: c, stroke: 'none', radius: '2' };
+          return { style: k, kind: 'shape', label, x: 0, baseline: 0, sample: 14, props };
         }
         const st = look.styles.get(k)!;
         const sample = st.kind === 'line' ? 28 : st.kind === 'text' ? 16 : st.props.shape === 'diamond' ? 22 : 14;
@@ -742,7 +791,10 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       sh.w = W; sh.h = (titled ? 40 : 20) + (rows.length - 1) * 20 + 12;
       sh.legend = items;
       };
-      if (size0) layout(sh.w); else legends.push(() => {
+      // every legend is laid out once the whole file is read, so like.id can name an element written after it
+      if (size0) legends.push(() => { resolveLikes(); layout(sh.w); });
+      else legends.push(() => {
+        resolveLikes();
         // as wide as the rest of the drawing, measured from the legend's own left edge
         const rights = [...shapes.filter((o) => o.shape !== 'legend').map((o) => o.x + o.w), ...texts.map((t) => t.x + t.w),
           ...conns.flatMap((c) => [c.a, c.b].filter((e) => e.kind === 'point').map((e) => e.pt.x))]; // rules and axes drawn between free points
@@ -936,6 +988,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       }
       if (c.ortho) for (let i = 0; i < c.pts.length - 1; i++) taken.push([c.pts[i], c.pts[i + 1]]);
       c.label = makeLabel(c, shapes.filter((o) => !o.back && o.shape !== 'legend').map(footprint));
+      c.ends = endLabels(c);
       done.add(c);
     }
   };
