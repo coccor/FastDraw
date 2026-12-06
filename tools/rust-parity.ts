@@ -279,6 +279,15 @@ write('looks/index.json', lookIndex);
 // cases
 type Case = { id: string; file: string; input: string; dark: boolean; noFile: boolean; lookPath: string | null };
 const manifest: Case[] = [];
+// an element that repeats an attribute is not valid XML: resvg, browsers loading it as an image and the Worker's
+// README images all refuse it, while the editor's innerHTML lets it through, so nothing else would show it
+const repeated: string[] = [];
+function seeAttrs(id: string, svg: string): void {
+  for (const tag of svg.match(/<[A-Za-z][^>]*>/g) ?? []) {
+    const names = [...tag.matchAll(/\s([A-Za-z_:][-\w:.]*)="/g)].map((m) => m[1]);
+    if (new Set(names).size !== names.length) repeated.push(`${id}: ${tag.slice(0, 160)}`);
+  }
+}
 const share: { name: string; text: string; look: Shared['look'] | null; decoded: Shared | null }[] = [];
 for (const file of [...filesUnder('.fdraw'), ...filesUnder('.fdraw', [GEN_DIR])]) {
   const abs = join(root, file);
@@ -294,8 +303,10 @@ for (const file of [...filesUnder('.fdraw'), ...filesUnder('.fdraw', [GEN_DIR])]
     const p = lookPath(c.input);
     const lookText = c.noFile ? null : readLookText(abs, p);
     write(`scenes/${caseKey(c.id)}.json`, sceneOut(sc));
+    const svg = renderSvg(sc);
+    seeAttrs(c.id, svg);
     write(`drawings/${caseKey(c.id)}.json`, {
-      svg: renderSvg(sc),
+      svg,
       issues: sc.issues.filter((i) => i.level !== 'hint').map(issueOut),
       paper: color(sc.look, sc.look.canvas.paper ?? 'paper'),
       bounds: [sc.x, sc.y, sc.w, sc.h],
@@ -328,6 +339,10 @@ const colors: { look: string; v: string | null; over: string | null; out: string
 for (const [name, look] of COLOR_LOOKS) for (const v of COLOR_INPUTS) for (const over of COLOR_OVERS) colors.push({ look: name, v: v ?? null, over: over ?? null, out: color(look, v, over) });
 write('colors.json', colors);
 
+if (repeated.length) {
+  console.error(`${repeated.length} element(s) repeat an attribute, which is not valid XML:\n${repeated.slice(0, 20).join('\n')}`);
+  process.exit(1);
+}
 write('manifest.json', manifest);
 write('share.json', share);
 console.log(`${manifest.length} cases, ${lookIndex.length} looks, ${share.length} share fixtures in ${((performance.now() - started) / 1000).toFixed(1)} s -> ${repoRel(out)}`);

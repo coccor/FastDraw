@@ -312,7 +312,7 @@ Some parts of a diagram have no style of their own. Draw them this way:
 
 - **A lane, band, column or phase:** a `rect` with `radius=0 layer=back fill=ink/0.03 stroke=none`, or a `zone` with `title.align=left`; its dividers are `--` lines with `style=rule`, its name free text.
 - **A zone caption set into the zone's border:** `title.dy=-8` on the zone, with `title.align=left` for the corner.
-- **A sequence fragment (alt, opt, loop):** a `zone` for the frame, a 40x16 `rect` with `fill=paper` for the operator tab, the guard as `small` text, and a `--` divider with `dash=4,3 layer=back`.
+- **A sequence fragment (alt, opt, loop):** a `zone` for the frame, a 40x16 `rect` with `fill=paper title.font=mono title.size=8 title.weight=500` for the operator tab (56 wide for a word of six letters or more, such as `critical`), the guard as `small` text, and a `--` divider with `dash=4,3 layer=back`. Give the lifelines `layer=back` too, so `check` does not report them passing through the tab.
 - **Start and end states:** a 12x12 `ellipse` with `fill=ink`; for the end, a 16x16 ring (`fill=none stroke=ink`) with a 10x10 dot in it, both `overlap=ok`.
 - **Tree and org chart lines:** `parent.bottom@0.5 -- child.top route=ortho`, so the lines share a trunk instead of fanning out.
 - **A Gantt bar:** a `rect` at x = axis start + time × pitch. `chart` bars stand upright only.

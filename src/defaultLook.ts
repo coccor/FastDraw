@@ -45,7 +45,7 @@ style external extends node fill=muted/0.10 stroke=soft tag.color=soft tag.borde
 style optional extends node fill=ink/0.02 stroke=ink/0.20 dash=4,3 tag.color=soft tag.border=ink/0.22
     use="optional or asynchronous participant"
 style security extends node fill=accent/0.05 stroke=accent/0.5 dash=4,4 tag.color=accent tag.border=accent/0.5
-    use="a security control or trust boundary"
+    use="a security control, such as a WAF or a gateway"
 style sticky extends node size=120x120 fill=#fdf0a6 stroke=ink/0.25 tag.color=ink tag.border=ink/0.3
     use="a yellow sticky note: an idea, comment or open question"
 style sticky-orange extends sticky fill=#fdd8b8 use="an orange sticky note: a risk or issue"

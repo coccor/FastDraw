@@ -33,7 +33,7 @@ change in the crate, in the same pull request; CI fails otherwise. With Rust (st
 ```
 npm run rust:data     # regenerate crates/fastdraw-render/data/ (never edit it by hand); commit what changes
 npm run rust:cases    # regenerate crates/fastdraw-render/tests/geometry.json
-npm run rust:parity   # the TypeScript's answers for every parity case, in target/parity/
+npm run rust:parity   # the TypeScript's answers for every parity case, in target/parity/; fails if an SVG element repeats an attribute
 cargo test --release  # the crate's tests, and its answers compared with target/parity/
 npm run rust:parity -- --check-links  # after cargo test: the crate's share links decode to the same diagrams
 ```
@@ -76,6 +76,6 @@ A new language feature also needs a case in `crates/fastdraw-render/tests/covera
 | `crates/fastdraw-render/` | The renderer as a Rust crate, checked against the TypeScript by `tools/rust-parity.ts` |
 | `examples/` | Diagrams written by agents from the guides, and looks used in tests |
 | `compare/` | Renders next to the diagram-design originals, plus editor screenshots |
-| `fonts/` | Geist, Geist Mono and Libre Caslon Display (the built-in look), Newsreader, Libre Franklin and Instrument Serif (SIL Open Font License, texts included) |
+| `fonts/` | Geist, Geist Mono and Instrument Serif (the built-in look), Libre Caslon Display (the classic look), Newsreader, Libre Franklin and Sketch Hand (SIL Open Font License, texts included) |
 | `assets/` | The icon, the diagrams shown in the README with their sources, the gallery renders and the editor screenshot |
 | `test/`, `e2e/` | Core tests and editor tests |

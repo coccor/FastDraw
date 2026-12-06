@@ -370,7 +370,7 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
     // series="a,b,c": the look's colours for the series in order, in place of the built-in list
     let palette: Vec<&str> = g(p, "series")
         .map(|v| {
-            v.split(|ch: char| ch == ',' || ch.is_whitespace())
+            v.split(|ch: char| ch == ',' || js::is_js_space(ch))
                 .filter(|x| !x.is_empty())
                 .collect()
         })

@@ -690,10 +690,15 @@ fn outline_plain(s: &Shape, attrs: &str) -> String {
         };
         let full = (a1 - a0).abs() >= 360.0;
         let mut d = format!("M {} {}", pt(a0, 1.0), sweep(1.0, a0, a1));
+        // an open arc ends round; cap=round already in attrs would be written twice, which is invalid XML
         if open {
             return format!(
                 "<path d=\"{d}\" {} stroke-linecap=\"round\"/>",
-                replace_first(fill_re(), attrs, "fill=\"none\"")
+                replace_first(fill_re(), attrs, "fill=\"none\"").replacen(
+                    " stroke-linecap=\"round\"",
+                    "",
+                    1
+                )
             );
         }
         if inner > 0.0 {
@@ -845,7 +850,7 @@ fn draw_legend(cx: &RenderCtx, look: &Look, s: &Shape) -> String {
                     y,
                     Some("start"),
                     &base,
-                    "",
+                    false,
                     Some(sp),
                 ));
             } else {
@@ -1006,7 +1011,7 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
                 + t.size * 0.36
                 + (i as f64 - (tl.len() as f64 - 1.0) / 2.0) * tlh);
             if needs_runs(look, l, None) {
-                out.push(runs_svg(look, l, tx, y, Some(anchor), &t_base, "", None));
+                out.push(runs_svg(look, l, tx, y, Some(anchor), &t_base, false, None));
             } else {
                 out.push(format!(
                     "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
@@ -1176,7 +1181,7 @@ fn draw_table(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
                     italic: g(p, "cell.italic") == Some("1"),
                 };
                 let anchor = if mid { "middle" } else { "start" };
-                out.push(runs_svg(look, cell, cx, cy, Some(anchor), &rb, "", None));
+                out.push(runs_svg(look, cell, cx, cy, Some(anchor), &rb, false, None));
             } else {
                 out.push(format!(
                     "<text x=\"{}\" y=\"{}\"{} {a}>{}</text>",
@@ -1920,7 +1925,7 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         for (i, l) in lines.iter().enumerate() {
             let y = r2(top + title.size * 0.86 + i as f64 * lh);
             out.push(if needs_runs(look, l, None) {
-                runs_svg(look, l, tx, y, Some(anchor), &t_base, "", None)
+                runs_svg(look, l, tx, y, Some(anchor), &t_base, false, None)
             } else {
                 format!(
                     "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
@@ -1934,7 +1939,7 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         for (i, l) in subs.iter().enumerate() {
             let y = r2(top + lines.len() as f64 * lh + sub.size + 3.0 + i as f64 * slh);
             out.push(if needs_runs(look, l, None) {
-                runs_svg(look, l, tx, y, Some(anchor), &s_base, "", None)
+                runs_svg(look, l, tx, y, Some(anchor), &s_base, false, None)
             } else {
                 format!(
                     "<text x=\"{}\" y=\"{}\" text-anchor=\"{anchor}\" {}>{}</text>",
@@ -1966,7 +1971,7 @@ fn draw_value(look: &Look, s: &Shape, y: f64) -> String {
     let x = s.x + s.w - CARD_PAD;
     let t = g(&s.p, "value").unwrap_or("");
     if needs_runs(look, t, None) {
-        runs_svg(look, t, x, y, Some("end"), &base, "", None)
+        runs_svg(look, t, x, y, Some("end"), &base, false, None)
     } else {
         format!(
             "<text x=\"{}\" y=\"{}\" text-anchor=\"end\" {}>{}</text>",
@@ -2215,7 +2220,7 @@ fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
                 ..base.clone()
             };
             out.push(if needs_runs(look, c1, None) {
-                runs_svg(look, c1, x2, y, Some("end"), &v, "", None)
+                runs_svg(look, c1, x2, y, Some("end"), &v, false, None)
             } else {
                 let attrs = replace_first(
                     weight_re(),
@@ -2241,7 +2246,7 @@ fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
 // One left-aligned line: with its runs when it has any, else a plain text with the given attributes.
 fn runs_svg_or(look: &Look, l: &str, x: f64, y: f64, base: &RunBase, attrs: &str) -> String {
     if needs_runs(look, l, None) {
-        runs_svg(look, l, x, y, Some("start"), base, "", None)
+        runs_svg(look, l, x, y, Some("start"), base, false, None)
     } else {
         format!(
             "<text x=\"{}\" y=\"{}\" {attrs}>{}</text>",
@@ -3307,7 +3312,7 @@ fn draw_text(look: &Look, t: &TextEl) -> String {
                     r2(y0 + i as f64 * a.size * 1.3),
                     ta,
                     &base,
-                    blend,
+                    !blend.is_empty(),
                     Some(&t.p),
                 );
             }

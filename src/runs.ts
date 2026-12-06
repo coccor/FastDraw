@@ -135,8 +135,9 @@ function linesRuns(look: Look, text: string, own?: Props): Run[] {
 // One line drawn with its runs. Without chips it is one <text> whose spans follow each other as the font sets them
 // (kerning and all), anchored like a plain text. With chips, each chip is a box at its measured place, its text is
 // centred in it and the words after it start at its measured end; the rest follow on.
-// anchor is where x is: the start, middle or end of the whole line, as for a plain text.
-export function runsSvg(look: Look, text: string, x: number, y: number, anchor: string | undefined, base: RunBase, extra = '', own?: Props): string {
+// anchor is where x is: the start, middle or end of the whole line, as for a plain text. multiply (a text's
+// blend=multiply) goes into the one style attribute: a second style= would make the SVG invalid XML.
+export function runsSvg(look: Look, text: string, x: number, y: number, anchor: string | undefined, base: RunBase, multiply = false, own?: Props): string {
   const { placed, w } = layoutRuns(look, linesRuns(look, text, own), base);
   const attrs = (r: Placed) => {
     let a = `font-family="${esc(fontFamily(look, r.font))}" font-size="${r.size}" fill="${esc(color(look, r.color))}"`;
@@ -145,10 +146,10 @@ export function runsSvg(look: Look, text: string, x: number, y: number, anchor: 
     if (r.spacing) a += ` letter-spacing="${r2(r.spacing * r.size)}"`;
     return a;
   };
-  const open = `<text xml:space="preserve" style="white-space:pre"`;
+  const open = `<text xml:space="preserve" style="white-space:pre${multiply ? ';mix-blend-mode:multiply' : ''}"`;
   if (!placed.some((r) => r.chip)) {
     const ta = anchor === 'middle' || anchor === 'end' ? ` text-anchor="${anchor}"` : '';
-    return `${open} x="${r2(x)}" y="${r2(y)}"${ta}${extra}>${placed.map((r) => `<tspan ${attrs(r)}>${esc(r.t)}</tspan>`).join('')}</text>`;
+    return `${open} x="${r2(x)}" y="${r2(y)}"${ta}>${placed.map((r) => `<tspan ${attrs(r)}>${esc(r.t)}</tspan>`).join('')}</text>`;
   }
   const x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
   const out: string[] = [];
@@ -162,6 +163,6 @@ export function runsSvg(look: Look, text: string, x: number, y: number, anchor: 
     const fixed = i === 0 || r.chip || placed[i - 1].chip;
     return `<tspan${fixed ? ` x="${r2(x0 + r.x)}"` : ''} ${attrs(r)}>${esc(r.t)}</tspan>`;
   }).join('');
-  out.push(`${open} y="${r2(y)}"${extra}>${spans}</text>`);
+  out.push(`${open} y="${r2(y)}">${spans}</text>`);
   return out.join('\n');
 }

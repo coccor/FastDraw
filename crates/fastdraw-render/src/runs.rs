@@ -340,6 +340,7 @@ fn n(x: f64) -> String {
 }
 
 /// One line drawn with its runs (runsSvg). anchor is where x is: the start, middle or end of the whole line.
+/// multiply (a text's blend=multiply) goes into the one style attribute: a second style= would make the SVG invalid XML.
 #[allow(clippy::too_many_arguments)]
 pub fn runs_svg(
     look: &Look,
@@ -348,7 +349,7 @@ pub fn runs_svg(
     y: f64,
     anchor: Option<&str>,
     base: &RunBase,
-    extra: &str,
+    multiply: bool,
     own: Option<&Props>,
 ) -> String {
     let (placed, w) = layout_runs(look, &lines_runs(look, text, own), base);
@@ -370,7 +371,11 @@ pub fn runs_svg(
         }
         a
     };
-    let open = "<text xml:space=\"preserve\" style=\"white-space:pre\"";
+    let open = if multiply {
+        "<text xml:space=\"preserve\" style=\"white-space:pre;mix-blend-mode:multiply\""
+    } else {
+        "<text xml:space=\"preserve\" style=\"white-space:pre\""
+    };
     if !placed.iter().any(|r| r.chip.is_some()) {
         let ta = match anchor {
             Some(a @ ("middle" | "end")) => format!(" text-anchor=\"{a}\""),
@@ -381,7 +386,7 @@ pub fn runs_svg(
             .map(|r| format!("<tspan {}>{}</tspan>", attrs(r), esc(&r.t)))
             .collect();
         return format!(
-            "{open} x=\"{}\" y=\"{}\"{ta}{extra}>{spans}</text>",
+            "{open} x=\"{}\" y=\"{}\"{ta}>{spans}</text>",
             n(r2(x)),
             n(r2(y))
         );
@@ -427,6 +432,6 @@ pub fn runs_svg(
             format!("<tspan{at} {}>{}</tspan>", attrs(r), esc(&r.t))
         })
         .collect();
-    out.push(format!("{open} y=\"{}\"{extra}>{spans}</text>", n(r2(y))));
+    out.push(format!("{open} y=\"{}\">{spans}</text>", n(r2(y))));
     out.join("\n")
 }

@@ -67,7 +67,8 @@ export function roughPath(d: string, amount: number, pass: number): string {
 // attrs is the usual fill/stroke attribute string; under, if given, is painted between fill and strokes.
 export function sketchSvg(d: string, attrs: string, amount: number, under = ''): string {
   const fill = /fill="([^"]*)"/.exec(attrs)?.[1] ?? 'none';
-  const strokeAttrs = attrs.replace(/fill="[^"]*"/, 'fill="none"');
+  // the strokes end and join round; a cap=round already in attrs would be written twice, which is invalid XML
+  const strokeAttrs = attrs.replace(/fill="[^"]*"/, 'fill="none"').replace(/ stroke-line(cap|join)="[^"]*"/g, '');
   const hasStroke = !/stroke="none"/.test(attrs) && /stroke="/.test(attrs);
   const dashed = /stroke-dasharray/.test(attrs);
   const out: string[] = [];
