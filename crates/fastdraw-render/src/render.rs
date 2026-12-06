@@ -690,10 +690,15 @@ fn outline_plain(s: &Shape, attrs: &str) -> String {
         };
         let full = (a1 - a0).abs() >= 360.0;
         let mut d = format!("M {} {}", pt(a0, 1.0), sweep(1.0, a0, a1));
+        // an open arc ends round; cap=round already in attrs would be written twice, which is invalid XML
         if open {
             return format!(
                 "<path d=\"{d}\" {} stroke-linecap=\"round\"/>",
-                replace_first(fill_re(), attrs, "fill=\"none\"")
+                replace_first(fill_re(), attrs, "fill=\"none\"").replacen(
+                    " stroke-linecap=\"round\"",
+                    "",
+                    1
+                )
             );
         }
         if inner > 0.0 {

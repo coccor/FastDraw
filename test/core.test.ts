@@ -963,6 +963,21 @@ test('a text with runs or a chip and blend=multiply has one style attribute, so 
   }
 });
 
+test('a round cap is written once: a sketched freehand stroke or line, and an open arc', () => {
+  const sk = parseLook(readFileSync(new URL('../looks/sketch.look', import.meta.url), 'utf8'), 'sketch.look');
+  const cases: [string, typeof look][] = [
+    ['s: freehand at 40,40 points=0,12;18,2;40,9;60,30\n', sk],
+    ['a: node "A" at 40,40\nb: node "B" at 300,40\na -> b cap=round\n', sk],
+    ['g: arc at 40,40 120x120 from=225 to=495 open=1 sw=8 cap=round\n', look],
+  ];
+  for (const [src, lk] of cases) {
+    for (const tag of renderSvg(buildScene(`look "x.look"\n${src}`, lk)).match(/<[a-z]+ [^>]*>/g)!) {
+      const names = [...tag.matchAll(/ ([a-z:-]+)="/g)].map((m) => m[1]);
+      assert.equal(new Set(names).size, names.length, `a repeated attribute in ${tag}`);
+    }
+  }
+});
+
 test('cards: rows under a box are placed for lines to end on, and the checker asks for room', () => {
   const body = 'vj: node at 40,40 244x96 kicker="ValidationJob"\n  | style=small "picks up 1"\n  | ---\n  | style=code "usp_Request_Reject"\n  | rej "{badge: 9} Rejected" "terminal"\nx: node "X" at 400,40\nvj.rej -> x\n';
   const sc = scene(body), vj = sc.shapes.find((s) => s.id === 'vj')!;

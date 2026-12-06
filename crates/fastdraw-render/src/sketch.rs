@@ -212,6 +212,11 @@ fn re_fill() -> &'static Regex {
 }
 
 /// `/stroke-width="([\d.]+)"/`
+fn re_cap() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#" stroke-line(cap|join)="[^"]*""#).unwrap())
+}
+
 fn re_width() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"stroke-width="([0-9.]+)""#).unwrap())
@@ -224,6 +229,7 @@ pub fn sketch_svg(d: &str, attrs: &str, amount: f64, under: &str) -> String {
     let fill = first_fill
         .as_ref()
         .map_or("none", |c| c.get(1).unwrap().as_str());
+    // the strokes end and join round; a cap=round already in attrs would be written twice, which is invalid XML
     let stroke_attrs = match &first_fill {
         Some(c) => {
             let m = c.get(0).unwrap();
@@ -231,6 +237,7 @@ pub fn sketch_svg(d: &str, attrs: &str, amount: f64, under: &str) -> String {
         }
         None => attrs.to_string(),
     };
+    let stroke_attrs = re_cap().replace_all(&stroke_attrs, "").into_owned();
     let has_stroke = !attrs.contains("stroke=\"none\"") && attrs.contains("stroke=\"");
     let dashed = attrs.contains("stroke-dasharray");
     let mut out: Vec<String> = Vec::new();

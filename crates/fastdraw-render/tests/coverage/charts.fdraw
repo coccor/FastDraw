@@ -29,3 +29,7 @@ c8: chart "Many ticks" at 560,960 300x160 x=0..1 xstep=0.001 step=0.0001 y=0..1
 c9: chart "Odd categories" at 80,1200 300x160 x=" a ,,b, c " grid=x
   | bars 1 2 3 4
   | line 4 3 2 1 dots=1
+c10: chart "Series split as JavaScript splits it" at 80,1400 300x160 x="A,B" series="﻿accent,﻿linkmuted"
+  | bars "One" 1 2
+  | bars "Two" 2 3
+  | bars "Three" 3 1

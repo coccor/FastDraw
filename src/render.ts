@@ -240,7 +240,8 @@ export function outlinePlain(s: Shape, attrs: string): string {
     };
     const full = Math.abs(a1 - a0) >= 360;
     let d = `M ${pt(a0, 1)} ${sweep(1, a0, a1)}`;
-    if (open) return `<path d="${d}" ${attrs.replace(/fill="[^"]*"/, 'fill="none"')} stroke-linecap="round"/>`;
+    // an open arc ends round; cap=round already in attrs would be written twice, which is invalid XML
+    if (open) return `<path d="${d}" ${attrs.replace(/fill="[^"]*"/, 'fill="none"').replace(' stroke-linecap="round"', '')} stroke-linecap="round"/>`;
     if (inner > 0) d += full ? ` Z M ${pt(a1, inner)} ${sweep(inner, a1, a0)} Z` : ` L ${pt(a1, inner)} ${sweep(inner, a1, a0)} Z`;
     else d += full ? ' Z' : ` L ${r2(cx0)},${r2(cy0)} Z`;
     return `<path d="${d}" fill-rule="evenodd" stroke-linejoin="round" ${attrs}/>`;
