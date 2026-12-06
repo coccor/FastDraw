@@ -51,3 +51,5 @@ nx: node "Deploy" at 1000,680 200x64
 text "LIVE" at 1156,696 style=badge-solid chip=transparent chip.border=ink
 ny: node "Deploy" at 1000,760 200x64
 text "LIVE" at 1156,776 style=badge-solid chip=rgba(0,0,0,0.2)
+text "Total {bold: 42} {muted:· multiplied}" at 40,880 blend=multiply
+text "9" at 400,880 style=badge blend=multiply

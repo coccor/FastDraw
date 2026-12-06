@@ -72,9 +72,9 @@ Added 2026-12-03 from an ideas round with the owner; not ordered yet. Live editi
 | Item | Why it is parked | Reopens when |
 |---|---|---|
 | Chart settings and polygon corners in the panel | 2026-12-03: no diagrams outside ours show the need | A user asks |
-| More Mermaid types in `fastdraw import` | 2026-12-03: Gantt and mindmap are 2 to 3% of public Mermaid; guides cover them | A user asks |
+| More Mermaid types in `fastdraw import` | 2026-12-03: Gantt and mindmap are 2–3% of public Mermaid; guide covers them | A user asks |
 | `fastdraw check --json` and `describe` | 2026-12-03: `check` already prints file, line and level | An integration needs more |
 | The Rust crate as the only renderer, via WebAssembly | 2026-11-19, owner: not worth it yet | The owner brings it back |
 | A whole folder through `fastdraw open` and VS Code, paid | 2026-11-26, owner: one diagram free; folder server `src/serve.ts` at 6e47298 | Enough users for a paid tier |
 | Export to draw.io and other tools in core | 2026-11-23, owner: it "takes users away from us"; see `coccor/fastdraw-drawio` | The owner asks for it |
-| Review Lows: stale `setup` files; unstamped skill; card-row label/value; chip `value=`; `{code: x}` styled; `isBundledLook` type; style lists; `#rrggbbaa` chips; check colours; unplaced legends; Add-a-legend `like.ID`; slab end-label/name; outline gaps (nesting, turned text, pairs, smoothing, labels, unplaced); crafted-input costs (lines, table widths, spreads, regexes, categories, `splice`, `indexOf`); stack test, axis NaN | Rounds 9–28: crafted files | One bites |
+| Review Lows: stale `setup` files; unstamped skill; card-row label/value; chip `value=`; `{code: x}` styled; `isBundledLook` type; style lists; `#rrggbbaa` chips; check colours; unplaced legends; Add-a-legend `like.ID`; slab end-label/name; outline gaps (nesting, turned text); crafted-input costs (lines, widths, spreads, regexes, categories); stack test; axis NaN; `series=` BOM; badge 600; front box over lines | Rounds 9–29: crafted files | One bites |

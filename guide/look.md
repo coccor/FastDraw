@@ -61,7 +61,7 @@ On a light page a tint such as `amber/0.1` is the colour at that opacity over wh
 
 `font sans|mono|serif "Family"` sets the family for each role; styles then say `font=sans`.
 
-These families ship with FastDraw and are drawn the same everywhere, with nothing else needed: **Geist**, **Geist Mono** and **Libre Caslon Display** (the built-in look), **Newsreader**, **Libre Franklin**, **Instrument Serif** and **Sketch Hand**.
+These families ship with FastDraw and are drawn the same everywhere, with nothing else needed: **Geist**, **Geist Mono** and **Instrument Serif** (the built-in look), **Libre Caslon Display** (the classic look), **Newsreader**, **Libre Franklin** and **Sketch Hand**.
 
 **For any other font, give the address of its files on the web.** That is the way to prefer: the look then works wherever it is opened (the editor, shared links, embedded diagrams, the command line), and nothing has to be committed next to it.
 
@@ -150,7 +150,7 @@ Ligatures are turned off in every font, in the editor, the SVG and the PNG: `--`
 
 On a dark or saturated fill, set `title.color`, `sub.color`, `tag.color` and `tag.border` to something that contrasts, or the text disappears. Set these explicitly on every style; do not rely on defaults. Diagrams also lay their own text over boxes (a caption drawn on the subject): where a style's fill would swallow that text, it is drawn in the style's `title.color` instead, so a dark `focal` needs a light `title.color`.
 
-Keep type close to the built-in look's sizes (12pt titles, 9pt second lines, 10pt line labels). Diagrams are laid out for those, so larger type overflows boxes that fit before.
+Keep type close to the built-in look's sizes (12pt titles, 9pt second lines, 8pt line labels). Diagrams are laid out for those, so larger type overflows boxes that fit before.
 
 The tag sits 8pt in from the top-left corner and is 12pt tall, so keep a path's details (a cylinder rim) out of the top 20pt or flatten them. A `title.pos=top` caption is centred on the top edge with a patch behind it, 6pt wider than the words on each side. A patch that crosses the outline is paper-coloured, so the edge stops at the words; one that sits inside the shape takes the shape's own fill, so it hides the page dots behind the words and is otherwise invisible.
 

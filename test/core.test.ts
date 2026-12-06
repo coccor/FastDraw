@@ -955,6 +955,14 @@ test('runs: words in braces take a look colour or text style, a chip sizes itsel
   assert.match(warns('a: node "{badge: 9} Rejected {muted:· a much longer reason than fits}" at 40,40 160x48\n')[0], /text "9 Rejected · a much longer reason than fits" \(~\d+pt\) does not fit in a/);
 });
 
+test('a text with runs or a chip and blend=multiply has one style attribute, so the SVG stays valid XML', () => {
+  for (const src of ['t: text "Total {bold: 42}" at 40,40 blend=multiply\n', 't: text "9" at 40,40 style=badge blend=multiply\n']) {
+    const tags = renderSvg(scene(src)).match(/<text [^>]*>/g)!;
+    for (const tag of tags) assert.ok((tag.match(/ style="/g) ?? []).length <= 1, `two style attributes in ${tag}`);
+    assert.ok(tags.some((t) => t.includes('style="white-space:pre;mix-blend-mode:multiply"')));
+  }
+});
+
 test('cards: rows under a box are placed for lines to end on, and the checker asks for room', () => {
   const body = 'vj: node at 40,40 244x96 kicker="ValidationJob"\n  | style=small "picks up 1"\n  | ---\n  | style=code "usp_Request_Reject"\n  | rej "{badge: 9} Rejected" "terminal"\nx: node "X" at 400,40\nvj.rej -> x\n';
   const sc = scene(body), vj = sc.shapes.find((s) => s.id === 'vj')!;

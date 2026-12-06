@@ -273,7 +273,7 @@ function drawLegend(look: Look, s: Shape): string {
     } else if (e.kind === 'text') {
       const t = textAttrs(look, { ...sp, size: String(Math.min(num(sp.size, 12), 11)) }, '', { font: 'sans', size: 11, weight: 400, color: 'ink' });
       // a chip style (a badge) shows its chip
-      if (sp.chip && sp.chip !== 'none') out.push(runsSvg(look, '9', e.x, y, 'start', { font: t.font, size: t.size, weight: t.weight, color: sp.color ?? 'ink', spacing: t.spacing }, '', sp));
+      if (sp.chip && sp.chip !== 'none') out.push(runsSvg(look, '9', e.x, y, 'start', { font: t.font, size: t.size, weight: t.weight, color: sp.color ?? 'ink', spacing: t.spacing }, false, sp));
       else out.push(`<text x="${e.x}" y="${y}" ${t.a}>Aa</text>`);
     } else {
       const a = strokeAttrs(look, { ...sp, sw: String(Math.min(num(sp.sw, 1), 1.2)) });
@@ -986,7 +986,7 @@ export function drawText(look: Look, t: TextEl): string {
   // a line with runs, or a text whose style is a chip (a badge), is laid out run by run
   const base: RunBase = { font: a.font, size: a.size, weight: a.weight, color: t.p.color ?? 'ink', spacing: a.spacing, italic: t.p.italic === '1' };
   let body = lines.map((l, i) => needsRuns(look, l, t.p)
-    ? runsSvg(look, l, x0, r2(y0 + i * a.size * 1.3), ta, base, blend, t.p)
+    ? runsSvg(look, l, x0, r2(y0 + i * a.size * 1.3), ta, base, !!blend, t.p)
     : `<text x="${x0}" y="${r2(y0 + i * a.size * 1.3)}"${anchor} ${a.a}${blend}>${esc(l)}</text>`).join('\n');
   if (t.p.echo && t.p.echo !== 'none') {
     // echo=colour prints the text a second time underneath, a little off (echo.dx, echo.dy)

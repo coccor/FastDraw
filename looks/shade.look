@@ -34,7 +34,7 @@ style cloud extends node stroke=link shade=link/0.8 icon.color=link tag.color=li
 style external extends node fill=paper stroke=ink/0.5 dash=4,3 shade=none icon.color=muted use="a person or system outside what you own"
 style optional extends node fill=paper stroke=ink/0.4 dash=2,3 shade=none tag.color=soft tag.border=ink/0.2 use="optional or asynchronous participant"
 style security extends node fill=accent/0.05 stroke=accent/0.5 dash=4,4 tag.color=accent tag.border=accent/0.5
-    use="a security control or trust boundary"
+    use="a security control, such as a WAF or a gateway"
 style sticky extends node radius=0 size=120x120 fill=#fff3bf stroke=ink/0.35 shade=ink/0.45 tag.color=ink tag.border=ink/0.3 use="a yellow sticky note: an idea, comment or open question"
 style sticky-orange extends sticky fill=#ffe1d6 use="an orange sticky note: a risk or issue"
 style sticky-violet extends sticky fill=#e9e4ff use="a violet sticky note: a decision or note"
