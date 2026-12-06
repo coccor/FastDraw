@@ -182,18 +182,14 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
     };
     // each stacked area's lower and upper value in each category, the first from the bottom of the stack
-    let total: Vec<f64> = if any_stack {
-        (0..cnt)
-            .map(|i| {
-                rows.iter()
-                    .zip(&in_stack)
-                    .filter(|(_, s)| **s)
-                    .fold(0.0, |a, (r, _)| a + av(r, i))
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    // summed over each row's own values, in row order (a missing value adds nothing), so the cost is the values', not
+    // categories x rows
+    let mut total: Vec<f64> = vec![0.0; if any_stack { cnt } else { 0 }];
+    for (r, _) in rows.iter().zip(&in_stack).filter(|(_, s)| **s) {
+        for (i, t) in total.iter_mut().enumerate().take(r.vals.len()) {
+            *t += av(r, i);
+        }
+    }
     let mut floor: Vec<f64> = total
         .iter()
         .map(|t| if center { -t / 2.0 } else { 0.0 })
@@ -237,12 +233,14 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
     }
     if stacked {
-        for i in 0..cnt {
-            ys.push(rows.iter().filter(|r| id(r) == "bars").fold(0.0, |a, r| {
-                let v = r.vals.get(i).map_or(f64::NAN, |v| to_number(v));
-                a + if v == 0.0 || v.is_nan() { 0.0 } else { v }
-            }));
+        let mut sums = vec![0.0; cnt];
+        for r in rows.iter().filter(|r| id(r) == "bars") {
+            for (s, v) in sums.iter_mut().zip(&r.vals) {
+                let v = to_number(v);
+                *s += if v == 0.0 || v.is_nan() { 0.0 } else { v };
+            }
         }
+        ys.extend(sums);
     }
     for i in 0..total.len() {
         ys.extend([low[i], high[i]]);

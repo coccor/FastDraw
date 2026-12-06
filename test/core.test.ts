@@ -1311,3 +1311,12 @@ test('stack=1 on an area row stacks it; baseline=center centres the stack (a str
   assert.equal(polys('c: chart at 40,40 360x200 x=0..10\n  | area "A" 0,2 10,4 stack=1\n  | area "B" 0,1 10,2 stack=1\n')[1].length, 4);
   assert.equal(polys('c: chart at 40,40 360x200 x="A,B" baseline=center\n  | area "A" 3 5\n')[0].length, 4);
 });
+
+test('a chart with hundreds of thousands of categories draws: its scale is not found with a spread, which overflows (round 27)', () => {
+  // x= is one token, so a long list of categories reaches the chart (a row's values are spread by the parser first)
+  const x = Array.from({ length: 300000 }, () => 'a').join(',');
+  for (const row of ['| area "A" 1 2 stack=1', '| bars "B" 1 2']) {
+    const svg = renderSvg(scene(`c: chart at 40,40 360x200 x="${x}" stack=1\n  ${row}\n`));
+    assert.match(svg, /<(polygon|rect) /);
+  }
+});

@@ -42,7 +42,7 @@ function plot(s: Shape) {
   const { x, y, w, h } = s;
   // ---- scales --------------------------------------------------------------
   const xr = range(p.x), cats = !xr && p.x ? p.x.split(',').map((c) => c.trim()) : [];
-  const n = xr ? 0 : Math.max(cats.length, ...rows.map((r) => r.vals.length), 1);
+  const n = xr ? 0 : rows.reduce((a, r) => Math.max(a, r.vals.length), Math.max(cats.length, 1)); // no spread: a long list overflows it
   const finite = (v: number) => Number.isFinite(v);
   const stacked = p.stack === '1';
   // stack=1 on an area row, on a category axis, stacks it on the stacked areas before it, and baseline=center on the
@@ -53,7 +53,10 @@ function plot(s: Shape) {
   const center = areas.length > 0 && p.baseline === 'center';
   const av = (r: Row, i: number) => { const v = pairs(r.vals[i] ?? '_')[0]; return Number.isFinite(v) && Math.abs(v) < 1e15 ? v : 0; };
   // each stacked area's lower and upper value in each category, the first from the bottom of the stack
-  const total = Array.from({ length: areas.length ? n : 0 }, (_, i) => areas.reduce((a, r) => a + av(r, i), 0));
+  // summed over each row's own values, in row order (a missing value adds nothing), so the cost is the values', not
+  // categories x rows
+  const total: number[] = new Array(areas.length ? n : 0).fill(0);
+  for (const r of areas) for (let i = 0; i < r.vals.length; i++) total[i] += av(r, i);
   const floor = total.map((t) => (center ? -t / 2 : 0)), low = [...floor], high = [...floor];
   const layers = new Map(areas.map((r) => [r, Array.from({ length: r.vals.length }, (_, i) => {
     const v = av(r, i), lo = floor[i], hi = lo + v;
@@ -62,11 +65,15 @@ function plot(s: Shape) {
   })]));
   // a stacked area's own values are not where it is drawn: the stack's sums are, the lowest and highest in each category
   const ys = rows.flatMap((r) => (inStack.has(r) ? [] : r.vals.flatMap((v) => (r.id === 'bars' || (r.id === 'dots' && !xr) ? pairs(v) : pairs(v).slice(-1)))));
-  if (stacked) for (let i = 0; i < n; i++) ys.push(rows.filter((r) => r.id === 'bars').reduce((a, r) => a + (+r.vals[i] || 0), 0));
+  if (stacked) {
+    const sums: number[] = new Array(n).fill(0);
+    for (const r of rows) if (r.id === 'bars') for (let i = 0; i < r.vals.length; i++) sums[i] += +r.vals[i] || 0;
+    for (const v of sums) ys.push(v);
+  }
   for (let i = 0; i < total.length; i++) ys.push(low[i], high[i]);
   for (let i = ys.length - 1; i >= 0; i--) if (!finite(ys[i]) || Math.abs(ys[i]) >= 1e15) ys.splice(i, 1);
   const yr = range(p.y);
-  let y0 = yr ? yr[0] : Math.min(0, ...ys), y1 = yr ? yr[1] : Math.max(0, ...ys);
+  let y0 = yr ? yr[0] : ys.reduce((a, b) => Math.min(a, b), 0), y1 = yr ? yr[1] : ys.reduce((a, b) => Math.max(a, b), 0);
   if (!(y1 > y0)) y1 = y0 + 1;
   const step = safeStep(p.step, y1 - y0);
   if (!yr) { y0 = Math.floor(y0 / step) * step; y1 = Math.ceil(y1 / step) * step; if (y1 === y0) y1 = y0 + step; }
