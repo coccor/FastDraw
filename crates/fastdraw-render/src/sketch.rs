@@ -211,12 +211,13 @@ fn re_fill() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r#"fill="([^"]*)""#).unwrap())
 }
 
-/// `/stroke-width="([\d.]+)"/`
+/// `/ stroke-line(cap|join)="[^"]*"/g`
 fn re_cap() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#" stroke-line(cap|join)="[^"]*""#).unwrap())
 }
 
+/// `/stroke-width="([\d.]+)"/`
 fn re_width() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"stroke-width="([0-9.]+)""#).unwrap())
