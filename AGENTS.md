@@ -16,7 +16,7 @@ TypeScript run directly by Node 22.18+ (`--experimental-strip-types`) · core in
 
 - **The gate:** `npm run typecheck`, `npm test`, `npm run test:e2e`, `npm run build:editor`, plus the Rust parity steps when the renderer changed and the `vscode/` checks when the extension changed (`CONTRIBUTING.md` § Checks). CI runs all of it on every PR.
 - **Read the exit code from the log, never the notification.** An inherited report is a claim, not evidence: re-run the gate yourself before repeating a count.
-- **Merging to `main` deploys fastdraw.dev** (Cloudflare Workers Builds). A merge is a deploying push: it needs a green gate and a clean independent round first (`independent-review`). The owner merges.
+- **Merging to `main` deploys fastdraw.dev** (Cloudflare Workers Builds). A merge is a deploying push: it needs a green gate and a clean independent round first (`independent-review`), except a trivial change (below). The owner merges.
 - **Version tags publish:** `vX.Y.Z` publishes to npm (`release.yml`), `vscode-vX.Y.Z` to the VS Code Marketplace, and to Open VSX when the repository variable `PUBLISH_OPEN_VSX` is `true` (`vscode-release.yml`). A tag is pushed only after the owner's go, for that release.
 - The harness: the `test-harness` skill. How a change ships: the `release-gate` skill.
 
@@ -30,6 +30,7 @@ Skill defaults apply, with these departures (each dated, in the owner's words wh
 - **Copy reads like a README:** what it is, then what happens, with concrete names; no two-beat slogans, taglines or "not X, but Y" (2026-11-14: "The text feels like ai slop").
 - **Pickers show the drawing and the name, no descriptions** (2026-11-19: "remove the descriptions").
 - **Reviewer:** the `independent-review` default order (Codex, then headless Claude Code, then Grok; Codex and Grok are installed here). Codex is on the free plan and runs out (2026-11-26, owner: "you're probably gonna use all of it, but that's fine"); when the wrapper exits 3, fall back to a fresh headless Claude Code session without asking.
+- **No review round for a trivial change** (a status or version line, a typo, wording agents do not act on): gate and CI only (2026-12-06, owner: "if the task is trivial doing n rounds of review is just wasting resources").
 
 Installed packs: the owner's Claude Code in this checkout → `product`, `ai-shipping`, `agent-teams`, `agent-harness`, `app-stack`, `work-humanizer` from `phuryn/product-engineering`, local scope (`.claude/settings.local.json`, not committed, auto-update on; 2026-11-26, the owner chose to keep auto-updating third-party packs out of contributors' setups). Codex and other contributors → none; never assume another agent loads them. **Precedence: current session owner instruction > this file > user-level instructions > skill defaults.** Record standing choices here, not only in one agent's memory.
 
@@ -67,7 +68,7 @@ At the start of every new task, find the moment you are in — several can hold 
 | writing copy — site, README, guide, editor text | README voice, no slogans | the `work-humanizer` skill |
 | finishing a user-visible editor feature, or opening its PR | Restart Vite with `--force`, load-check `/edit/`, then open it for the owner from the branch | § 1.2 Owner's choices |
 | writing or running a test, or claiming something is verified | Read exit codes from the log; an e2e test that fails in the suite and passes alone is reported by name as flaky, never dropped | `CONTRIBUTING.md` § Checks · the `test-harness` skill |
-| **asking the owner to merge a PR** — merging deploys fastdraw.dev | Gate green in CI and locally, and a clean independent round over the whole PR; the round reruns after any fix | the `independent-review` skill · the `release-gate` skill |
+| **asking the owner to merge a PR** — merging deploys fastdraw.dev | Gate green in CI and locally; a clean independent round over the whole PR, rerun after any fix, unless trivial | the `independent-review` skill · the `release-gate` skill |
 | touching the Worker or `wrangler.jsonc` | `wrangler.jsonc` mirrors the dashboard's settings; a mismatch breaks Workers Builds | `wrangler.jsonc` comments · `worker/` |
 | **releasing** — a version bump, an npm or VS Code tag | Version-bump PR first; the tag only after the owner's go; an npm `E404` on publish means the trusted publisher's repository name no longer matches `coccor/FastDraw` | `CONTRIBUTING.md` § Releases and deployment · `vscode/README.md` · the `release-gate` skill |
 | working on the VS Code extension | Its own `npm ci`, tests and `.vsix`; CI runs its integration test under xvfb | `vscode/README.md` |
@@ -116,4 +117,4 @@ Coding agents (Claude Code, Codex and others) that read `fastdraw guide` and wri
 
 ## 2.6 Status
 
-0.8.0 is on npm and the VS Code extension 0.4.0 on the Marketplace and Open VSX (diagram-design's look and skill as the default, the old look as `look classic`; small elements such as runs, chips, kickers and corner tags; legend entries that copy an element; end labels on lines; stacked area charts; more `check` reports). Next: the table name field in the panel, then before and after images on PRs (`docs/BACKLOG.md`).
+0.8.0 is on npm and the VS Code extension 0.4.0 on the Marketplace and Open VSX. Next: the table name field, then before and after images on PRs (`docs/BACKLOG.md`).
