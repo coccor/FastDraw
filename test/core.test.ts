@@ -1279,24 +1279,35 @@ test('check: a polygon or arc drawn inside a box, a turned text by a slope and a
   assert.match(msgs('n: node "N" at 40,40\nz: polygon at 100,20 points=0,0;120,120 open=1\n'), /overlaps/);
 });
 
-test('stack=1 stacks area series on a category axis; baseline=center centres the stack (a streamgraph); a number axis is not stacked', () => {
+test('stack=1 on an area row stacks it; baseline=center centres the stack (a streamgraph); other charts draw as before', () => {
   // each polygon: the top edge left to right, then the edge under it right to left
   const polys = (src: string) => [...renderSvg(scene(src)).matchAll(/<polygon points="([^"]+)"/g)].map((m) => m[1].split(' ').map((q) => q.split(',').map(Number)));
-  const [a, b] = polys('c: chart at 40,40 360x200 x="A,B,C" stack=1\n  | area "A" 10 20 _\n  | area "B" 5 5 5\n');
+  const [a, b] = polys('c: chart at 40,40 360x200 x="A,B,C"\n  | area "A" 10 20 _ stack=1\n  | area "B" 5 5 5 stack=1\n');
   // B's lower edge is A's top edge, and a gap counts as 0
   const aTop = a.slice(0, 3), bUnder = b.slice(3).reverse();
   assert.deepEqual(bUnder, aTop);
   assert.equal(a[2][1], a[3][1], 'A\'s gap at C sits on the axis');
-  // B's top at A is the total 15: above A's top at A
   assert.ok(b[0][1] < a[0][1]);
   // a streamgraph: every category's stack is centred on the middle of the plot
-  const s = polys('c: chart at 40,40 360x200 x="A,B,C" stack=1 baseline=center\n  | area "A" 4 8 2\n  | area "B" 6 2 10\n');
+  const s = polys('c: chart at 40,40 360x200 x="A,B,C" baseline=center\n  | area "A" 4 8 2 stack=1\n  | area "B" 6 2 10 stack=1\n');
   for (let i = 0; i < 3; i++) {
     const bottom = s[0][s[0].length - 1 - i][1], top = s[1][i][1];
     assert.ok(Math.abs((bottom + top) / 2 - (40 + 100)) < 1, `category ${i} centred`);
   }
-  // without stack=1, or on a number axis, each area is filled down to the axis as before
-  const flat = polys('c: chart at 40,40 360x200 x=0..10 stack=1\n  | area "A" 0,2 10,4\n  | area "B" 0,1 10,2\n');
-  assert.equal(flat[1].length, 4);
+  // money in and out: every edge of the stack is inside the plot (y 40..240)
+  for (const poly of polys('c: chart at 40,40 360x200 x="Q1,Q2"\n  | area "In" 10 10 stack=1\n  | area "Out" -8 -8 stack=1\n')) for (const [, y] of poly) assert.ok(y >= 40 && y <= 240, `y ${y} inside the plot`);
+  // with a y= window above zero, the bottom of the stack is on the axis
+  for (const [, y] of polys('c: chart at 40,40 360x200 x="A,B,C" y=50..100\n  | area "L" 60 80 70 stack=1\n')[0]) assert.ok(y <= 240);
+  // a gap in a stack has no value and no dot
+  const gap = renderSvg(scene('c: chart at 40,40 360x200 x="A,B" labels=1\n  | area "A" _ 5 stack=1 dots=1\n'));
+  assert.equal((gap.match(/<circle [^>]*r="3"/g) ?? []).length, 1);
+  assert.equal((gap.match(/>0<\/text>/g) ?? []).length, 1, 'only the axis tick reads 0');
+  // an unstacked area writes the same points as before; stack=1 on the chart leaves areas alone; so does a number axis
+  assert.match(renderSvg(scene('c: chart at 40,40 360x200 x="A,B,C"\n  | area "T" 1 2 3\n')), /<polygon points="100,240 100,173\.33 220,106\.67 340,40 340,240"/);
+  const chartStack = 'c: chart at 40,40 360x200 x="A,B" stack=1\n  | bars "X" 1 2\n  | area "A" 3 4\n  | area "B" 1 1\n';
+  const [, cb] = polys(chartStack);
+  assert.equal(cb[0][1], 240, 'B is filled down to the axis');
+  assert.ok(cb[1][1] > polys(chartStack)[0][1][1], 'B is drawn at its own value 1, under A at 3');
+  assert.equal(polys('c: chart at 40,40 360x200 x=0..10\n  | area "A" 0,2 10,4 stack=1\n  | area "B" 0,1 10,2 stack=1\n')[1].length, 4);
   assert.equal(polys('c: chart at 40,40 360x200 x="A,B" baseline=center\n  | area "A" 3 5\n')[0].length, 4);
 });

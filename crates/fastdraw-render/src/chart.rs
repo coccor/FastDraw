@@ -118,6 +118,16 @@ struct Point {
     i: usize,
     /// a stacked area's lower edge: the top of the areas under it, which it is filled down to
     lo: Option<f64>,
+    /// a gap (_) in a stacked area: a point of its fill only, with no value or dot
+    gap: bool,
+}
+
+/// One stacked area's values in one category, from the bottom of the stack.
+struct Layer {
+    lo: f64,
+    hi: f64,
+    v: f64,
+    gap: bool,
 }
 
 pub fn draw_chart(look: &Look, s: &Shape) -> String {
@@ -150,15 +160,15 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             .fold(cats.len().max(1), usize::max)
     };
     let stacked = g(p, "stack") == Some("1");
-    // stack=1 also stacks the area series on a category axis, each on the ones before it, and baseline=center sets
-    // every category's stack about the middle (a streamgraph). A gap or a word counts as nothing in a stack.
-    let areas: Vec<&Row> = if stacked && xr.is_none() {
-        rows.iter().copied().filter(|r| id(r) == "area").collect()
-    } else {
-        Vec::new()
-    };
-    let center = !areas.is_empty() && g(p, "baseline") == Some("center");
-    let is_area = |r: &Row| areas.iter().any(|a| std::ptr::eq(*a, r));
+    // stack=1 on an area row, on a category axis, stacks it on the stacked areas before it, and baseline=center on the
+    // chart sets every category's stack about the middle (a streamgraph). A gap (_) counts as nothing in a stack. (On
+    // the chart, stack=1 stacks the bars only, as it always has: an area drawn over stacked bars keeps its own values.)
+    let in_stack: Vec<bool> = rows
+        .iter()
+        .map(|r| xr.is_none() && id(r) == "area" && g(&r.p, "stack") == Some("1"))
+        .collect();
+    let any_stack = in_stack.iter().any(|&b| b);
+    let center = any_stack && g(p, "baseline") == Some("center");
     let av = |r: &Row, i: usize| {
         let v = r
             .vals
@@ -171,10 +181,52 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             0.0
         }
     };
-    let area_total = |i: usize| areas.iter().fold(0.0, |a, r| a + av(r, i));
+    // each stacked area's lower and upper value in each category, the first from the bottom of the stack
+    let total: Vec<f64> = if any_stack {
+        (0..cnt)
+            .map(|i| {
+                rows.iter()
+                    .zip(&in_stack)
+                    .filter(|(_, s)| **s)
+                    .fold(0.0, |a, (r, _)| a + av(r, i))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut floor: Vec<f64> = total
+        .iter()
+        .map(|t| if center { -t / 2.0 } else { 0.0 })
+        .collect();
+    let (mut low, mut high) = (floor.clone(), floor.clone());
+    let layers: Vec<Option<Vec<Layer>>> = rows
+        .iter()
+        .zip(&in_stack)
+        .map(|(r, &s)| {
+            s.then(|| {
+                (0..r.vals.len())
+                    .map(|i| {
+                        let v = av(r, i);
+                        let lo = floor[i];
+                        let hi = lo + v;
+                        floor[i] = hi;
+                        low[i] = js::min(low[i], hi);
+                        high[i] = js::max(high[i], hi);
+                        Layer {
+                            lo,
+                            hi,
+                            v,
+                            gap: r.vals[i] == "_",
+                        }
+                    })
+                    .collect()
+            })
+        })
+        .collect();
     let mut ys: Vec<f64> = Vec::new();
-    // a stacked area's own values are not where it is drawn: the stack's totals are
-    for r in rows.iter().filter(|r| !is_area(r)) {
+    // a stacked area's own values are not where it is drawn: the stack's sums are, the lowest and highest in each
+    // category
+    for (r, _) in rows.iter().zip(&in_stack).filter(|(_, s)| !**s) {
         for v in &r.vals {
             let q = pairs(v);
             if id(r) == "bars" || (id(r) == "dots" && xr.is_none()) {
@@ -192,15 +244,8 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             }));
         }
     }
-    if !areas.is_empty() {
-        for i in 0..cnt {
-            let t = area_total(i);
-            if center {
-                ys.extend([-t / 2.0, t / 2.0]);
-            } else {
-                ys.push(t);
-            }
-        }
+    for i in 0..total.len() {
+        ys.extend([low[i], high[i]]);
     }
     ys.retain(|v| v.is_finite() && v.abs() < 1e15);
     let yr = range(g(p, "y"));
@@ -442,9 +487,6 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             );
         }
     }
-    let mut floor: Vec<f64> = (0..cnt)
-        .map(|i| if center { -area_total(i) / 2.0 } else { 0.0 })
-        .collect();
     for (ri, r) in rows.iter().enumerate() {
         let rid = id(r);
         if rid == "bars" {
@@ -452,20 +494,19 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
         let stroke = col(look, Some(&colour(ri, "stroke")), None);
         let lw = num(g(&r.p, "sw"), 2.0);
-        let pts: Vec<Point> = if is_area(r) {
-            (0..r.vals.len())
-                .map(|i| {
-                    let v = av(r, i);
-                    let lo = floor[i];
-                    floor[i] = lo + v;
-                    Point {
-                        x: xcat(i),
-                        y: ymap(lo + v),
-                        v,
-                        r: 0.0,
-                        i,
-                        lo: Some(ymap(lo)),
-                    }
+        // the bottom of the stack is filled down to the axis, as an unstacked area is
+        let pts: Vec<Point> = if let Some(layer) = &layers[ri] {
+            layer
+                .iter()
+                .enumerate()
+                .map(|(i, l)| Point {
+                    x: xcat(i),
+                    y: ymap(l.hi),
+                    v: l.v,
+                    r: 0.0,
+                    i,
+                    lo: Some(if l.lo == 0.0 { base } else { ymap(l.lo) }),
+                    gap: l.gap,
                 })
                 .collect()
         } else {
@@ -484,6 +525,7 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
                             r: at(2).unwrap_or(0.0),
                             i,
                             lo: None,
+                            gap: false,
                         }
                     } else {
                         Point {
@@ -493,6 +535,7 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
                             r: at(1).unwrap_or(0.0),
                             i,
                             lo: None,
+                            gap: false,
                         }
                     }
                 })
@@ -516,17 +559,19 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
                 }
             };
             // an area is filled down to the axis, or in a stack down to the area under it
-            let under = if first.lo.is_none() {
-                format!("{},{} {},{}", n(last.x), n(base), n(first.x), n(base))
+            let shape = if first.lo.is_none() {
+                format!("{},{} {d} {},{}", n(first.x), n(base), n(last.x), n(base))
             } else {
-                pts.iter()
+                let under = pts
+                    .iter()
                     .rev()
                     .map(|q| format!("{},{}", n(q.x), n(q.lo.unwrap_or(base))))
                     .collect::<Vec<_>>()
-                    .join(" ")
+                    .join(" ");
+                format!("{d} {under}")
             };
             out.push(format!(
-                "<polygon points=\"{d} {under}\" fill=\"{}\"/>",
+                "<polygon points=\"{shape}\" fill=\"{}\"/>",
                 col(look, Some(&fill), None)
             ));
         }
@@ -542,7 +587,7 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
         let dots = rid == "dots";
         if dots || g(&r.p, "dots") == Some("1") {
-            for q in &pts {
+            for q in pts.iter().filter(|q| !q.gap) {
                 let rr = if dots {
                     num(
                         g(&r.p, "r"),
@@ -584,7 +629,7 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
                 ));
             }
         }
-        for q in &pts {
+        for q in pts.iter().filter(|q| !q.gap) {
             value(&mut out, q.x, q.y - 8.0, q.v, false);
         }
     }

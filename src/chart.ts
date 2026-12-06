@@ -45,16 +45,25 @@ function plot(s: Shape) {
   const n = xr ? 0 : Math.max(cats.length, ...rows.map((r) => r.vals.length), 1);
   const finite = (v: number) => Number.isFinite(v);
   const stacked = p.stack === '1';
-  // stack=1 also stacks the area series on a category axis, each on the ones before it, and baseline=center sets every
-  // category's stack about the middle (a streamgraph). A gap or a word counts as nothing in a stack.
-  const areas = stacked && !xr ? rows.filter((r) => r.id === 'area') : [];
+  // stack=1 on an area row, on a category axis, stacks it on the stacked areas before it, and baseline=center on the
+  // chart sets every category's stack about the middle (a streamgraph). A gap (_) counts as nothing in a stack. (On the
+  // chart, stack=1 stacks the bars only, as it always has: an area drawn over stacked bars keeps its own values.)
+  const areas = !xr ? rows.filter((r) => r.id === 'area' && r.p.stack === '1') : [];
+  const inStack = new Set(areas);
   const center = areas.length > 0 && p.baseline === 'center';
   const av = (r: Row, i: number) => { const v = pairs(r.vals[i] ?? '_')[0]; return Number.isFinite(v) && Math.abs(v) < 1e15 ? v : 0; };
-  const areaTotal = (i: number) => areas.reduce((a, r) => a + av(r, i), 0);
-  // a stacked area's own values are not where it is drawn: the stack's totals are
-  const ys = rows.flatMap((r) => (areas.includes(r) ? [] : r.vals.flatMap((v) => (r.id === 'bars' || (r.id === 'dots' && !xr) ? pairs(v) : pairs(v).slice(-1)))));
+  // each stacked area's lower and upper value in each category, the first from the bottom of the stack
+  const total = Array.from({ length: areas.length ? n : 0 }, (_, i) => areas.reduce((a, r) => a + av(r, i), 0));
+  const floor = total.map((t) => (center ? -t / 2 : 0)), low = [...floor], high = [...floor];
+  const layers = new Map(areas.map((r) => [r, Array.from({ length: r.vals.length }, (_, i) => {
+    const v = av(r, i), lo = floor[i], hi = lo + v;
+    floor[i] = hi; low[i] = Math.min(low[i], hi); high[i] = Math.max(high[i], hi);
+    return { lo, hi, v, gap: r.vals[i] === '_' };
+  })]));
+  // a stacked area's own values are not where it is drawn: the stack's sums are, the lowest and highest in each category
+  const ys = rows.flatMap((r) => (inStack.has(r) ? [] : r.vals.flatMap((v) => (r.id === 'bars' || (r.id === 'dots' && !xr) ? pairs(v) : pairs(v).slice(-1)))));
   if (stacked) for (let i = 0; i < n; i++) ys.push(rows.filter((r) => r.id === 'bars').reduce((a, r) => a + (+r.vals[i] || 0), 0));
-  if (areas.length) for (let i = 0; i < n; i++) { const t = areaTotal(i); ys.push(...(center ? [-t / 2, t / 2] : [t])); }
+  for (let i = 0; i < total.length; i++) ys.push(low[i], high[i]);
   for (let i = ys.length - 1; i >= 0; i--) if (!finite(ys[i]) || Math.abs(ys[i]) >= 1e15) ys.splice(i, 1);
   const yr = range(p.y);
   let y0 = yr ? yr[0] : Math.min(0, ...ys), y1 = yr ? yr[1] : Math.max(0, ...ys);
@@ -80,11 +89,13 @@ function plot(s: Shape) {
     return [{ r, i, q, lo, hi, top, bh, bx, ww }];
   }));
   // every point of a line, area or dots series; a stacked area's point also has its lower edge (lo), the top of the
-  // areas under it, which it is filled down to
-  const floor = Array.from({ length: n }, (_, i) => (center ? -areaTotal(i) / 2 : 0));
-  const points = rows.filter((r) => r.id !== 'bars').map((r) => areas.includes(r)
-    ? { r, pts: r.vals.map((_, i) => { const v = av(r, i), lo = floor[i]; floor[i] = lo + v; return { x: X(i), y: Y(lo + v), v, r: 0, i, lo: Y(lo) as number | undefined }; }) }
-    : ({ r, pts: r.vals.map((raw, i) => ({ raw, i })).filter((e) => e.raw !== '_').map(({ raw, i }) => { const q = pairs(raw); return q.length >= 2 && xr ? { x: XV(q[0]), y: Y(q[1]), v: q[1], r: q[2] ?? 0, i, lo: undefined as number | undefined } : { x: X(i), y: Y(q[0]), v: q[0], r: q[1] ?? 0, i, lo: undefined as number | undefined }; }) }));
+  // areas under it, which it is filled down to (the axis, as an unstacked area, at the bottom of the stack), and a gap
+  // in it is a point of the fill only, with no value or dot
+  const points = rows.filter((r) => r.id !== 'bars').map((r) => {
+    const layer = layers.get(r);
+    if (layer) return { r, pts: layer.map(({ lo, hi, v, gap }, i) => ({ x: X(i), y: Y(hi), v, r: 0, i, lo: lo === 0 ? base : Y(lo) as number | undefined, gap })) };
+    return { r, pts: r.vals.map((raw, i) => ({ raw, i })).filter((e) => e.raw !== '_').map(({ raw, i }) => { const q = pairs(raw); return q.length >= 2 && xr ? { x: XV(q[0]), y: Y(q[1]), v: q[1], r: q[2] ?? 0, i, lo: undefined as number | undefined, gap: false } : { x: X(i), y: Y(q[0]), v: q[0], r: q[1] ?? 0, i, lo: undefined as number | undefined, gap: false }; }) };
+  });
   return { p, rows, x, y, w, h, xr, cats, n, y0, y1, step, Y, X, XV, bw, base, stacked, barBoxes, points };
 }
 
@@ -94,7 +105,7 @@ export function chartMarks(s: Shape): { x: number; y: number; w: number; h: numb
   const marks = barBoxes.map((b) => ({ x: b.bx, y: b.top, w: b.ww, h: Math.max(b.bh, 0.5) }));
   for (const { r, pts } of points) {
     if (r.id !== 'dots' && r.p.dots !== '1') continue;
-    for (const q of pts) { const rad = r.id === 'dots' ? num(r.p.r, q.r || 4) : 3; marks.push({ x: q.x - rad, y: q.y - rad, w: 2 * rad, h: 2 * rad }); }
+    for (const q of pts) { if (q.gap) continue; const rad = r.id === 'dots' ? num(r.p.r, q.r || 4) : 3; marks.push({ x: q.x - rad, y: q.y - rad, w: 2 * rad, h: 2 * rad }); }
   }
   return marks;
 }
@@ -148,11 +159,11 @@ export function drawChart(look: Look, s: Shape): string {
     if (!pts.length) continue;
     const d = pts.map((q) => `${q.x},${q.y}`).join(' ');
     // an area is filled down to the axis, or in a stack down to the area under it
-    const under = pts[0].lo === undefined ? `${pts[pts.length - 1].x},${base} ${pts[0].x},${base}` : [...pts].reverse().map((q) => `${q.x},${q.lo}`).join(' ');
-    if (r.id === 'area') out.push(`<polygon points="${d} ${under}" fill="${col(look, r.p.fill ?? colour(r, 'stroke') + (/\/[\d.]+$/.test(colour(r, 'stroke')) ? '' : '/0.1'))}"/>`);
+    const shape = pts[0].lo === undefined ? `${pts[0].x},${base} ${d} ${pts[pts.length - 1].x},${base}` : `${d} ${[...pts].reverse().map((q) => `${q.x},${q.lo}`).join(' ')}`;
+    if (r.id === 'area') out.push(`<polygon points="${shape}" fill="${col(look, r.p.fill ?? colour(r, 'stroke') + (/\/[\d.]+$/.test(colour(r, 'stroke')) ? '' : '/0.1'))}"/>`);
     if (r.id !== 'dots') out.push(`<polyline points="${d}" fill="none" stroke="${stroke}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round"${r.p.dash ? ` stroke-dasharray="${esc(r.p.dash)}"` : ''}/>`);
-    if (r.id === 'dots' || r.p.dots === '1') for (const q of pts) out.push(`<circle cx="${q.x}" cy="${q.y}" r="${r.id === 'dots' ? num(r.p.r, q.r || 4) : 3}" fill="${r.id === 'dots' ? col(look, r.p[`fill.${q.i + 1}`] ?? r.p.fill ?? colour(r, 'stroke')) : col(look, look.canvas.paper ?? 'paper')}" stroke="${r.id === 'dots' && !(r.p.fill && r.p.stroke) ? 'none' : stroke}" stroke-width="${r.id === 'dots' ? num(r.p.sw, 1.2) : lw}"${r.id === 'dots' && r.p.opacity ? ` fill-opacity="${num(r.p.opacity, 1)}"` : ''}/>`);
-    for (const q of pts) value(q.x, q.y - 8, q.v);
+    if (r.id === 'dots' || r.p.dots === '1') for (const q of pts) if (!q.gap) out.push(`<circle cx="${q.x}" cy="${q.y}" r="${r.id === 'dots' ? num(r.p.r, q.r || 4) : 3}" fill="${r.id === 'dots' ? col(look, r.p[`fill.${q.i + 1}`] ?? r.p.fill ?? colour(r, 'stroke')) : col(look, look.canvas.paper ?? 'paper')}" stroke="${r.id === 'dots' && !(r.p.fill && r.p.stroke) ? 'none' : stroke}" stroke-width="${r.id === 'dots' ? num(r.p.sw, 1.2) : lw}"${r.id === 'dots' && r.p.opacity ? ` fill-opacity="${num(r.p.opacity, 1)}"` : ''}/>`);
+    for (const q of pts) if (!q.gap) value(q.x, q.y - 8, q.v);
   }
   // ---- axis lines, titles and the key ----------------------------------------
   out.push(`<path d="M ${x},${y} L ${x},${y + h} L ${x + w},${y + h}" fill="none" stroke="${axis}" stroke-width="${sw}"/>`);

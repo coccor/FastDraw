@@ -127,7 +127,7 @@ Each row is one series: `| kind "name" numbers... props`.
 |---|---|
 | `bars` | one bar per category. Several `bars` series stand side by side; `stack=1` on the chart stacks them. A pair `lo,hi` is a floating bar (a bridge step, a range) |
 | `line` | a line through the values; `dots=1` marks each point, `dash=4,4` dashes it |
-| `area` | a line with the space under it tinted. With categories, `stack=1` on the chart stacks the areas, each on the ones before it (a gap counts as 0), and `baseline=center` sets each category's stack about the middle, a streamgraph (with `yaxis=0`, as its numbers no longer read from zero) |
+| `area` | a line with the space under it tinted. With categories, `stack=1` on an area row stacks it on the stacked areas before it (a gap counts as 0 there, with no value or dot), and `baseline=center` on the chart sets each category's stack about the middle, a streamgraph (with `yaxis=0 zero=0`, as its numbers no longer read from zero). `stack=1` on the chart stacks bars only |
 | `dots` | points only. With a numeric x axis each point is `x,y` or `x,y,radius`; with categories a pair is `value,radius` (a bubble). `r=5` sets one radius for all, `opacity=0.6` thins them |
 
 - `_` in place of a number leaves a gap.
