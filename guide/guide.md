@@ -4,15 +4,14 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 ## How to work
 
+This guide is the language: how to write a `.fdraw` file, check it and render it. What to draw, how to lay it out, how big to make it and how to review it are in FastDraw's skill, which is diagram-design by Cathryn Lavery with FastDraw as its output. If it is not installed, do not install it yourself: tell the person, who can add it in Claude Code with `/plugin install fastdraw --marketplace coccor/fastdraw`, for other agents with `npx skills add coccor/fastdraw`, or committed to the repo with `npx fastdraw@latest setup claude` (`setup agents` only adds a section to `AGENTS.md` that points to it). Meanwhile read its `SKILL.md` and the references it points to at https://github.com/coccor/FastDraw/tree/main/plugins/fastdraw/skills/fastdraw and follow them.
+
 1. To create or change a look (how styles are drawn), run `fastdraw guide look` instead of the steps below.
-2. When the diagram is of something in the code (a system, a request, a pipeline), first learn it as described in "Know the system first" below. Do not pick a kind from the request's wording alone.
-3. Choose the kind of diagram and its scope as described in "Choosing the kind" below (`fastdraw guide list` says what each kind shows), and agree them with the person before drawing. If the kind has its own guide, run `fastdraw guide <kind>` and follow it; where it differs from the general rules in this guide, the kind's guide wins.
-4. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. Follow that guidance. A diagram with no `look` line uses the built-in look: run `fastdraw sizes` with no file to see it.
-5. Plan the composition on paper first: rows and columns, where the main thing sits.
-6. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
-7. Run `fastdraw check <file>`. Fix every error and warning. Read the hints and fix the ones that are real.
-8. Run `fastdraw render <file>` and **look at the PNG**. Fix what looks wrong: cramped labels, uneven gaps, lopsided composition, a label sitting on a border. Repeat from 7 until it is clean and looks good.
-9. When the diagram is done, tell the person where the file is and **ask what they want to do next**, with these three choices (use your tool for asking a question if you have one). Always ask; do not stop without it.
+2. Run `fastdraw sizes <look file>` to see the styles you can use, their default sizes, and the look's own guidance. A diagram with no `look` line uses the built-in look, diagram-design's: run `fastdraw sizes` with no file to see it.
+3. Write the file. A new diagram goes in `docs/diagrams/` (create the folder) unless the person names another place or the repo already keeps its `.fdraw` files somewhere. Never put it at the top of the repo.
+4. Run `fastdraw check <file>`. Fix every error and warning. Read the hints and fix the ones that are real.
+5. Run `fastdraw render <file>` and **look at the PNG**. Fix what looks wrong. Repeat from 4 until it is clean and looks good.
+6. When the diagram is done, tell the person where the file is and **ask what they want to do next**, with these three choices (use your tool for asking a question if you have one). Always ask; do not stop without it.
    - **Open in the editor**: run `fastdraw open <file>` in the background. It opens the editor at the diagram, with its look, and saves their edits into the same file. Read its output and give the person the link it prints, in case no browser window appeared. Read the file again before you change it after that. The first time, `fastdraw open` may stop and print a question instead: which editor to use, the one at fastdraw.dev (hosted) or a smaller local one. Then ask the person with your tool for asking a question, hosted first as the recommended option, each with what the output says about it, and run it again with `--editor hosted` or `--editor local`; the answer is remembered.
    - **Preview as PNG**: open the PNG from `fastdraw render` in their image viewer (`xdg-open <file.png>` on Linux, `wslview` or `explorer.exe` under WSL, `open` on macOS, `start ""` on Windows).
    - **Nothing**: stop there.
@@ -21,49 +20,7 @@ FastDraw draws diagrams from a small text file (`.fdraw`). You place every eleme
 
 When you change an existing diagram: do not move, resize or restyle anything that is already there unless asked. Place only what you add, in free space.
 
-When the diagram already exists as Mermaid (a `.mmd` file, or a ` ```mermaid ` block in a Markdown file) and the person wants it in FastDraw, start from `fastdraw import <file> --dir docs/diagrams` instead of redrawing it. It reads flowcharts, sequence, ER, state and class diagrams. The result has the look's styles and nothing overlapping, but its layout is worked out by rule, so treat it as a first draft: read the kind's guide, then go on from step 7 (check, render, look at the PNG) and improve the composition. Mermaid's colours (`classDef`, `style`) are not carried over; give the one or two boxes that matter the accent style yourself.
-
-## Know the system first
-
-A diagram of a real system is only as good as your knowledge of it. Before choosing a kind, read enough of the code to list:
-
-- **The parts.** Every project, service, app, worker, job and store involved, and what each is for. A repo with several projects (a `src/` per service, a solution with many projects, a monorepo's `apps/` and `packages/`) means several parts: open each one, not only the first.
-- **How they talk.** For each connection: who calls whom, and how (HTTP or gRPC client, queue or topic, shared database, file, webhook, SDK of an outside service). Find it in the code that sends: HTTP clients and their base URLs, message publishers and subscribers, connection strings, configuration and deployment files.
-- **The paths through it.** Where a request or event enters, which parts it passes in which order, and where it ends. A system usually has several (a user request, a background job, an incoming webhook); note each one.
-
-If you can hand work to helpers that read code, give each project to one. Keep the list in your notes; the diagram is drawn from it.
-
-Then judge the size. When the list has more parts or paths than one readable picture holds (about a dozen boxes), do not shrink it to a few vague boxes such as "Backend" and "Services". Propose either an overview that names every part plus one diagram per main path, or one diagram of the path the person cares about.
-
-## Choosing the kind
-
-Choose by what the reader has to understand, not by a word in the request: a "request flow" or a "user flow" is not a flowchart, and "architecture diagram" is often said of any picture of a system. `fastdraw guide list` says what every kind shows. The usual choices:
-
-| The reader has to see | Kind |
-|---|---|
-| how a request moves through the parts of a system, step by step | `swimlane` with columns; `sequence` when the exact messages and replies matter; `architecture` when the parts and their connections matter more than the order |
-| decisions: yes/no questions and where each answer leads | `flowchart` |
-| work passing between people or teams | `swimlane` with rows; `process` when inputs, outputs and tools matter |
-| the parts of a system and what talks to what | `architecture`; where it runs: `deployment`; what plugs into a platform: `integration` |
-| a change to a system, before and after | `architecture-delta` |
-| data moving through a pipeline | `data-flow`; storage tiers: `medallion`; a whole data stack: `high-level` |
-| the states one thing goes through | `state` |
-| events in order, or a plan | `timeline`; `gantt` |
-| a hierarchy | `tree`; owners: `org-chart`; containment: `nested`; stacked levels: `layers` |
-| a data model | `er`; real tables: `db-schema`; classes: `uml-class` |
-| numbers | `bar`, `line`, `scatter`, `heatmap`, `sankey`, `treemap`, `waterfall` |
-
-- Name at least two kinds that could fit before you pick. When two fit, pick the one whose main axis is what the person asked about: order over time, structure, or decisions.
-- Draw a flowchart only when there are real yes/no questions. Steps in a row with no decision are a swimlane, or a process.
-- If a three-column table would say the same thing, write the table instead.
-
-**Agree the kind and the scope before drawing.** Skip this only when the request names exactly one kind and nothing in it pulls toward another ("a sequence diagram of the login"). A request that mixes words of two kinds ("request flow architecture diagram": the order of a request, or the parts and their links?) names neither; ask. In one short message, using what you learned about the system:
-
-- the kind you would draw and the closest other kind, with a line on what each would show of *this* system;
-- when the system has several paths, which one to draw (name them);
-- when it is too big for one picture, the split you propose (an overview plus one per path).
-
-Use your tool for asking a question if you have one, your pick first. If you cannot ask, draw your pick and say which other kind, path or split would also have worked.
+When the diagram already exists as Mermaid (a `.mmd` file, or a ` ```mermaid ` block in a Markdown file) and the person wants it in FastDraw, start from `fastdraw import <file> --dir docs/diagrams` instead of redrawing it. It reads flowcharts, sequence, ER, state and class diagrams. The result has the look's styles and nothing overlapping, but its layout is worked out by rule, so treat it as a first draft: go on from step 4 (check, render, look at the PNG) and improve the composition. Mermaid's colours (`classDef`, `style`) are not carried over; give the one or two boxes that matter the accent style yourself.
 
 ## The file
 
@@ -71,7 +28,7 @@ Every position and size is in points (pt): `at 40,40` is 40pt in from the left a
 
 ```
 look "./team.look"          // path relative to this file; leave the line out to use the built-in look
-                            // or a look that ships with FastDraw: look reference | shade | sketch | whiteboard
+                            // or a look that ships with FastDraw: look classic | shade | sketch | whiteboard
                             //   (each has a dark version, drawn in the dark theme and by render --dark; name the light one)
                             // or one on GitHub, by its address: look "https://raw.githubusercontent.com/coccor/fastdraw-looks/main/engraved.look"
                             //   (coccor/fastdraw-looks also has headline, keys, listing, offset and transit; azure, aws, gcp and kubernetes:
@@ -111,6 +68,10 @@ Text properties a shape understands (if the look's style supports them):
 |---|---|
 | `sub="..."` | a second, smaller line under the main text (`\n` for more lines) |
 | `tag="API"` | a 3–4 letter marker in the top-left corner |
+| `tag.tr="v2"` | another marker, top right; `tag.bl=` and `tag.br=` for the bottom corners |
+| `tag.fill=accent tag.color=paper` | fills the markers, for a coloured type chip, with `tag.color=` for text that reads on the fill and `tag.border=` for the outline. One corner can have its own: `tag.tr.fill=`, `tag.tr.border=`, `tag.tr.color=` |
+| `kicker="ValidationJob · every 5 min"` | a small caps line at the top left; the main text centres under it |
+| `value="p95 2d"` | a figure or note at the right end of the main text's first line |
 | `ghost="01"` | a large faint number in the bottom-right corner |
 | `title.align=left` | text against the left edge instead of centred (`right` too). On a zone, the caption moves to that corner |
 
@@ -166,7 +127,7 @@ Each row is one series: `| kind "name" numbers... props`.
 |---|---|
 | `bars` | one bar per category. Several `bars` series stand side by side; `stack=1` on the chart stacks them. A pair `lo,hi` is a floating bar (a bridge step, a range) |
 | `line` | a line through the values; `dots=1` marks each point, `dash=4,4` dashes it |
-| `area` | a line with the space under it tinted |
+| `area` | a line with the space under it tinted. With categories, `stack=1` on an area row stacks it on the stacked areas before it (a gap counts as 0 there, with no value or dot), and `baseline=center` on the chart sets each category's stack about the middle, a streamgraph (with `yaxis=0 zero=0`, as its numbers no longer read from zero). `stack=1` on the chart stacks bars only |
 | `dots` | points only. With a numeric x axis each point is `x,y` or `x,y,radius`; with categories a pair is `value,radius` (a bubble). `r=5` sets one radius for all, `opacity=0.6` thins them |
 
 - `_` in place of a number leaves a gap.
@@ -213,9 +174,30 @@ users: table "users" at 40,100
 - The size works itself out: columns are as wide as their longest cell and the height follows the rows (32pt header, 24pt per row with the built-in look). To make a table wider, give a width: `at 40,100 240x0`. Spare width goes to the first column.
 - A row can have its own tint: `| late "Shipping" "3 days" fill=accent/0.1`. One cell can too, by column number from 1: `| "Analyst" "read" "none" fill.2=accent/0.15 color.3=muted`. That is how a matrix or heatmap shows levels.
 - A row with a single cell, in a table with more columns, runs across the full width (an index name, a note).
-- The header text may have two lines (`"«interface»\nPaymentMethod"`); `title.align=left` puts it at the left.
+- The header text may have two lines (`"«interface»\nPaymentMethod"`); `title.align=left` puts it at the left. `kicker="Entity"` writes a small caps line above the name instead, as an ER entity or a UML stereotype is headed (the header grows 12pt), and `tag.tr="TABLE"` puts a type marker at the right end of the header; a table draws no other corner tag.
+- Cells and the header take styled words and chips like any text: `| id "id {badge: PK}" "uuid"` puts a key chip after the column name, and the column widens to fit it.
 - `align=center grid=1` on the table centres every column after the first and draws column lines, for a matrix.
 - Rows come last in the statement. Properties of the table itself go on the first line.
+
+### Cards
+
+Rows under an ordinary box (not a table, a chart, a legend or an icon) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. They are laid out in the box's rectangle, so give a card a box style such as `node`; on a style the look draws as a diamond or a drum, `check` warns. A row takes a text style, not a chip style: write a badge inside the row's text (`| "{badge: 9} Rejected"`). A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
+
+```
+vj: node at 668,236 244x132 kicker="ValidationJob · every 5 min"
+  | style=small "picks up 1 · usp_Request_GetSubmitted"
+  | ---
+  | style=code "usp_Request_Reject"
+  | rej "{badge: 9} Rejected {muted:· invalid, with reason}"
+  | ---
+  | style=code "usp_Request_Validate"
+  | val "{badge: 2} Validated {muted:· ≤ 500 EUR}"
+```
+
+- A row is `| id "text" "value"`: the text at the left, an optional value at the right end in the muted colour. The id is optional; give one to a row a line leaves from or ends on (`vj.rej -> approver`).
+- `style=code`, `style=small` or any text style of the look sets a row's type; without one a row is sans 10. A row is 1.4 times its text size tall.
+- `| ---` is a hairline between groups of rows, 6pt tall.
+- The box keeps the size you give it; `fastdraw check` says how tall the rows need it to be.
 
 An arrow can end on a row: `orders.user_id -- users.id`. It attaches to the left or right edge of the table, level with that row, on the side facing the other end; `users.id.left` forces a side.
 
@@ -249,6 +231,8 @@ Any appearance property can be overridden on one element: `fill=`, `stroke=`, `s
 `style=name` picks a line style from the look. Without it, `->` uses `arrow` and `--` uses `line`.
 
 `head=` and `tail=` put a marker of your choice on the `to` end and the `from` end. They work with any operator; with `--` they are the only markers drawn.
+
+`hop=1` makes a line bump over the lines it crosses at right angles, in an 8pt half circle, so both stay traceable. Put it on the less important of two crossing lines (the reply, the async one), never on both.
 
 | Marker | Looks like | Usual meaning |
 |---|---|---|
@@ -295,9 +279,15 @@ Routing: arrows turn at right angles with rounded corners, and go around a box t
 
 Labels are drawn in small caps on a paper-coloured patch, above a horizontal line or to the right of a vertical one, at the middle of the longest segment. Keep them to about 14 characters. To move one: `lside=below` (or `left` for vertical lines), or `lpos=x,y` (centre x, text baseline y; the default baseline is 10pt above a horizontal line, or 18pt below it with `lside=below`). `label.caps=0` keeps the label's own letter case, for paths and header names.
 
+`label.start="1"` and `label.end="N"` write a short text beside each end of a line, for a cardinality or a port number: above an end that runs level, to the right of one that runs upright, 8pt along from the end. `label.ends.side=below` (or `left`) puts both on the other side. They take the label's type and colour (`label.size=`, `label.caps=0`, `label.color=`), and the line's name moves to the other side of the line when they would cover it; on a short line, check says when they still meet.
+
 ### Text
 
 `text "words" at x,y style=name` — `at` is the left end of the text baseline. `anchor=middle` or `anchor=end` changes that. `width=240` makes the text a box: `at` is the left end of its first line, the words wrap to the width, and `align=center` or `align=right` lines them up in it. `rotate=-90` turns the text to read upwards about its `at` point (`rotate=90`: downwards), for a label along a vertical axis; any other angle in degrees turns it that far clockwise. Overrides: `size=`, `color=`, `weight=`, `font=sans|mono|serif`, `italic=1` (only where the font has an italic face; the bundled sans and mono do not, the serif does).
+
+Part of any text can have another look: write it in braces with a colour (not `paper` or `card`, the page's and the boxes' own) or text style of the look and a colon, `"Rejected {muted:· invalid, with reason}"`. This works in boxes, `sub=`, `text`, card rows and values, table cells and headers, not in a zone's caption; a text box never breaks a line inside the braces, and capitals (`caps=`) keep them working. `muted` and `soft` also make the words regular weight, for the quiet half of a line; `{accent: word}` colours a word, `{bold: word}`, `{mono: word}` change its type. One space after the colon is dropped. A brace with any other name is drawn as written (`check` gives a hint), and a doubled brace writes the shape itself: `"Config {{bold: true}"` draws `Config {bold: true}`.
+
+A chip is a small box that sizes itself to its text, for a status number or a count: `{badge: 9}` inline, or `text "9" at 40,96 style=badge` on its own. `badge-solid` is the filled one, for an end state. The words after a chip start 6pt after it.
 
 Spaces inside the quotes are drawn as written, here and in every other text (labels, `sub=`, table cells): leading spaces indent, and a run of spaces stays a run. So indented code or lined-up columns can be one text per line at the same x, with `font=mono` for the columns to line up: `text "  orders:" at 40,58 font=mono`.
 
@@ -312,8 +302,27 @@ legend at 40,404 focal="The service this is about" store="Holds data" primary="M
 - Each `style="what it means"` pair is an entry, in the order written. Use only the styles the diagram uses.
 - It is as wide as the rest of the drawing: from its x to the right edge of everything else. Give `WxH` to set another width (the height is always worked out).
 - `title="Key"` changes the heading; `title=none` removes it.
-- For a mark that is not a style of the look, write `swatch.COLOUR="meaning"` (a small filled square), `dot.COLOUR="meaning"` or `line.COLOUR="meaning"`, where COLOUR is a colour name from the look or a hex colour, optionally with a tint (`swatch.muted/0.2="Flow"`, `swatch.#4a7c59="Stream"`): `legend at 40,400 dot.accent="Shipped" swatch.muted="Planned" line.link="Depends on"`.
+- For a mark that is not a style of the look, write `swatch.COLOUR="meaning"` (a small filled square), `dot.COLOUR="meaning"` or `line.COLOUR="meaning"`, where COLOUR is a colour name from the look or a hex colour, optionally with a tint (`swatch.muted/0.2="Flow"`, `swatch.#4a7c59="Stream"`): `legend at 40,400 dot.accent="Shipped" swatch.muted="Planned" line.link="Depends on"`. `box.COLOUR=` and `ring.COLOUR=` draw the square and the dot as outlines, and `dash.COLOUR=` a dashed line.
+- `like.ID="meaning"` draws the entry as the element with that id is drawn, with its colours, dash and arrowhead: `like.repl="Replication"` for a line `repl: a -> b style=primary dash=4,3`, or `like.admin="Admin only"` for a dashed zone. Use it when an element changes its style's look on the statement.
 - Put it 24pt under the lowest element.
+
+### Drawing what has no style
+
+Some parts of a diagram have no style of their own. Draw them this way:
+
+- **A lane, band, column or phase:** a `rect` with `radius=0 layer=back fill=ink/0.03 stroke=none`, or a `zone` with `title.align=left`; its dividers are `--` lines with `style=rule`, its name free text.
+- **A zone caption set into the zone's border:** `title.dy=-8` on the zone, with `title.align=left` for the corner.
+- **A sequence fragment (alt, opt, loop):** a `zone` for the frame, a 40x16 `rect` with `fill=paper` for the operator tab, the guard as `small` text, and a `--` divider with `dash=4,3 layer=back`.
+- **Start and end states:** a 12x12 `ellipse` with `fill=ink`; for the end, a 16x16 ring (`fill=none stroke=ink`) with a 10x10 dot in it, both `overlap=ok`.
+- **Tree and org chart lines:** `parent.bottom@0.5 -- child.top route=ortho`, so the lines share a trunk instead of fanning out.
+- **A Gantt bar:** a `rect` at x = axis start + time × pitch. `chart` bars stand upright only.
+- **A plotted dot (Wardley, quadrant):** a 12x12 `ellipse` with no text, its label free text beside it.
+- **A Sankey ribbon:** `a.right@y -- b.left@y route=curve sw=<thickness> stroke=muted/0.18`.
+- **An arc diagram's arc:** `arc open=1 from=270 to=450 overlap=ok`, 2r wide, over the rail; the rail takes `layer=back`.
+- **An exploded or axonometric drawing:** generate each face as a `polygon` with a script; file order is paint order, and each face takes `overlap=ok`.
+- **A pill or step chip:** `text "STEP 1" style=badge chip=accent/0.15 chip.radius=8 chip.border=none`; an outlined chip is `chip=transparent chip.border=accent`.
+- **A leader that crosses the parts it points at:** `layer=front`, since lines are drawn under shapes.
+- **A y-axis title read upwards:** a `text` with `rotate=-90`; a chart's `ytitle=` is drawn flat above the plot.
 
 ### Groups
 
@@ -325,23 +334,13 @@ Shapes whose style is marked "drawn behind everything" (zones) come first, then 
 
 ### Title
 
-A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. When a kind's guide gives positions that start nearer the top, they are for a diagram with no title: add 56 to every y to make room for one.
+A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower.
 
 ### Plain lines
 
 A separator, an axis without a head, a grid line: write these with `--` between two points (`40,380 -- 960,380 style=rule`). `->` is for arrows.
 
-## Composition rules
+## Margins and what check enforces
 
-These are what make a diagram look designed. `check` enforces the mechanical ones; the rest are yours.
-
-- **Fewer elements.** Aim for nine boxes or fewer and twelve arrows or fewer. If two boxes always go together, make them one. If an arrow says nothing the layout doesn't already say, remove it.
-- **One focus.** Use the look's accent style on one or two things only.
-- **A grid you can name.** Pick column x-positions and row y-positions and reuse them. Boxes in a row share a top edge and height; boxes in a column share a left edge or centre.
-- **Even gaps.** Use the same gap between neighbours along a row (48–56pt between boxes that an arrow with a label connects; at least 40pt otherwise).
-- **Margins.** There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52).
-- **Straight arrows where possible.** Line things up so the main path is straight lines. Use elbows for branches.
-- **No arrow through a box, no arrow on top of another, no label touching a box or another line.** `check` reports these.
-- **Labels fit their line.** A horizontal arrow needs to be longer than its label. Make the gap wider or the label shorter.
-- **Centre the composition.** The drawing should sit balanced, not lean to one side: centre rows, titles and branches over the width of the drawing (left edge of the leftmost element to right edge of the rightmost).
-- **Legend.** End with a `legend` statement listing only the styles you used.
+- There is no page: the picture is everything drawn plus a 40pt margin on every side, added for you. By convention start the drawing at 40,40 (the title's baseline at 40,52). `fastdraw render` prints the size in points, margins included. The skill decides how wide a diagram is (its size preset, 960 or 1280 for docs); keep to it and let the height grow rather than widening the drawing to fit more.
+- `fastdraw check` reports overlapping boxes, an arrow through a box or on top of another, a label touching a box or another line, a label longer than its line, text that overflows its box or a kicker wider than it, a curve whose arrowhead meets a side almost along it (under the box), and a property that is one slip from a known one (`colour=` for `color=`). A polygon or an open arc counts as its outline, so text beside a slope is clear of it. Fix them by moving things, not by shrinking text.

@@ -155,7 +155,7 @@ test('text a diagram lays on a box stays readable when the look fills that box d
   // a small chip with no fill, sitting on the subject, follows it too
   assert.match(draw('transit', 'f: focal "Core" at 40,40 200x80\nchip: rect "4 in" at 180,48 40x16 fill=none stroke=ink/0.4 title.size=8 overlap=ok\n'), /fill="#ffffff"[^>]*>4 in</);
   // the built-in look draws exactly what the diagram says: its subject is a tint, nothing needs changing
-  assert.match(renderSvg(buildScene(body, null)), /fill="#121318" font-weight="600">Assess damage</);
+  assert.match(renderSvg(buildScene(body, null)), /fill="#2d3142" font-weight="600">Assess damage</);
   // and a fill the diagram chose itself is not second-guessed: the checker reports it instead
   const own = buildScene('f: focal "A" at 40,40 160x80 fill=accent\ntext "case" at 60,100 size=9 color=accent\n', null);
   assert.match(check(own).map((i) => i.msg).join('\n'), /almost the same colour as f behind it/);
@@ -195,14 +195,14 @@ test('a zone caption has a plate as wide as its words, in the zone\'s own colour
   assert.ok(measureText(look, 'iiii', 11, 'sans', 600, 0) < measureText(look, 'MMMM', 11, 'sans', 600, 0) / 2);
   assert.equal(measureText(look, 'ab', 10, 'mono', 400, 0), 12);
   assert.equal(measureText(look, 'ab', 10, 'mono', 400, 0.1), 13); // spacing between letters
-  for (const lk of ['', 'look night\n']) {
+  for (const lk of ['look classic\n', 'look classic-dark\n']) {
     const [paper, tint] = plates(`${lk}z: zone ".pz/state/ · outlives runs" at 40,40 300x120 fill=accent/0.05 stroke=accent\n`);
     assert.equal(paper.w, Math.ceil(measureText(look, '.PZ/STATE/ · OUTLIVES RUNS', 9, 'mono', 400, 0.12) + 12));
     assert.equal(paper.x, 52); // left-aligned: the words start 6px into the plate, 18px into the zone
     // inside the zone the plate is paper with the zone's tint over it, so it reads as the zone itself
     assert.equal(tint.w, paper.w);
-    // (on Night the tint is mixed to keep its hue, so it is not a plain 0.05 alpha; it is the zone's own fill)
-    assert.equal(tint.fill, color(lk ? bundledLook('night')! : look, 'accent/0.05'));  }
+    // (on a dark page the tint is mixed to keep its hue, so it is not a plain 0.05 alpha; it is the zone's own fill)
+    assert.equal(tint.fill, color(bundledLook(lk.includes('dark') ? 'classic-dark' : 'classic')!, 'accent/0.05'));  }
   // a caption on the edge keeps a plain paper plate, its tint would show outside the zone
   const edge = renderSvg(scene('engraved', 'z: zone "Area" at 40,40 300x120\n'));
   assert.equal([...edge.matchAll(/rx="2"/g)].length, 1);
@@ -247,7 +247,7 @@ const contrast = (x: number[], y: number[]) => { const [hi, lo] = [lum(x), lum(y
 const hueGap = (x: number, y: number) => Math.min(Math.abs(x - y), 360 - Math.abs(x - y));
 
 test('a tint keeps its hue on a dark page: amber/0.1 over navy is a dark amber, not grey', () => {
-  const night = bundledLook('night')!, paper = night.colors.get('paper')!, card = night.colors.get('card')!;
+  const night = bundledLook('classic-dark')!, paper = night.colors.get('paper')!, card = night.colors.get('card')!;
   for (const name of ['amber', 'violet', 'rose', 'teal']) {
     const [hue] = drawnLch(`rgba(${[1, 3, 5].map((i) => parseInt(night.colors.get(name)!.slice(i, i + 2), 16))},1)`, paper);
     for (const [over, under] of [[undefined, paper], ['card', card]] as const) {
@@ -261,7 +261,7 @@ test('a tint keeps its hue on a dark page: amber/0.1 over navy is a dark amber, 
 });
 
 test('low tints on a dark page stay told apart: each keeps its hue, distinct from the others, with ink readable on it', () => {
-  const night = bundledLook('night')!, names = ['rose', 'amber', 'teal', 'violet', 'link'];
+  const night = bundledLook('classic-dark')!, names = ['rose', 'amber', 'teal', 'violet', 'link'];
   const ink = drawn('rgba(0,0,0,0)', night.colors.get('ink')!).lin;
   for (const over of ['paper', 'card']) {
     const under = night.colors.get(over)!;
@@ -287,9 +287,9 @@ test('tints on a light page are a plain alpha blend, unchanged; canvas tint= cho
 });
 
 test('row and cell tints in a table are mixed against the table\'s fill', () => {
-  const svg = renderSvg(buildScene('look night\nt: table "t" at 0,0\n  | a "x" fill=amber/0.15\n  | b "y" fill.1=amber/0.15\n', null));
-  const tint = color(bundledLook('night')!, 'amber/0.15', '#131c38');
-  assert.notEqual(tint, color(bundledLook('night')!, 'amber/0.15'));
+  const svg = renderSvg(buildScene('look classic-dark\nt: table "t" at 0,0\n  | a "x" fill=amber/0.15\n  | b "y" fill.1=amber/0.15\n', null));
+  const tint = color(bundledLook('classic-dark')!, 'amber/0.15', '#131c38');
+  assert.notEqual(tint, color(bundledLook('classic-dark')!, 'amber/0.15'));
   assert.equal(svg.split(`fill="${tint}"`).length - 1, 2, 'the row and the cell tint use the colour mixed over the card');
 });
 

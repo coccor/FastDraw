@@ -1,0 +1,5 @@
+// look reference shipped in 0.7.0: it is the built-in look now, and reference-dark is Night
+look reference-dark
+a: node "A" at 40,40
+b: store "B" at 240,40
+a -> b "reads"

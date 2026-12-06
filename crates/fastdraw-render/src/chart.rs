@@ -116,6 +116,18 @@ struct Point {
     v: f64,
     r: f64,
     i: usize,
+    /// a stacked area's lower edge: the top of the areas under it, which it is filled down to
+    lo: Option<f64>,
+    /// a gap (_) in a stacked area: a point of its fill only, with no value or dot
+    gap: bool,
+}
+
+/// One stacked area's values in one category, from the bottom of the stack.
+struct Layer {
+    lo: f64,
+    hi: f64,
+    v: f64,
+    gap: bool,
 }
 
 pub fn draw_chart(look: &Look, s: &Shape) -> String {
@@ -147,8 +159,70 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             .map(|r| r.vals.len())
             .fold(cats.len().max(1), usize::max)
     };
+    let stacked = g(p, "stack") == Some("1");
+    // stack=1 on an area row, on a category axis, stacks it on the stacked areas before it, and baseline=center on the
+    // chart sets every category's stack about the middle (a streamgraph). A gap (_) counts as nothing in a stack. (On
+    // the chart, stack=1 stacks the bars only, as it always has: an area drawn over stacked bars keeps its own values.)
+    let in_stack: Vec<bool> = rows
+        .iter()
+        .map(|r| xr.is_none() && id(r) == "area" && g(&r.p, "stack") == Some("1"))
+        .collect();
+    let any_stack = in_stack.iter().any(|&b| b);
+    let center = any_stack && g(p, "baseline") == Some("center");
+    let av = |r: &Row, i: usize| {
+        let v = r
+            .vals
+            .get(i)
+            .and_then(|v| pairs(v).first().copied())
+            .unwrap_or(f64::NAN);
+        if v.is_finite() && v.abs() < 1e15 {
+            v
+        } else {
+            0.0
+        }
+    };
+    // each stacked area's lower and upper value in each category, the first from the bottom of the stack
+    // summed over each row's own values, in row order (a missing value adds nothing), so the cost is the values', not
+    // categories x rows
+    let mut total: Vec<f64> = vec![0.0; if any_stack { cnt } else { 0 }];
+    for (r, _) in rows.iter().zip(&in_stack).filter(|(_, s)| **s) {
+        for (i, t) in total.iter_mut().enumerate().take(r.vals.len()) {
+            *t += av(r, i);
+        }
+    }
+    let mut floor: Vec<f64> = total
+        .iter()
+        .map(|t| if center { -t / 2.0 } else { 0.0 })
+        .collect();
+    let (mut low, mut high) = (floor.clone(), floor.clone());
+    let layers: Vec<Option<Vec<Layer>>> = rows
+        .iter()
+        .zip(&in_stack)
+        .map(|(r, &s)| {
+            s.then(|| {
+                (0..r.vals.len())
+                    .map(|i| {
+                        let v = av(r, i);
+                        let lo = floor[i];
+                        let hi = lo + v;
+                        floor[i] = hi;
+                        low[i] = js::min(low[i], hi);
+                        high[i] = js::max(high[i], hi);
+                        Layer {
+                            lo,
+                            hi,
+                            v,
+                            gap: r.vals[i] == "_",
+                        }
+                    })
+                    .collect()
+            })
+        })
+        .collect();
     let mut ys: Vec<f64> = Vec::new();
-    for r in &rows {
+    // a stacked area's own values are not where it is drawn: the stack's sums are, the lowest and highest in each
+    // category
+    for (r, _) in rows.iter().zip(&in_stack).filter(|(_, s)| !**s) {
         for v in &r.vals {
             let q = pairs(v);
             if id(r) == "bars" || (id(r) == "dots" && xr.is_none()) {
@@ -158,14 +232,18 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             }
         }
     }
-    let stacked = g(p, "stack") == Some("1");
     if stacked {
-        for i in 0..cnt {
-            ys.push(rows.iter().filter(|r| id(r) == "bars").fold(0.0, |a, r| {
-                let v = r.vals.get(i).map_or(f64::NAN, |v| to_number(v));
-                a + if v == 0.0 || v.is_nan() { 0.0 } else { v }
-            }));
+        let mut sums = vec![0.0; cnt];
+        for r in rows.iter().filter(|r| id(r) == "bars") {
+            for (s, v) in sums.iter_mut().zip(&r.vals) {
+                let v = to_number(v);
+                *s += if v == 0.0 || v.is_nan() { 0.0 } else { v };
+            }
         }
+        ys.extend(sums);
+    }
+    for i in 0..total.len() {
+        ys.extend([low[i], high[i]]);
     }
     ys.retain(|v| v.is_finite() && v.abs() < 1e15);
     let yr = range(g(p, "y"));
@@ -289,12 +367,25 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
     };
     // rows.indexOf(r): each series' place among the drawn rows
+    // series="a,b,c": the look's colours for the series in order, in place of the built-in list
+    let palette: Vec<&str> = g(p, "series")
+        .map(|v| {
+            v.split(|ch: char| ch == ',' || ch.is_whitespace())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let pal: Vec<&str> = if palette.is_empty() {
+        PALETTE.to_vec()
+    } else {
+        palette
+    };
     let colour = |ri: usize, k: &str| -> String {
         let r = rows[ri];
         g(&r.p, k)
             .or(g(&r.p, "fill"))
             .or(g(&r.p, "stroke"))
-            .unwrap_or(PALETTE[ri % PALETTE.len()])
+            .unwrap_or(pal[ri % pal.len()])
             .to_string()
     };
     let bars: Vec<usize> = (0..rows.len()).filter(|&i| id(rows[i]) == "bars").collect();
@@ -308,8 +399,14 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
     for (k, &ri) in bars.iter().enumerate() {
         let r = rows[ri];
         let rad = num(g(p, "bar.radius"), 2.0);
+        // bar.tint=0.15: a bar is a light tint of its colour with an outline in the colour itself
+        let tint = if truthy(g(p, "bar.tint")) {
+            num(g(p, "bar.tint"), 0.0)
+        } else {
+            0.0
+        };
         // fill.3=accent colours the third bar of the series on its own
-        let outline = if truthy(g(&r.p, "stroke")) && truthy(g(&r.p, "fill")) {
+        let own = if truthy(g(&r.p, "stroke")) && truthy(g(&r.p, "fill")) {
             format!(
                 " stroke=\"{}\" stroke-width=\"{}\"",
                 col(look, g(&r.p, "stroke"), None),
@@ -348,13 +445,31 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
             let fill = g(&r.p, &fill_key)
                 .map(str::to_string)
                 .unwrap_or_else(|| colour(ri, "fill"));
+            // a colour that already has its own opacity, or a row with its own outline, is drawn as given
+            let has_alpha = fill.rsplit_once('/').is_some_and(|(_, a)| {
+                !a.is_empty() && a.chars().all(|ch| ch.is_ascii_digit() || ch == '.')
+            });
+            let tinted = tint > 0.0 && own.is_empty() && !has_alpha;
+            let outline = if tinted {
+                format!(
+                    " stroke=\"{}\" stroke-width=\"1\"",
+                    col(look, Some(&fill), None)
+                )
+            } else {
+                own.clone()
+            };
+            let shown = if tinted {
+                format!("{fill}/{}", n(tint))
+            } else {
+                fill.clone()
+            };
             out.push(format!(
                 "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{rx} fill=\"{}\"{outline}/>",
                 n(bx),
                 n(top),
                 n(ww),
                 n(r2(js::max(bh, 0.5))),
-                col(look, Some(&fill), None)
+                col(look, Some(&shown), None)
             ));
             // a floating step that does not start at zero is a change: say so with a sign
             value(
@@ -377,33 +492,53 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
         let stroke = col(look, Some(&colour(ri, "stroke")), None);
         let lw = num(g(&r.p, "sw"), 2.0);
-        let pts: Vec<Point> = r
-            .vals
-            .iter()
-            .enumerate()
-            .filter(|(_, raw)| raw.as_str() != "_")
-            .map(|(i, raw)| {
-                let q = pairs(raw);
-                let at = |k: usize| q.get(k).copied();
-                if q.len() >= 2 && xr.is_some() {
-                    Point {
-                        x: xval(q[0]),
-                        y: ymap(q[1]),
-                        v: q[1],
-                        r: at(2).unwrap_or(0.0),
-                        i,
+        // the bottom of the stack is filled down to the axis, as an unstacked area is
+        let pts: Vec<Point> = if let Some(layer) = &layers[ri] {
+            layer
+                .iter()
+                .enumerate()
+                .map(|(i, l)| Point {
+                    x: xcat(i),
+                    y: ymap(l.hi),
+                    v: l.v,
+                    r: 0.0,
+                    i,
+                    lo: Some(if l.lo == 0.0 { base } else { ymap(l.lo) }),
+                    gap: l.gap,
+                })
+                .collect()
+        } else {
+            r.vals
+                .iter()
+                .enumerate()
+                .filter(|(_, raw)| raw.as_str() != "_")
+                .map(|(i, raw)| {
+                    let q = pairs(raw);
+                    let at = |k: usize| q.get(k).copied();
+                    if q.len() >= 2 && xr.is_some() {
+                        Point {
+                            x: xval(q[0]),
+                            y: ymap(q[1]),
+                            v: q[1],
+                            r: at(2).unwrap_or(0.0),
+                            i,
+                            lo: None,
+                            gap: false,
+                        }
+                    } else {
+                        Point {
+                            x: xcat(i),
+                            y: ymap(q[0]),
+                            v: q[0],
+                            r: at(1).unwrap_or(0.0),
+                            i,
+                            lo: None,
+                            gap: false,
+                        }
                     }
-                } else {
-                    Point {
-                        x: xcat(i),
-                        y: ymap(q[0]),
-                        v: q[0],
-                        r: at(1).unwrap_or(0.0),
-                        i,
-                    }
-                }
-            })
-            .collect();
+                })
+                .collect()
+        };
         let (Some(first), Some(last)) = (pts.first(), pts.last()) else {
             continue;
         };
@@ -421,12 +556,20 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
                     if tinted { c } else { c + "/0.1" }
                 }
             };
+            // an area is filled down to the axis, or in a stack down to the area under it
+            let shape = if first.lo.is_none() {
+                format!("{},{} {d} {},{}", n(first.x), n(base), n(last.x), n(base))
+            } else {
+                let under = pts
+                    .iter()
+                    .rev()
+                    .map(|q| format!("{},{}", n(q.x), n(q.lo.unwrap_or(base))))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                format!("{d} {under}")
+            };
             out.push(format!(
-                "<polygon points=\"{},{} {d} {},{}\" fill=\"{}\"/>",
-                n(first.x),
-                n(base),
-                n(last.x),
-                n(base),
+                "<polygon points=\"{shape}\" fill=\"{}\"/>",
                 col(look, Some(&fill), None)
             ));
         }
@@ -442,7 +585,7 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
         }
         let dots = rid == "dots";
         if dots || g(&r.p, "dots") == Some("1") {
-            for q in &pts {
+            for q in pts.iter().filter(|q| !q.gap) {
                 let rr = if dots {
                     num(
                         g(&r.p, "r"),
@@ -484,7 +627,7 @@ pub fn draw_chart(look: &Look, s: &Shape) -> String {
                 ));
             }
         }
-        for q in &pts {
+        for q in pts.iter().filter(|q| !q.gap) {
             value(&mut out, q.x, q.y - 8.0, q.v, false);
         }
     }

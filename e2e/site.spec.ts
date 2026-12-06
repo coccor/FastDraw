@@ -87,14 +87,15 @@ test('the page does not scroll sideways on a phone, and the small editor still w
   await expect(page.locator('.wb-status')).toHaveText('Line 10 changed. The other 15 lines are as they were.');
 });
 
-test('the guide is served for agents: llms.txt and each kind', async ({ request }) => {
+test('the guide is served for agents: llms.txt points to the skill, and the look guide is served', async ({ request }) => {
   const llms = await (await request.get('/llms.txt')).text();
   expect(llms).toContain('npx fastdraw');
-  expect(llms).toContain('https://fastdraw.dev/guide/swimlane.md');
+  expect(llms).toContain('https://github.com/coccor/FastDraw/tree/main/plugins/fastdraw/skills/fastdraw');
   expect(llms).toContain('shape styles');
-  const kind = await request.get('/guide/swimlane.md');
-  expect(kind.ok()).toBe(true);
-  expect(await kind.text()).toMatch(/^# /);
+  expect(llms).not.toContain('/guide/swimlane.md'); // the kind guides were retired in 0.8
+  const look = await request.get('/guide/look.md');
+  expect(look.ok()).toBe(true);
+  expect(await look.text()).toMatch(/^# /);
 });
 
 test('the site follows a dark system setting, and the toggle switches and remembers the theme', async ({ browser }) => {
@@ -105,7 +106,7 @@ test('the site follows a dark system setting, and the toggle switches and rememb
   await expect(html).toHaveAttribute('data-theme', 'dark');
   // a dark page, and the diagram is drawn in the Night look without the file saying so
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(11, 18, 38)');
-  await expect(page.locator('.wb-canvas svg rect.fd-page').first()).toHaveAttribute('fill', '#0b1226');
+  await expect(page.locator('.wb-canvas svg rect.fd-page').first()).toHaveAttribute('fill', '#2d3142');
   await expect(page.locator('.wb-ln').first()).not.toContainText('look');
   await page.getByRole('button', { name: 'Light theme' }).click();
   await expect(html).toHaveAttribute('data-theme', 'light');

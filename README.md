@@ -90,9 +90,10 @@ npx fastdraw open   docs/example.fdraw  # edit in the browser; changes save to t
 
 ### Updating
 
-The skill is short: it tells the agent to run `fastdraw guide`, and the guide, the kinds of diagram, the
-looks, `check` and `render` all come from the fastdraw that runs. Through `npx fastdraw` that is the
-newest release, so most of an update arrives by itself. The skill itself updates with
+The skill is diagram-design's: how to choose the kind of diagram, plan it and judge it, with a reference
+for each kind. It tells the agent to run `fastdraw guide` for the language, and the guide, the looks,
+`check` and `render` come from the fastdraw that runs. Through `npx fastdraw` that is the newest release,
+so most of an update arrives by itself. The skill itself updates with
 `/plugin marketplace update fastdraw` in Claude Code (or turn on auto-update for the fastdraw marketplace
 under `/plugin`), and with `npx skills update` elsewhere.
 
@@ -111,8 +112,10 @@ with `npm install -g fastdraw@latest`. Set `FASTDRAW_NO_UPDATE_CHECK=1` to turn 
   file in place while an agent works on it. Nothing is uploaded.
 - **Looks.** A `.look` file holds named styles, colours, fonts and icons. Twelve ship with
   FastDraw, including the built-in one, and a team can write its own.
-- **Guides for over forty kinds of diagram**, including architecture, flowchart, sequence,
-  database schema, Gantt, Sankey and swimlane. Agents read them with `fastdraw guide`.
+- **diagram-design's skill and look.** The agent skill is
+  [diagram-design](https://github.com/cathrynlavery/diagram-design)'s, with references for its
+  kinds of diagram (architecture, flowchart, sequence, database schema, Gantt, swimlane and more),
+  and the built-in look is its style guide: a light grey page, one tangerine accent, a serif title.
 - **Exports that reopen.** PNG and SVG files carry the diagram source, so dropping one on the
   editor opens it for editing.
 - **Embedding.** Show a diagram as a live drawing on a docs site with `<fastdraw-diagram>`, or as
@@ -125,12 +128,12 @@ with `npm install -g fastdraw@latest`. Set `FASTDRAW_NO_UPDATE_CHECK=1` to turn 
 
 ## Gallery
 
-Written by agents from the guides alone and drawn in the built-in look; sources are in
-[`examples/kinds/`](examples/kinds).
+Written by agents and drawn in the built-in look; sources are in [`examples/trial/`](examples/trial).
+They are also the editor's templates.
 
 | | | |
 |:---:|:---:|:---:|
-| <img src="assets/gallery/deployment.png" alt="Deployment diagram of a checkout service across three zones" width="260"><br>Deployment | <img src="assets/gallery/db-schema.png" alt="Database schema with four tables and their foreign keys" width="260"><br>Database schema | <img src="assets/gallery/swimlane.png" alt="Swimlane diagram of publishing an article across four roles" width="260"><br>Swimlane |
+| <img src="assets/gallery/deployment.png" alt="Deployment diagram of a video-streaming API in two regions" width="260"><br>Deployment | <img src="assets/gallery/db-schema.png" alt="Database schema of a blog: three tables and their foreign keys" width="260"><br>Database schema | <img src="assets/gallery/swimlane.png" alt="Swimlane diagram of hiring an engineer across four roles" width="260"><br>Swimlane |
 
 ## Documentation
 
@@ -158,10 +161,10 @@ repository layout.
 
 MIT. See [LICENSE](LICENSE).
 
-The kinds of diagram FastDraw has guides for, and many of the composition ideas in them, follow
+The agent skill in `plugins/fastdraw/skills/fastdraw/` is
 [diagram-design](https://github.com/cathrynlavery/diagram-design) by Cathryn Lavery (MIT licence,
-copyright (c) 2025 Cathryn Lavery); the guides are written anew for FastDraw's language, and
-`looks/reference.look` and `compare/kinds/*-ref.png` mirror it for side-by-side comparison. The
+copyright (c) 2025 Cathryn Lavery), shipped whole with a section on writing FastDraw files added; the
+built-in look and Night follow its style guide. Its licence is in that folder. The
 bundled icons are [Phosphor Icons](https://phosphoricons.com) (MIT licence, copyright (c) 2023
 Phosphor Icons); the licence is in `licenses/phosphor-icons.txt`. The fonts are under the SIL Open
 Font License, with texts in `fonts/`.

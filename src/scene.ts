@@ -9,13 +9,15 @@ import { leftOutIcon } from './extendedIcons.ts';
 import { isBuiltIn } from './iconStyle.ts';
 import type { Kind } from './look.ts';
 import type { Look, Props, Issue } from './look.ts';
+import { needsRuns, runsWidth } from './runs.ts';
 import { crosses, routeAround } from './router.ts';
 import { FONT_WIDTHS, WIDTH_CHARS } from './fontWidths.ts';
 
 export type Pt = { x: number; y: number };
 export type Box = { x: number; y: number; w: number; h: number };
 export type Side = 'top' | 'bottom' | 'left' | 'right';
-// style is the key written in the legend statement: a style name, or swatch.colour / dot.colour / line.colour
+// style is the key written in the legend statement: a style name, swatch.colour / dot.colour / line.colour /
+// box.colour / ring.colour / dash.colour, or like.id (a sample drawn like that shape or line)
 export type LegendItem = { style: string; kind: Kind; label: string; x: number; baseline: number; sample: number; props?: Props };
 // One row of a table box. y and h are filled in by the layout; a 'rule' row is a dividing line with no height.
 // On a chart a row is one series: id is its kind (bars, line, area, dots), cells[0] its name, vals its numbers.
@@ -30,18 +32,39 @@ export type Shape = Box & {
 // frame: a turned text's (rotate=) box before it turns; x, y, w and h are then the box around the turned text
 export type TextEl = Box & { id: string; line: number; style: string; p: Props; text: string; ax: number; ay: number; lines?: string[]; frame?: Box };
 
+/** Math.min(...xs) without a spread: NaN if any is NaN, Infinity for none. */
+export function minOf(xs: Iterable<number>): number {
+  let m = Infinity;
+  for (const x of xs) { if (Number.isNaN(x)) return NaN; if (x < m) m = x; }
+  return m;
+}
+/** Math.max(...xs) without a spread, which throws past ~120k values (a file is untrusted): NaN if any is NaN, -Infinity for none. */
+export function maxOf(xs: Iterable<number>): number {
+  let m = -Infinity;
+  for (const x of xs) { if (Number.isNaN(x)) return NaN; if (x > m) m = x; }
+  return m;
+}
+
 // The lines of `text` no wider than `w`: each written line broken at its spaces; a word wider than w keeps a line to itself.
+// A {name: words} run is one word here, so a line never breaks inside it.
 export function wrapLines(text: string, w: number, measure: (s: string) => number): string[] {
   const out: string[] = [];
   for (const line of text.split('\n')) {
-    const words = line.split(' ');
-    let cur = words[0]!;
-    for (const word of words.slice(1)) {
-      const next = cur + ' ' + word;
-      if (measure(next) <= w) cur = next;
-      else { out.push(cur); cur = word; }
+    const words = line.replace(/\{[A-Za-z][\w-]*: ?[^{}]*\}/g, (m) => m.replace(/ /g, '\u0000')).split(' ').map((w) => w.replace(/\u0000/g, ' '));
+    // Each line takes its first word and then as many more as fit. A text only grows as words join it, so the
+    // count is found by doubling and then halving: the same lines as adding one word at a time, without measuring
+    // a long line again for every word (a file is untrusted on the Worker, and one huge line would hang it).
+    for (let i = 0; i < words.length;) {
+      const fits = (k: number) => measure(words.slice(i, i + k).join(' ')) <= w;
+      let lo = 1, hi = 0, step = 1;
+      while (i + lo < words.length) {
+        const k = Math.min(lo + step, words.length - i);
+        if (fits(k)) { lo = k; step *= 2; } else { hi = k; break; }
+      }
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+      out.push(words.slice(i, i + lo).join(' '));
+      i += lo;
     }
-    out.push(cur);
   }
   return out;
 }
@@ -56,6 +79,7 @@ export type Conn = {
   a: End; b: End; pts: Pt[]; head: boolean; tail: boolean; headM: string; tailM: string; ortho: boolean; ushape: boolean;
   curve: boolean; // route=curve: pts holds the smooth line as many short steps
   text?: string; label?: Label;
+  ends?: Label[]; // label.start= and label.end=: a short text beside each end
 };
 export type Scene = {
   // the picture's extent: everything drawn, plus a margin all round (there is no fixed page)
@@ -126,8 +150,8 @@ export function turnPt(p: Pt, c: Pt, deg: number): Pt {
 // The box around b once it is turned by deg about c.
 export function turnedBox(b: Box, c: Pt, deg: number): Box {
   const q = [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x, y: b.y + b.h }, { x: b.x + b.w, y: b.y + b.h }].map((p) => turnPt(p, c, deg));
-  const x0 = Math.min(...q.map((p) => p.x)), y0 = Math.min(...q.map((p) => p.y));
-  return { x: x0, y: y0, w: Math.max(...q.map((p) => p.x)) - x0, h: Math.max(...q.map((p) => p.y)) - y0 };
+  const x0 = minOf(q.map((p) => p.x)), y0 = minOf(q.map((p) => p.y));
+  return { x: x0, y: y0, w: maxOf(q.map((p) => p.x)) - x0, h: maxOf(q.map((p) => p.y)) - y0 };
 }
 const mid = (b: Box): Pt => ({ x: cx(b), y: cy(b) });
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -266,6 +290,26 @@ export function pointAlong(c: Conn, v: number): Pt {
   return { x: Math.round(first.x + (last.x - first.x) * f), y: Math.round(first.y + (last.y - first.y) * f) };
 }
 
+// label.start= and label.end=: a short text beside each end of the line (a cardinality, a port number), above an end
+// that runs level and right of one that runs upright; label.ends.side=below or left puts both on the other side.
+export function endLabels(c: Conn): Label[] | undefined {
+  const size = num(c.p['label.size'], 8), spacing = num(c.p['label.spacing'], 0.08), font = c.p['label.font'] ?? 'mono';
+  const flip = c.p['label.ends.side'] === 'below' || c.p['label.ends.side'] === 'left', h = size + 4, n = c.pts.length;
+  const out: Label[] = [];
+  for (const [k, P, Q] of [['label.start', c.pts[0], c.pts[1]], ['label.end', c.pts[n - 1], c.pts[n - 2]]] as const) {
+    const v = c.p[k];
+    if (!v || n < 2) continue;
+    const text = c.p['label.caps'] === '0' ? v : v.toUpperCase();
+    const w = Math.ceil(textWidth(text, size, font, 400, spacing)), dx = Q.x - P.x, dy = Q.y - P.y;
+    // 8 along the line from the end, clear of its marker, and 4 off the line
+    const level = Math.abs(dx) >= Math.abs(dy);
+    const cx = Math.round(level ? P.x + Math.sign(dx) * (8 + w / 2) : P.x + (flip ? -1 : 1) * (6 + w / 2));
+    const cy = Math.round(level ? P.y + (flip ? 1 : -1) * (4 + h / 2) : P.y + Math.sign(dy) * (8 + h / 2));
+    out.push({ text, cx, baseline: cy + h / 2 - 3, x: cx - w / 2, y: cy - h / 2, w, h, size, spacing, font });
+  }
+  return out.length ? out : undefined;
+}
+
 export function makeLabel(c: Conn, avoid: Box[] = []): Label | undefined {
   if (!c.text) return undefined;
   const size = num(c.p['label.size'], 8), spacing = num(c.p['label.spacing'], 0.08), font = c.p['label.font'] ?? 'mono';
@@ -314,23 +358,82 @@ export function makeLabel(c: Conn, avoid: Box[] = []): Label | undefined {
   return hits(other) ? first : other;
 }
 
+// A card: an ordinary box with rows (| "text" lines) under its name. A kicker (kicker="...") sits at the top left,
+// the name and second line follow it left-aligned, and the rows run down from there, 12pt in from either side.
+// The scene places the rows, so a line can end on one (box.rowid); the renderer draws them where they are.
+export const CARD_PAD = 12;
+export function isCard(s: Shape): boolean {
+  return !!s.rows?.length && s.shape !== 'table' && s.shape !== 'chart' && s.shape !== 'legend';
+}
+// Where a card's name starts: under the kicker or tag when it has one.
+export function cardTop(s: Shape): number {
+  return s.y + (s.p.kicker || s.p.tag ? 22 : 10);
+}
+// A row's text style: the look's text style named by style=, with the row's own text keys over it.
+/** The look's text styles, for a message: "code, small, note, …". */
+export const textStyleNames = (look: Look): string => nameList([...look.styles.values()].filter((s) => s.kind === 'text').map((s) => s.name));
+/** Names for a message, at most 40 of them: a look file is untrusted and may define thousands of styles. */
+export const nameList = (names: string[]): string => names.slice(0, 40).join(', ') + (names.length > 40 ? `, and ${names.length - 40} more` : '');
+export function rowStyle(look: Look, r: Row): Props {
+  const st = r.p.style ? look.styles.get(r.p.style) : undefined;
+  return { font: 'sans', size: '10', weight: '500', color: 'ink', ...(st?.kind === 'text' ? st.props : {}), ...r.p };
+}
+export function layoutCard(sh: Shape, rows: Row[], look: Look, err: (m: string) => void): void {
+  const p = sh.p, tsize = num(p['title.size'], 12);
+  const block = sh.text || p.sub ? textBlockOf(sh.text, p, tsize) : 0;
+  let y = cardTop(sh) + (block ? block + 6 : 2);
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const rst = r.p.style ? look.styles.get(r.p.style) : undefined;
+    if (r.p.style && rst?.kind !== 'text') err(`style=${r.p.style} in a row of ${sh.id}: a row takes a text style of the look (${textStyleNames(look)})`);
+    // a chip style sizes itself to a few words, not to a row: it goes inside the row's text
+    else if (rst?.props.chip && rst.props.chip !== 'none') err(`style=${r.p.style} in a row of ${sh.id} is a chip; put it in the text instead: | "{${r.p.style}: ${r.cells[0] ?? '9'}}"`);
+    // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
+    r.y = y; r.h = r.kind === 'rule' ? num(r.p.h, 6) : num(r.p.h, Math.round(num(rowStyle(look, r).size, 10) * 1.4)); y += r.h;
+    if (r.id) { if (seen.has(r.id)) err(`the row id "${r.id}" is used twice in ${sh.id}`); seen.add(r.id); }
+    if (r.cells.length > 2) err(`a card row has its text and at most one value on the right: | "text" "value"`);
+  }
+  sh.rows = rows;
+}
+// How tall a shape's name and second line are, stacked.
+export function textBlockOf(text: string | undefined, p: Props, titleSize: number): number {
+  const subSize = num(p['sub.size'], 9), subs = p.sub ? p.sub.split('\n').length : 0;
+  const lines = text ? text.split('\n').length : 0;
+  return lines * Math.round(titleSize * 1.17) + (subs ? subSize + 7 + (subs - 1) * Math.round(subSize * 1.3) : 0);
+}
+
+// A table's kicker (the ER "ENTITY" line, UML's «interface») takes this much of the header above the name.
+export const TABLE_KICKER = 12;
+
 // Lays out a table box: a header with the title, then rows of cells in columns. The height always follows the rows.
-export function layoutTable(sh: Shape, rows: Row[], minW: number, err: (m: string) => void, warn: (m: string) => void): void {
+// A cell or a header line with runs ({badge: PK}, {muted: …}) is measured as it is drawn.
+export function layoutTable(look: Look, sh: Shape, rows: Row[], minW: number, err: (m: string) => void, warn: (m: string) => void): void {
   const p = sh.p;
   const fs = num(p['cell.size'], 10), font = p['cell.font'] ?? 'mono';
   const rowH = num(p['row.h'], 24), pad = num(p['cell.pad'], 12), gap = num(p['cell.gap'], 16);
-  const tsize = num(p['title.size'], 12), tlines = sh.text ? sh.text.split('\n') : [];
-  const headH = sh.text ? num(p['head.h'], 32) + (tlines.length - 1) * Math.ceil((tsize * 1.25) / 4) * 4 : 0; // each extra line adds a multiple of 4, to stay on the grid
+  const tsize = num(p['title.size'], 12), tlines = sh.text ? (p['title.caps'] === '1' ? sh.text.toUpperCase() : sh.text).split('\n') : [];
+  const kh = sh.text && p.kicker ? TABLE_KICKER : 0;
+  const headH = sh.text ? num(p['head.h'], 32) + kh + (tlines.length - 1) * Math.ceil((tsize * 1.25) / 4) * 4 : 0; // each extra line adds a multiple of 4, to stay on the grid
+  // the header holds the name, a kicker above it and tag.tr= at its right end; the other corner tags have no place
+  if (p.tag || p['tag.bl'] || p['tag.br']) warn(`on a table only tag.tr= is drawn, at the right end of the header; tag=, tag.bl= and tag.br= are left out`);
+  if (!sh.text && (p.kicker || p['tag.tr'])) warn(`kicker= and tag.tr= on a table go in its header, so they need the table's name: ${sh.id}: table "name" …`);
+  const cellW = (t: string, weight: number) => (needsRuns(look, t) ? runsWidth(look, t, { font, size: fs, weight, color: 'ink', spacing: 0 }) : textWidth(t, fs, font, weight, 0));
   const n = Math.max(0, ...rows.map((r) => r.cells.length));
   const widths: number[] = [];
   // a row with a single cell in a table of several columns runs across the whole width instead of widening column 1
   const spans = (r: Row) => n > 1 && r.cells.length === 1 && r.kind !== 'head';
-  for (let j = 0; j < n; j++) widths.push(Math.max(0, ...rows.filter((r) => !spans(r)).map((r) => (r.cells[j] === undefined ? 0 : textWidth(r.cells[j], fs, font, r.kind === 'head' ? 600 : 400, 0)))));
-  if (p.align === 'center' && n > 1) { const m = Math.max(...widths.slice(1)); for (let j = 1; j < n; j++) widths[j] = m; }
-  const spanW = Math.max(0, ...rows.filter(spans).map((r) => textWidth(r.cells[0], fs, font, 400, 0) + pad * 2));
+  for (let j = 0; j < n; j++) widths.push(Math.max(0, ...rows.filter((r) => !spans(r)).map((r) => (r.cells[j] === undefined ? 0 : cellW(r.cells[j], r.kind === 'head' ? 600 : 400)))));
+  if (p.align === 'center' && n > 1) { const m = maxOf(widths.slice(1)); for (let j = 1; j < n; j++) widths[j] = m; }
+  const spanW = Math.max(0, ...rows.filter(spans).map((r) => cellW(r.cells[0], 400) + pad * 2));
   const colsW = n ? pad * 2 + widths.reduce((a, b) => a + b, 0) + gap * (n - 1) : 0;
   const natural = Math.max(spanW, colsW);
-  const titleW = sh.text ? Math.max(...tlines.map((l) => textWidth(l, tsize, p['title.font'] ?? 'sans', num(p['title.weight'], 600), num(p['title.spacing'], 0)))) + pad * 2 : 0;
+  const tf = p['title.font'] ?? 'sans', tw = num(p['title.weight'], 600), ts = num(p['title.spacing'], 0);
+  const lineW = (l: string) => (needsRuns(look, l) ? runsWidth(look, l, { font: tf, size: tsize, weight: tw, color: 'ink', spacing: ts }) : textWidth(l, tsize, tf, tw, ts));
+  // the kicker is drawn in capitals unless kicker.caps=0, letter-spaced 0.12em unless kicker.spacing= says otherwise
+  const kickerW = kh ? textWidth(p['kicker.caps'] === '0' ? p.kicker! : p.kicker!.toUpperCase(), num(p['kicker.size'], 8), p['kicker.font'] ?? 'mono', num(p['kicker.weight'], 400), num(p['kicker.spacing'], 0.12)) : 0;
+  // tag.tr= sits at the right end: a left-aligned name needs room for it once, a centred one on both sides
+  const tagW = sh.text && p['tag.tr'] ? (Math.ceil((textWidth(p['tag.tr'], num(p['tag.size'], 7), p['tag.font'] ?? 'mono', 400, num(p['tag.spacing'], 0)) + 12) / 4) * 4 + 8) * (p['title.align'] === 'left' ? 1 : 2) : 0;
+  const titleW = sh.text ? Math.max(maxOf(tlines.map(lineW)), kickerW) + pad * 2 + tagW : 0;
   const W = Math.ceil(Math.max(minW, natural, titleW, 48) / 4) * 4;
   if (minW && Math.max(natural, titleW) > minW + 4) warn(`${sh.id} was given a width of ${minW} but its content needs ${W}, so it is drawn ${W} wide; shorten the cells or give it room`);
   if (n) widths[0] += W - colsW; // spare width goes to the first column, so the others sit against the right edge
@@ -459,7 +562,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       const styleName = over.style ?? (op === '--' ? (a.row || b.row ? 'relation' : 'line') : 'arrow');
       const style = look.styles.get(styleName);
       if (!style || style.kind !== 'line') {
-        err(st.line, `"${styleName}" is not a line style in the look; line styles: ${styleNames().filter((s) => s.kind === 'line').map((s) => s.name).join(', ')}`);
+        err(st.line, `"${styleName}" is not a line style in the look; line styles: ${nameList(styleNames().filter((s) => s.kind === 'line').map((s) => s.name))}`);
         continue;
       }
       const p = { ...style.props, ...over };
@@ -485,7 +588,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     if (!kindTok || kindTok.t !== 'word') { err(st.line, 'expected: id: style "text" at x,y'); continue; }
     let style = look.styles.get(kindTok.v);
     if (!style || style.kind === 'line') {
-      err(st.line, `unknown style "${kindTok.v}"; available: ${styleNames().filter((s) => s.kind !== 'line').map((s) => s.name).join(', ')}`);
+      err(st.line, `unknown style "${kindTok.v}"; available: ${nameList(styleNames().filter((s) => s.kind !== 'line').map((s) => s.name))}`);
       continue;
     }
     let text: string | undefined, at: Pt | undefined, size: { w: number; h: number } | undefined;
@@ -528,16 +631,23 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       const fs = num(p.size, 12);
       let lines = (text ?? '').split('\n');
       const t2 = p.caps === '1' ? (text ?? '').toUpperCase() : text ?? '';
-      const measure = (l: string) => textWidth(l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0));
-      let w = Math.max(...lines.map(measure));
+      // a line with runs or a chip is as wide as it is drawn; a plain one gets the usual generous guess
+      const runBase = { font: p.font ?? 'sans', size: fs, weight: num(p.weight, 400), color: p.color ?? 'ink', spacing: num(p.spacing, 0) };
+      const measure = (l: string) => (needsRuns(look, l, p) ? runsWidth(look, l, runBase, p) : textWidth(l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0)));
+      let w = maxOf(lines.map(measure));
       // width=W makes a text box: "at" is its left end, its lines wrap to W and align= places them in it
       const box = num(p.width, 0) > 0 ? num(p.width, 0) : 0;
       let wrapped: string[] | undefined;
       if (p.width !== undefined && !box) err(st.line, `width=${p.width}: a text box's width is a number of points, e.g. width=240`);
       if (p.align !== undefined && !['left', 'center', 'right'].includes(p.align)) err(st.line, `align=${p.align}: a text lines up left, center or right`);
       // the lines break where the drawn words reach the box's edge, measured in the look's own font
-      const drawn = (l: string) => measureText(look, l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0));
-      if (box) { wrapped = wrapLines(t2, box, drawn); lines = wrapped; w = box; }
+      const drawn = (l: string) => (needsRuns(look, l, p) ? runsWidth(look, l, runBase, p) : measureText(look, l, fs, p.font ?? 'sans', num(p.weight, 400), num(p.spacing, 0)));
+      if (box) {
+        wrapped = wrapLines(t2, box, drawn); lines = wrapped; w = box;
+        // a word or a styled run wider than the box keeps a line to itself and is drawn past the box's edge
+        const widest = maxOf(wrapped.map(drawn));
+        if (widest > box + 0.5) warn(st.line, `a word or styled run in this text is wider than width=${box}; make it at least width=${Math.ceil(widest / 4) * 4}`);
+      }
       else if (p.align !== undefined && p.align !== 'left') warn(st.line, `align= lines a text up inside its box; give it a width (width=240), or move its at point with anchor=${p.align === 'center' ? 'middle' : 'end'}`);
       if (box && p.anchor !== undefined && p.anchor !== 'start') warn(st.line, `anchor= does nothing on a text box (width=): its at point is the left end; use align=${p.anchor === 'middle' ? 'center' : 'right'}`);
       const anchor = box ? 'start' : p.anchor ?? 'start';
@@ -590,7 +700,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       const rel = (p.points ?? '').split(';').filter(Boolean).map((q) => { const [x, y] = q.split(',').map(Number); return { x, y }; });
       if (rel.length < 2 || rel.some((q) => isNaN(q.x) || isNaN(q.y))) err(st.line, 'a polygon needs its corners: points=x,y;x,y;x,y measured from its "at" position, e.g. points=60,0;120,100;0,100');
       else {
-        const nw = Math.max(...rel.map((q) => q.x)), nh = Math.max(...rel.map((q) => q.y));
+        const nw = maxOf(rel.map((q) => q.x)), nh = maxOf(rel.map((q) => q.y));
         if (rel.some((q) => q.x < 0 || q.y < 0)) err(st.line, 'polygon points cannot be negative; they are measured from the "at" position, which is the top-left of the shape');
         if (!size0) { sh.w = nw; sh.h = nh; }
         const kx = nw ? sh.w / nw : 1, ky = nh ? sh.h / nh : 1;
@@ -598,7 +708,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       }
     }
     if (sh.shape === 'arc') for (const k of ['from', 'to', 'inner']) if (p[k] !== undefined && isNaN(+p[k])) err(st.line, `${k}=${p[k]} must be a number (from= and to= are degrees clockwise from the top; inner= is 0 to 1)`);
-    if (sh.shape === 'table') layoutTable(sh, rows, size0?.w ?? 0, (m) => err(st.line, m), (m) => warn(st.line, m));
+    if (sh.shape === 'table') layoutTable(look, sh, rows, size0?.w ?? 0, (m) => err(st.line, m), (m) => warn(st.line, m));
     else if (sh.shape === 'chart') {
       sh.rows = rows;
       if (!size0) err(st.line, 'a chart needs a size for its plot area: at x,y WxH');
@@ -611,21 +721,54 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         else if (n && r.vals.length !== n && !r.vals[0].includes(',')) warn(st.line, `the ${r.id} series ${r.cells[0] ? `"${r.cells[0]}" ` : ''}has ${r.vals.length} values but x= names ${n} categories`);
       }
     }
-    else if (rows.length) err(st.line, `rows (the parts starting with "|") only work on a table style; "${styleName}" is not one`);
+    else if (rows.length && (sh.shape === 'legend' || sh.shape === 'icon')) err(st.line, `rows (the parts starting with "|") only work on a box, a table or a chart; "${styleName}" is not one`);
+    else if (rows.length) {
+      // a card is a box: its rows are laid out in a rectangle. Another outline (a diamond, a look's drum-shaped
+      // store) gets them in its box all the same, so moving a diagram to another look never stops it drawing.
+      if (sh.shape !== 'rect') warn(st.line, `rows (the parts starting with "|") are laid out in the box of ${sh.id}, but this look draws "${styleName}" as a ${sh.shape}; use a box style such as node for a card`);
+      layoutCard(sh, rows, look, (m) => err(st.line, m));
+    }
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry
-      const adhoc = (k: string) => /^(swatch|dot|line)\.(.+)$/.exec(k);
-      const entries = Object.entries(over).filter(([k]) => k !== 'style' && (look.styles.has(k) || adhoc(k)));
+      const adhoc = (k: string) => /^(swatch|dot|line|box|ring|dash)\.(.+)$/.exec(k);
+      const like = (k: string) => /^like\.(.+)$/.exec(k);
+      let entries = Object.entries(over).filter(([k]) => k !== 'style' && (look.styles.has(k) || adhoc(k) || like(k)));
+      for (const [k] of entries) {
+        const m = adhoc(k);
+        if (m && (m[1] === 'swatch' || m[1] === 'dot') && m[2] === 'paper') warn(st.line, `${k} is filled with the colour of the page, so it cannot be seen; ${m[1] === 'dot' ? 'ring' : 'box'}.ink draws an outline instead`);
+      }
+      // like.id: a sample drawn as that shape or line is drawn, dash, outline and all, found once every element is read
+      const liked = new Map<string, { kind: Kind; sample: number; props: Props }>();
+      const resolveLikes = () => {
+        for (const [k] of entries) {
+          const m = like(k);
+          if (!m) continue;
+          const c = conns.find((o) => o.id === m[1]), s = shapes.find((o) => o.id === m[1] && o !== sh);
+          if (c) {
+            // the sample is a short straight line, so the line's route does not apply; its head is the one it draws
+            const { route: _route, ...rest } = c.p;
+            liked.set(k, { kind: 'line', sample: 28, props: { ...rest, head: c.head ? c.headM : 'none' } });
+          } else if (s && s.shape !== 'legend') {
+            const shape = s.shape === 'ellipse' ? 'dot' : s.shape === 'diamond' ? 'diamond' : 'rect';
+            liked.set(k, { kind: 'shape', sample: shape === 'diamond' ? 22 : 14, props: { ...s.p, shape } });
+          } else warn(st.line, `${k}: there is no shape or line with the id "${m[1]}" for this legend entry to copy`);
+        }
+        entries = entries.filter(([k]) => !like(k) || liked.has(k));
+      };
       const fs = num(p['item.size'], 8.5), font = p['item.font'] ?? 'sans';
       const titled = (p.title ?? 'none') !== 'none';
       const layout = (W: number) => {
       const items: LegendItem[] = entries.map(([k, label]): LegendItem => {
+        const lk = liked.get(k);
+        if (lk) return { style: k, kind: lk.kind, label, x: 0, baseline: 0, sample: lk.sample, props: lk.props };
         const m = adhoc(k);
         if (m) {
-          // an entry for something that is not a style of the look: a colour swatch, a dot or a line
+          // an entry for something that is not a style of the look: a colour swatch, a dot or a line, filled or
+          // outlined (box, ring), or a dashed line
           const c = m[2];
-          if (m[1] === 'line') return { style: k, kind: 'line', label, x: 0, baseline: 0, sample: 28, props: { stroke: c, sw: '1.6', head: 'none' } };
-          return { style: k, kind: 'shape', label, x: 0, baseline: 0, sample: 14, props: m[1] === 'dot' ? { shape: 'dot', fill: c, stroke: 'none' } : { shape: 'rect', fill: c, stroke: 'none', radius: '2' } };
+          if (m[1] === 'line' || m[1] === 'dash') return { style: k, kind: 'line', label, x: 0, baseline: 0, sample: 28, props: { stroke: c, sw: '1.6', head: 'none', ...(m[1] === 'dash' ? { dash: '4,3' } : {}) } };
+          const props: Props = m[1] === 'dot' ? { shape: 'dot', fill: c, stroke: 'none' } : m[1] === 'ring' ? { shape: 'dot', fill: 'none', stroke: c } : m[1] === 'box' ? { shape: 'rect', fill: 'none', stroke: c, radius: '2' } : { shape: 'rect', fill: c, stroke: 'none', radius: '2' };
+          return { style: k, kind: 'shape', label, x: 0, baseline: 0, sample: 14, props };
         }
         const st = look.styles.get(k)!;
         const sample = st.kind === 'line' ? 28 : st.kind === 'text' ? 16 : st.props.shape === 'diamond' ? 22 : 14;
@@ -648,11 +791,14 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       sh.w = W; sh.h = (titled ? 40 : 20) + (rows.length - 1) * 20 + 12;
       sh.legend = items;
       };
-      if (size0) layout(sh.w); else legends.push(() => {
+      // every legend is laid out once the whole file is read, so like.id can name an element written after it
+      if (size0) legends.push(() => { resolveLikes(); layout(sh.w); });
+      else legends.push(() => {
+        resolveLikes();
         // as wide as the rest of the drawing, measured from the legend's own left edge
         const rights = [...shapes.filter((o) => o.shape !== 'legend').map((o) => o.x + o.w), ...texts.map((t) => t.x + t.w),
           ...conns.flatMap((c) => [c.a, c.b].filter((e) => e.kind === 'point').map((e) => e.pt.x))]; // rules and axes drawn between free points
-        layout(rights.length ? Math.max(200, Math.round((Math.max(...rights) - sh.x) / 4) * 4) : 920);
+        layout(rights.length ? Math.max(200, Math.round((maxOf(rights) - sh.x) / 4) * 4) : 920);
       });
       if (!entries.length) warn(st.line, 'this legend has no entries; add style="what it means" for each style, e.g. focal="The main service"');
     }
@@ -666,7 +812,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   if (unplaced.length) {
     const placed = shapes.filter((s) => !unplaced.includes(s));
     let x = 40;
-    const y = placed.length ? Math.max(...placed.map((s) => s.y + s.h)) + 40 : 40;
+    const y = placed.length ? maxOf(placed.map((s) => s.y + s.h)) + 40 : 40;
     for (const s of unplaced) {
       s.x = x; s.y = y; x += s.w + 40;
       warn(s.line, `${s.id} has no position ("at x,y"); it was dropped in a row at ${s.x},${s.y}`);
@@ -710,7 +856,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     if (shapeById.has(e.id!)) {
       if (e.row && !rowsById.get(e.id!)?.some((r) => r.id === e.row)) {
         const have = (rowsById.get(e.id!) ?? []).filter((r) => r.id).map((r) => r.id);
-        err(c.line, `${e.raw}: "${e.id}" has no row called "${e.row}"${have.length ? `; its rows: ${have.join(', ')}` : ' (only a table has rows; a side is top, bottom, left or right)'}`);
+        err(c.line, `${e.raw}: "${e.id}" has no row called "${e.row}"${have.length ? `; its rows: ${have.join(', ')}` : ' (only a table or a card has rows; a side is top, bottom, left or right)'}`);
         bad.add(c);
       }
       continue;
@@ -841,7 +987,9 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         if (crosses(c.pts, obs)) { const alt = routeAround(a.pt, a.dir, b.pt, b.dir, obs, taken); if (alt) c.pts = alt; }
       }
       if (c.ortho) for (let i = 0; i < c.pts.length - 1; i++) taken.push([c.pts[i], c.pts[i + 1]]);
-      c.label = makeLabel(c, shapes.filter((o) => !o.back && o.shape !== 'legend').map(footprint));
+      // the end labels first: they sit where they must, by the ends, and the name keeps off them
+      c.ends = endLabels(c);
+      c.label = makeLabel(c, [...shapes.filter((o) => !o.back && o.shape !== 'legend').map(footprint), ...(c.ends ?? [])]);
       done.add(c);
     }
   };
@@ -880,14 +1028,14 @@ export function captionFootprint(s: Shape): Box | null {
   return b && t ? turnedBox(b, mid(s), t) : b;
 }
 
-// The picture's extent: the box around every shape, text, line and line label, 40px clear on all sides,
+// The picture's extent: the box around every shape, text, line and line label (its name and end labels), 40px clear on all sides,
 // on the 4px grid. An empty drawing still gets a small picture.
 export const MARGIN = 40;
 export function extent(shapes: Box[], texts: Box[], conns: Conn[]): Box {
-  const boxes: Box[] = [...shapes, ...texts, ...conns.flatMap((c) => [...c.pts.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })), ...(c.label ? [c.label] : [])])];
+  const boxes: Box[] = [...shapes, ...texts, ...conns.flatMap((c) => [...c.pts.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })), ...(c.label ? [c.label] : []), ...(c.ends ?? [])])];
   if (!boxes.length) return { x: 0, y: 0, w: 400, h: 240 };
-  const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
-  const x1 = Math.max(...boxes.map((b) => b.x + b.w)), y1 = Math.max(...boxes.map((b) => b.y + b.h));
+  const x0 = minOf(boxes.map((b) => b.x)), y0 = minOf(boxes.map((b) => b.y));
+  const x1 = maxOf(boxes.map((b) => b.x + b.w)), y1 = maxOf(boxes.map((b) => b.y + b.h));
   const x = Math.floor((x0 - MARGIN) / 4) * 4, y = Math.floor((y0 - MARGIN) / 4) * 4;
   return { x, y, w: Math.ceil((x1 + MARGIN) / 4) * 4 - x, h: Math.ceil((y1 + MARGIN) / 4) * 4 - y };
 }

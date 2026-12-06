@@ -1,13 +1,15 @@
 // Draws a resolved scene as SVG. The same output feeds PNG export.
 import { color, fontFamily } from './look.ts';
 import type { Look, Props } from './look.ts';
-import { textWidth, measureText, ICON_CAPTION_GAP, turnOf } from './scene.ts';
+import { endLabels, textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
 import type { Scene, Shape, Conn, Pt, TextEl } from './scene.ts';
 import { drawChart } from './chart.ts';
 import { isIconUri, iconStandIn } from './iconfiles.ts';
 import { ICON_BOX, isBuiltIn, weightFor, iconLayers } from './iconStyle.ts';
 import type { IconStyle } from './iconStyle.ts';
 import { canSketch, sketchSvg, rectD, ellipseD } from './sketch.ts';
+import { needsRuns, runsSvg, plainText } from './runs.ts';
+import type { RunBase } from './runs.ts';
 
 // Per render: how rough the look draws (canvas sketch=, 0 for clean lines) and the fill patterns it needs.
 let R = { amt: 0, defs: new Map<string, string>() };
@@ -261,14 +263,18 @@ function drawLegend(look: Look, s: Shape): string {
     if (e.kind === 'line') {
       const sw = Math.min(num(sp.sw, 1.2), 1.6), stroke = col(look, sp.stroke ?? 'muted');
       const mk = sp.head === 'none' || sp.route === 'straight' ? 'none' : sp.head ?? 'arrow', head = mk !== 'none';
-      const hm = marker(mk, { x: e.x + 28, y: y - 3 }, { x: e.x, y: y - 3 }, sw, stroke, col(look, look.canvas.paper ?? 'paper'));
+      // head.color draws the end in its own colour, as on the line itself (a leader's ink dot)
+      const endInk = sp['head.color'] && sp['head.color'] !== 'none' ? col(look, sp['head.color']) : stroke;
+      const hm = marker(mk, { x: e.x + 28, y: y - 3 }, { x: e.x, y: y - 3 }, sw, endInk, col(look, look.canvas.paper ?? 'paper'), 1, endInk, headDims(sp));
       const dash = sp.dash && sp.dash !== 'none' ? ` stroke-dasharray="${esc(sp.dash)}"` : '';
       out.push(R.amt ? sketchSvg(`M ${e.x},${y - 3} L ${r2(e.x + 28 - hm.trim)},${y - 3}`, `fill="none" stroke="${stroke}" stroke-width="${sw}"${dash}`, R.amt * 0.6)
         : `<line x1="${e.x}" y1="${y - 3}" x2="${r2(e.x + 28 - hm.trim)}" y2="${y - 3}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`);
       if (head) out.push(hm.svg);
     } else if (e.kind === 'text') {
       const t = textAttrs(look, { ...sp, size: String(Math.min(num(sp.size, 12), 11)) }, '', { font: 'sans', size: 11, weight: 400, color: 'ink' });
-      out.push(`<text x="${e.x}" y="${y}" ${t.a}>Aa</text>`);
+      // a chip style (a badge) shows its chip
+      if (sp.chip && sp.chip !== 'none') out.push(runsSvg(look, '9', e.x, y, 'start', { font: t.font, size: t.size, weight: t.weight, color: sp.color ?? 'ink', spacing: t.spacing }, '', sp));
+      else out.push(`<text x="${e.x}" y="${y}" ${t.a}>Aa</text>`);
     } else {
       const a = strokeAttrs(look, { ...sp, sw: String(Math.min(num(sp.sw, 1), 1.2)) });
       const m = /^(\d+(?:\.\d+)?)x/.exec(sp.size ?? '');
@@ -296,7 +302,22 @@ function drawTable(look: Look, s: Shape): string {
     const t = textAttrs(look, p, 'title.', { font: 'sans', size: 12, weight: 600, color: 'ink' });
     const txt = p['title.caps'] === '1' ? s.text!.toUpperCase() : s.text!;
     const tl = txt.split('\n'), tlh = Math.round(t.size * 1.25), left = p['title.align'] === 'left';
-    tl.forEach((l, i) => out.push(`<text x="${left ? s.x + num(p['cell.pad'], 12) : s.x + s.w / 2}" y="${r2(hy - headH / 2 + t.size * 0.36 + (i - (tl.length - 1) / 2) * tlh)}" text-anchor="${left ? 'start' : 'middle'}" ${t.a}>${esc(l)}</text>`));
+    const tx = left ? s.x + num(p['cell.pad'], 12) : s.x + s.w / 2, anchor = left ? 'start' : 'middle';
+    // a kicker takes the top of the header and the name centres in the rest (TABLE_KICKER, layoutTable)
+    const kh = p.kicker ? TABLE_KICKER : 0, tBase: RunBase = { font: t.font, size: t.size, weight: t.weight, color: p['title.color'] ?? 'ink', spacing: t.spacing, italic: p['title.italic'] === '1' };
+    tl.forEach((l, i) => {
+      const y = r2(hy - (headH - kh) / 2 + t.size * 0.36 + (i - (tl.length - 1) / 2) * tlh);
+      out.push(needsRuns(look, l) ? runsSvg(look, l, tx, y, anchor, tBase) : `<text x="${tx}" y="${y}" text-anchor="${anchor}" ${t.a}>${esc(l)}</text>`);
+    });
+    if (kh) out.push(tableKicker(look, s, tx, anchor));
+    const tr = p['tag.tr'];
+    if (tr) {
+      // tag.tr=: the type marker at the right end of the header (diagram-design's TABLE chip), level with the name
+      const ta = textAttrs(look, p, 'tag.', { font: 'mono', size: 7, weight: 400, color: 'muted' }), h = Math.max(12, Math.ceil(ta.size + 4));
+      const w = tagWidth(look, { ...p, tag: tr }), x = x2 - num(p['cell.pad'], 12) - w, y = r2(s.y + kh + (headH - kh - h) / 2);
+      out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" ${tagPaint(look, p, 'tr')} stroke-width="0.8"/>`);
+      out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + ta.size * 0.36)}" text-anchor="middle" ${tagInk(look, p, 'tr', ta.a)}>${esc(tr)}</text>`);
+    }
     if (rows.length) out.push(`<line x1="${s.x}" y1="${hy}" x2="${x2}" y2="${hy}" stroke="${stroke}" stroke-width="${sw}"/>`);
   }
   const first = textAttrs(look, p, 'cell.', { font: 'mono', size: 10, weight: 400, color: 'ink' });
@@ -321,8 +342,12 @@ function drawTable(look: Look, s: Shape): string {
       const base = row.kind === 'head' ? strong : j === 0 ? first : rest;
       // a replacer function, never a replacement string: "$'" and "$`" in a colour from the file must stay plain text
       const a = cc ? { ...base, a: base.a.replace(/fill="[^"]*"/, () => `fill="${col(look, cc)}"`) } : base;
-      const mid = center && j > 0;
-      out.push(`<text x="${r2(s.x + c.x + (mid ? c.w / 2 : 0))}" y="${r2(row.y + row.h / 2 + a.size * 0.36)}"${mid ? ' text-anchor="middle"' : ''} ${a.a}>${esc(cell)}</text>`);
+      const mid = center && j > 0, cx = r2(s.x + c.x + (mid ? c.w / 2 : 0)), cy = r2(row.y + row.h / 2 + a.size * 0.36);
+      if (needsRuns(look, cell)) {
+        // a cell with runs ({badge: PK} NN, {muted: …}) is drawn run by run, from the cell's own colour and weight
+        const colour = cc || (row.kind === 'head' || j === 0 ? p['cell.color'] ?? 'ink' : p['detail.color'] ?? 'muted');
+        out.push(runsSvg(look, cell, cx, cy, mid ? 'middle' : 'start', { font: a.font, size: a.size, weight: a.weight, color: colour, spacing: a.spacing, italic: p['cell.italic'] === '1' }));
+      } else out.push(`<text x="${cx}" y="${cy}"${mid ? ' text-anchor="middle"' : ''} ${a.a}>${esc(cell)}</text>`);
     });
   });
   if (p.grid === '1' && rows.length) for (const c of cols.slice(1)) {
@@ -468,6 +493,9 @@ export function drawShape(look: Look, s: Shape): string {
     out.push(`<text x="${s.x + s.w - 8}" y="${s.y + s.h - 4}" text-anchor="end" ${t.a}>${esc(p.ghost)}</text>`);
   }
   const title = textAttrs(look, p, 'title.', { font: 'sans', size: 12, weight: 600, color: 'ink' });
+  const card = isCard(s);
+  // a kicker takes the top 20pt, so the name centres in what is left under it
+  if (p.kicker && !card && p['title.pos'] !== 'top') cym += 10;
   let tb = p.tag ? tagLayout(s, look, textBlock(s, title.size), title.size, cym + (iconBox(s)?.dy ?? 0)) : null;
   // with a caption across the top (a zone's), the tag sits on the caption's row at its left end, and a
   // left-aligned caption starts after it, so the two never overlap
@@ -481,15 +509,18 @@ export function drawShape(look: Look, s: Shape): string {
   if (tb) {
     const t = textAttrs(look, p, 'tag.', { font: 'mono', size: 7, weight: 400, color: 'muted' });
     const tw = tagWidth(look, p);
-    out.push(`<rect x="${s.x + tb.x}" y="${s.y + tb.y}" width="${tw}" height="${tb.h}" rx="2" fill="none" stroke="${col(look, p['tag.border'] ?? 'muted/0.4')}" stroke-width="0.8"/>`);
+    out.push(`<rect x="${s.x + tb.x}" y="${s.y + tb.y}" width="${tw}" height="${tb.h}" rx="2" ${tagPaint(look, p, '')} stroke-width="0.8"/>`);
     out.push(`<text x="${s.x + tb.x + tw / 2}" y="${r2(s.y + tb.y + tb.h / 2 + t.size * 0.36)}" text-anchor="middle" ${t.a}>${esc(p.tag)}</text>`);
   }
+  out.push(...cornerTags(look, s));
+  if (p.kicker && p['title.pos'] !== 'top') out.push(drawKicker(look, s, tb));
   const ib = iconBox(s);
   if (ib) { cxm += ib.dx; cym += ib.dy; }
   // icon.dx and icon.dy move the icon from where it would sit (a group's badge out onto its corner)
   const idx = num(p['icon.dx'], 0), idy = num(p['icon.dy'], 0);
   if (ib && !(ib.dy > 0)) out.push(drawIcon(look, p, ib.x + idx, ib.y + idy, ib.size));
-  if (s.text && p['title.pos'] === 'top') {
+  if (card) out.push(...drawCard(look, s, title));
+  else if (s.text && p['title.pos'] === 'top') {
     const txt = p['title.caps'] === '1' ? s.text.toUpperCase() : s.text;
     // the plate is the text as drawn in the look's font plus 6px either side
     const tw = Math.ceil(measureText(look, txt, title.size, title.font, title.weight, title.spacing) + 12);
@@ -519,13 +550,140 @@ export function drawShape(look: Look, s: Shape): string {
     const top = tb ? tb.top : cym - block / 2;
     if (ib && ib.dy > 0) { const room = ib.room ?? ib.size; out.push(drawIcon(look, p, ib.x + idx, top - room - 6 + (room - ib.size) / 2 + idy, ib.size)); }
     const al = p['title.align'], tx = al === 'left' ? (ib?.block ? s.x + ib.block + 12 : s.x + 12 + (ib && ib.dx ? ib.size + 8 : 0)) : al === 'right' ? s.x + s.w - 12 : cxm, anchor = al === 'left' ? 'start' : al === 'right' ? 'end' : 'middle';
-    lines.forEach((l, i) => out.push(`<text x="${tx}" y="${r2(top + title.size * 0.86 + i * lh)}" text-anchor="${anchor}" ${title.a}>${esc(l)}</text>`));
-    subs.forEach((l, i) => out.push(`<text x="${tx}" y="${r2(top + lines.length * lh + sub.size + 3 + i * slh)}" text-anchor="${anchor}" ${sub.a}>${esc(l)}</text>`));
+    // a line with runs ({muted: ...}, a chip) is laid out run by run; a plain one is one text, as it always was
+    const tBase: RunBase = { font: title.font, size: title.size, weight: title.weight, color: p['title.color'] ?? 'ink', spacing: title.spacing, italic: p['title.italic'] === '1' };
+    const sBase: RunBase = { font: sub.font, size: sub.size, weight: sub.weight, color: p['sub.color'] ?? 'muted', spacing: sub.spacing, italic: p['sub.italic'] === '1' };
+    lines.forEach((l, i) => {
+      const y = r2(top + title.size * 0.86 + i * lh);
+      out.push(needsRuns(look, l) ? runsSvg(look, l, tx, y, anchor, tBase) : `<text x="${tx}" y="${y}" text-anchor="${anchor}" ${title.a}>${esc(l)}</text>`);
+    });
+    subs.forEach((l, i) => {
+      const y = r2(top + lines.length * lh + sub.size + 3 + i * slh);
+      out.push(needsRuns(look, l) ? runsSvg(look, l, tx, y, anchor, sBase) : `<text x="${tx}" y="${y}" text-anchor="${anchor}" ${sub.a}>${esc(l)}</text>`);
+    });
+    if (p.value) out.push(drawValue(look, s, r2(top + title.size * 0.86)));
   }
   return out.join('\n');
 }
 
-function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number): string {
+// value="..." on a box: a figure or note at the right end of the name's first line.
+function drawValue(look: Look, s: Shape, y: number): string {
+  const v = textAttrs(look, s.p, 'value.', { font: 'mono', size: 9, weight: 400, color: 'muted' });
+  const base: RunBase = { font: v.font, size: v.size, weight: v.weight, color: s.p['value.color'] ?? 'muted', spacing: v.spacing, italic: s.p['value.italic'] === '1' };
+  const x = s.x + s.w - CARD_PAD, t = s.p.value!;
+  return needsRuns(look, t) ? runsSvg(look, t, x, y, 'end', base) : `<text x="${x}" y="${y}" text-anchor="end" ${v.a}>${esc(t)}</text>`;
+}
+
+// kicker="..." on a table: a small caps line at the top of the header, lined up with the name (left or centred)
+function tableKicker(look: Look, s: Shape, x: number, anchor: string): string {
+  const k = textAttrs(look, s.p, 'kicker.', { font: 'mono', size: 8, weight: 400, color: look.colors.has('soft') ? 'soft' : 'muted' });
+  const caps = s.p['kicker.caps'] !== '0', spacing = s.p['kicker.spacing'] === undefined ? ` letter-spacing="${r2(0.12 * k.size)}"` : '';
+  return `<text x="${x}" y="${r2(s.y + 8 + k.size)}" text-anchor="${anchor}" ${k.a}${spacing}>${esc(caps ? s.p.kicker!.toUpperCase() : s.p.kicker!)}</text>`;
+}
+
+// kicker="..." on a box: a small caps line at its top left (after the tag, when it has one), as diagram-design heads a card.
+function drawKicker(look: Look, s: Shape, tb: { x: number; y: number; h: number } | null): string {
+  const k = textAttrs(look, s.p, 'kicker.', { font: 'mono', size: 8, weight: 400, color: look.colors.has('soft') ? 'soft' : 'muted' });
+  const caps = s.p['kicker.caps'] !== '0', spacing = s.p['kicker.spacing'] === undefined ? ` letter-spacing="${r2(0.12 * k.size)}"` : '';
+  const x = tb ? s.x + tb.x + tagWidth(look, s.p) + 6 : s.x + CARD_PAD;
+  const y = tb ? r2(s.y + tb.y + tb.h / 2 + k.size * 0.36) : s.y + 15;
+  return `<text x="${x}" y="${y}" ${k.a}${spacing}>${esc(caps ? s.p.kicker!.toUpperCase() : s.p.kicker!)}</text>`;
+}
+
+// A tag's box: no fill and a faint outline, or tag.fill= / tag.border= (a coloured type chip). A corner tag can have
+// its own: tag.tr.fill=, tag.tr.border= (corner is tr, bl or br; '' for the tag in the top-left corner).
+function tagPaint(look: Look, p: Props, corner: string): string {
+  const own = `tag.${corner}.`, k = (x: string) => (corner ? p[own + x] : undefined) ?? p['tag.' + x];
+  const fill = k('fill');
+  return `fill="${fill && fill !== 'none' ? col(look, fill) : 'none'}" stroke="${col(look, k('border') ?? 'muted/0.4')}"`;
+}
+// A corner tag's text in its own colour, tag.tr.color= (tag.color= colours every tag through its text attributes).
+function tagInk(look: Look, p: Props, corner: string, a: string): string {
+  const key = `tag.${corner}.color`, c = p[key];
+  // a replacer function, never a replacement string: "$'" and "$`" in a colour from the file must stay plain text
+  return c ? a.replace(/fill="[^"]*"/, () => `fill="${col(look, c)}"`) : a;
+}
+
+// tag.tr=, tag.bl= and tag.br=: more corner tags, at the top right and the bottom corners, drawn like the tag.
+function cornerTags(look: Look, s: Shape): string[] {
+  const out: string[] = [], p = s.p;
+  const t = textAttrs(look, p, 'tag.', { font: 'mono', size: 7, weight: 400, color: 'muted' }), h = Math.max(12, Math.ceil(t.size + 4));
+  for (const corner of ['tr', 'bl', 'br']) {
+    const v = p['tag.' + corner];
+    if (!v) continue;
+    const w = tagWidth(look, { ...p, tag: v });
+    const x = corner === 'bl' ? s.x + 8 : s.x + s.w - 8 - w, y = corner === 'tr' ? s.y + 8 : s.y + s.h - 8 - h;
+    out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" ${tagPaint(look, p, corner)} stroke-width="0.8"/>`);
+    out.push(`<text x="${x + w / 2}" y="${r2(y + h / 2 + t.size * 0.36)}" text-anchor="middle" ${tagInk(look, p, corner, t.a)}>${esc(v)}</text>`);
+  }
+  return out;
+}
+
+// A card's name, second line and rows, left-aligned from its top (see layoutCard). A row is a line of text in its
+// text style (style=, sans 10 by default), with an optional second "value" at the right end; --- is a hairline.
+function drawCard(look: Look, s: Shape, title: ReturnType<typeof textAttrs>): string[] {
+  const p = s.p, out: string[] = [], x = s.x + CARD_PAD, x2 = s.x + s.w - CARD_PAD;
+  const sub = textAttrs(look, p, 'sub.', { font: 'mono', size: 9, weight: 400, color: 'muted' });
+  const lines = s.text ? (p['title.caps'] === '1' ? s.text.toUpperCase() : s.text).split('\n') : [];
+  const lh = Math.round(title.size * 1.17), slh = Math.round(sub.size * 1.3), top = cardTop(s);
+  // runs keep the italic the plain lines take from title.italic and sub.italic
+  const tBase: RunBase = { font: title.font, size: title.size, weight: title.weight, color: p['title.color'] ?? 'ink', spacing: title.spacing, italic: p['title.italic'] === '1' };
+  const sBase: RunBase = { font: sub.font, size: sub.size, weight: sub.weight, color: p['sub.color'] ?? 'muted', spacing: sub.spacing, italic: p['sub.italic'] === '1' };
+  lines.forEach((l, i) => out.push(runsSvgOr(look, l, x, r2(top + title.size * 0.86 + i * lh), tBase, title.a)));
+  (p.sub ? p.sub.split('\n') : []).forEach((l, i) => out.push(runsSvgOr(look, l, x, r2(top + lines.length * lh + sub.size + 3 + i * slh), sBase, sub.a)));
+  if (p.value && lines.length) out.push(drawValue(look, s, r2(top + title.size * 0.86)));
+  for (const r of s.rows ?? []) {
+    if (r.kind === 'rule') {
+      const y = r2(r.y + r.h / 2);
+      out.push(`<line x1="${x}" y1="${y}" x2="${x2}" y2="${y}" stroke="${col(look, p.rule ?? 'ink/0.12')}" stroke-width="0.8"/>`);
+      continue;
+    }
+    const rp = rowStyle(look, r), a = textAttrs(look, rp, '', { font: 'sans', size: 10, weight: 500, color: 'ink' });
+    const base: RunBase = { font: a.font, size: a.size, weight: a.weight, color: rp.color ?? 'ink', spacing: a.spacing, italic: rp.italic === '1' };
+    const y = r2(r.y + a.size * 1.05), caps = (t: string) => (rp.caps === '1' ? t.toUpperCase() : t);
+    if (r.cells[0]) out.push(runsSvgOr(look, caps(r.cells[0]), x, y, base, a.a));
+    if (r.cells[1]) {
+      const v = { ...base, color: rp['value.color'] ?? 'muted', weight: 400 };
+      out.push(needsRuns(look, r.cells[1]) ? runsSvg(look, r.cells[1], x2, y, 'end', v) : `<text x="${x2}" y="${y}" text-anchor="end" ${a.a.replace(/fill="[^"]*"/, () => `fill="${col(look, v.color)}"`).replace(/ font-weight="[^"]*"/, '')}>${esc(r.cells[1])}</text>`);
+    }
+  }
+  return out;
+}
+
+// One left-aligned line: with its runs when it has any, else a plain text with the given attributes.
+function runsSvgOr(look: Look, l: string, x: number, y: number, base: RunBase, attrs: string): string {
+  return needsRuns(look, l) ? runsSvg(look, l, x, y, 'start', base) : `<text x="${x}" y="${y}" ${attrs}>${esc(l)}</text>`;
+}
+
+// hop=1: where a line crosses another line's straight run at right angles it bumps over it in a half circle of
+// this radius (diagram-design's bridge). Both runs keep this far plus 8 clear of their ends, so a hop never meets
+// a bend, a head or a box edge. The author puts it on the less important of the two lines.
+// A diagram file is untrusted (the Worker draws public files) and every hop line is checked against every other
+// line, so a drawing whose lines have more than HOP_POINTS points in all draws no hops, each line has at most
+// HOP_MAX, and a crossing repeated by lines drawn over each other is one hop: the work and the SVG stay bounded.
+const HOP = 8, HOP_POINTS = 5000, HOP_MAX = 32;
+function hopsOf(c: Conn, all: Conn[]): Pt[] {
+  if (c.p.hop !== '1' || c.curve) return [];
+  let total = 0;
+  for (const o of all) if ((total += o.pts.length) > HOP_POINTS) return [];
+  const runs = (pts: Pt[]) => pts.slice(1).map((b, i) => [pts[i], b] as const).filter(([a, b]) => (a.x === b.x) !== (a.y === b.y));
+  const inside = (u: number, v: number, w: number) => w > Math.min(u, v) + HOP + 8 && w < Math.max(u, v) - HOP - 8;
+  const mine = runs(c.pts), out: Pt[] = [];
+  for (const o of all) {
+    if (o === c || o.curve) continue;
+    for (const [p, q] of runs(o.pts)) for (const [a, b] of mine) {
+      const flat = a.y === b.y;
+      if (flat === (p.y === q.y)) continue;
+      const x = flat ? p.x : a.x, y = flat ? a.y : p.y;
+      if (!(flat ? inside(a.x, b.x, x) && inside(p.y, q.y, y) : inside(a.y, b.y, y) && inside(p.x, q.x, x))) continue;
+      if (!out.some((h) => h.x === x && h.y === y)) out.push({ x, y });
+      if (out.length >= HOP_MAX) return out;
+    }
+  }
+  return out;
+}
+
+function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number, hops: Pt[] = []): string {
   const P = pts.map((p) => ({ ...p }));
   const trim = (i: number, j: number, by: number) => {
     const dx = P[j].x - P[i].x, dy = P[j].y - P[i].y, len = Math.hypot(dx, dy);
@@ -536,6 +694,17 @@ function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number): s
   let d = `M ${r2(P[0].x)},${r2(P[0].y)}`;
   for (let i = 1; i < P.length; i++) {
     const cur = P[i], prev = P[i - 1], next = P[i + 1];
+    // the hops on this run, nearest first: a horizontal run bumps up, a vertical one to the left
+    const flat = prev.y === cur.y, len = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+    if (hops.length && len) {
+      const ux = (cur.x - prev.x) / len, uy = (cur.y - prev.y) / len;
+      const on = hops.filter((h) => (flat ? h.y === prev.y && (h.x - prev.x) * ux > 0 && (cur.x - h.x) * ux > 0 : prev.x === cur.x && h.x === prev.x && (h.y - prev.y) * uy > 0 && (cur.y - h.y) * uy > 0));
+      on.sort((a, b) => Math.hypot(a.x - prev.x, a.y - prev.y) - Math.hypot(b.x - prev.x, b.y - prev.y));
+      for (const h of on) {
+        const sweep = flat ? (ux > 0 ? 1 : 0) : uy > 0 ? 0 : 1;
+        d += ` L ${r2(h.x - ux * HOP)},${r2(h.y - uy * HOP)} A ${HOP} ${HOP} 0 0 ${sweep} ${r2(h.x + ux * HOP)},${r2(h.y + uy * HOP)}`;
+      }
+    }
     if (!next || !radius) { d += ` L ${r2(cur.x)},${r2(cur.y)}`; continue; }
     const l1 = Math.hypot(cur.x - prev.x, cur.y - prev.y), l2 = Math.hypot(next.x - cur.x, next.y - cur.y);
     const r = Math.min(radius, l1 / 2, l2 / 2);
@@ -548,9 +717,7 @@ function pathD(pts: Pt[], radius: number, trimEnd: number, trimStart: number): s
 
 // How tall a shape's title and sub lines are together.
 export function textBlock(s: Shape, titleSize: number): number {
-  const p = s.p, subSize = num(p['sub.size'], 9), subs = p.sub ? p.sub.split('\n').length : 0;
-  const lines = s.text ? s.text.split('\n').length : 0;
-  return lines * Math.round(titleSize * 1.17) + (subs ? subSize + 7 + (subs - 1) * Math.round(subSize * 1.3) : 0);
+  return textBlockOf(s.text, s.p, titleSize);
 }
 
 // Where a corner tag and the text under it sit on a shape. The tag keeps clear of the outline (further
@@ -654,7 +821,11 @@ function outlineClear(s: Shape, x: number, w: number, h: number, from: number, g
 
 // An end marker drawn at tip, pointing away from `from`. trim is how much of the line to cut back so it
 // does not show through the marker.
-function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, paper: string, k = 1, ring2 = stroke): { svg: string; trim: number } {
+// dims: head.len and head.width give the plain and open arrowheads other proportions (10 long, 8 or 10 wide), and
+// head.r the dot's radius (3.5); a look that leaves them out draws the heads as they always were
+type HeadDims = { len?: number; width?: number; r?: number };
+const headDims = (p: Props): HeadDims => ({ len: p['head.len'] ? num(p['head.len'], 10) : undefined, width: p['head.width'] ? num(p['head.width'], 8) : undefined, r: p['head.r'] ? num(p['head.r'], 3.5) : undefined });
+function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, paper: string, k = 1, ring2 = stroke, dims: HeadDims = {}): { svg: string; trim: number } {
   const dx = tip.x - from.x, dy = tip.y - from.y, len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
   // heads are one size whatever the line's weight, so a bold line and a thin one in the same diagram
@@ -673,7 +844,7 @@ function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, pap
   }
   switch (kind) {
     case 'none': return { svg: '', trim: 0 };
-    case 'open': return { svg: `<path d="M ${at(10 * k, 5 * k)} L ${at(0, 0)} L ${at(10 * k, -5 * k)}" ${line}/>`, trim: 0 };
+    case 'open': { const l = dims.len ?? 10, w = dims.width !== undefined ? dims.width / 2 : 5; return { svg: `<path d="M ${at(l * k, w * k)} L ${at(0, 0)} L ${at(l * k, -w * k)}" ${line}/>`, trim: 0 }; }
     // swept back, with a notch where the line goes in
     case 'stealth': return { svg: `<polygon points="${at(0, 0)} ${at(12 * k, 5 * k)} ${at(8 * k, 0)} ${at(12 * k, -5 * k)}" fill="${stroke}"/>`, trim: 8 * k };
     // two heads one behind the other
@@ -691,7 +862,7 @@ function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, pap
     case 'stop': { const r = Math.max(4, sw / 2 + 3); return { svg: `<circle cx="${r2(tip.x)}" cy="${r2(tip.y)}" r="${r}" fill="${paper}" stroke="${ring2}" stroke-width="${Math.max(2, r2(sw * 0.45))}"/>`, trim: 0 }; }
     case 'diamond': return { svg: `<polygon points="${at(0, 0)} ${at(8, 4.5)} ${at(16, 0)} ${at(8, -4.5)}" ${hollow}/>`, trim: 16 };
     case 'diamond-solid': return { svg: `<polygon points="${at(0, 0)} ${at(8, 4.5)} ${at(16, 0)} ${at(8, -4.5)}" fill="${stroke}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`, trim: 16 };
-    case 'dot': return { svg: ring(3.5, 3.5, `fill="${stroke}"`), trim: 3.5 };
+    case 'dot': { const r = dims.r ?? 3.5; return { svg: ring(r, r, `fill="${stroke}"`), trim: r }; }
     case 'circle': return { svg: ring(4, 4, hollow), trim: 8 };
     case 'one': return { svg: bar(8), trim: 0 };
     case 'only-one': return { svg: bar(7) + bar(12), trim: 0 };
@@ -699,7 +870,7 @@ function marker(kind: string, tip: Pt, from: Pt, sw: number, stroke: string, pap
     case 'one-many': return { svg: crow + bar(16), trim: 0 };
     case 'zero-one': return { svg: bar(8) + ring(16, 4, hollow), trim: 0 };
     case 'zero-many': return { svg: crow + ring(17, 4, hollow), trim: 0 };
-    default: return { svg: `<polygon points="${at(0, 0)} ${at(10 * k, 4 * k)} ${at(10 * k, -4 * k)}" fill="${stroke}"/>`, trim: 7 * k };
+    default: { const l = dims.len ?? 10, w = dims.width !== undefined ? dims.width / 2 : 4; return { svg: `<polygon points="${at(0, 0)} ${at(l * k, w * k)} ${at(l * k, -w * k)}" fill="${stroke}"/>`, trim: 0.7 * l * k }; }
   }
 }
 
@@ -750,7 +921,7 @@ function seeThrough(c: string): { solid: string; a: number } | null {
   return a < 1 ? { solid: `rgb(${v[0]},${v[1]},${v[2]})`, a } : null;
 }
 
-function drawConn(look: Look, c: Conn): string {
+function drawConn(look: Look, c: Conn, all: Conn[] = []): string {
   // a line with fewer than two points (a route that simplified down to one) has nothing to draw
   if (c.pts.length < 2) return '';
   const p = c.p, sw = num(p.sw, 1.2), stroke = col(look, p.stroke ?? 'muted');
@@ -762,18 +933,23 @@ function drawConn(look: Look, c: Conn): string {
   // strokes cross, the overlap is no darker than the rest
   const see = seeThrough(stroke), ink = see ? see.solid : stroke;
   const hk = Math.max(0.5, Math.min(num(p['head.size'], 1), 4)), ringCol = p['stop.color'] ? col(look, p['stop.color']) : ink;
-  const head = marker(c.headM, c.pts[n - 1], hFrom, sw, ink, paper, hk, ringCol), tail = marker(c.tailM, c.pts[0], tFrom, sw, ink, paper, hk, ringCol);
+  // head.color draws the ends in their own colour, solid even on a see-through line (a leader's ink dot)
+  const own = p['head.color'] && p['head.color'] !== 'none' ? col(look, p['head.color']) : null, endInk = own ?? ink;
+  const dims = headDims(p);
+  const head = marker(c.headM, c.pts[n - 1], hFrom, sw, endInk, paper, hk, ringCol, dims), tail = marker(c.tailM, c.pts[0], tFrom, sw, endInk, paper, hk, ringCol, dims);
   const d = c.curve
     ? pathD(cutEnd([...cutEnd(c.pts, head.trim)].reverse(), tail.trim).reverse(), 0, 0, 0) // a copy: the scene's own points stay as they are
-    : pathD(c.pts, c.ortho ? num(p.radius, 8) : 0, head.trim, tail.trim);
+    : pathD(c.pts, c.ortho ? num(p.radius, 8) : 0, head.trim, tail.trim, roughOf(p) ? [] : hopsOf(c, all));
   const cap = p.cap === 'round' ? ' stroke-linecap="round" stroke-linejoin="round"' : '';
   const a = `fill="none" stroke="${ink}" stroke-width="${sw}"${p.dash && p.dash !== 'none' ? ` stroke-dasharray="${esc(p.dash)}"` : ''}${cap}${see ? '' : blendOf(p)}`;
   let s = roughOf(p) ? sketchSvg(d, a, roughOf(p)) : `<path d="${d}" ${a}/>`;
   // double=colour is a finer line on top, making two rails
   if (p.double && p.double !== 'none') s += `\n<path d="${d}" fill="none" stroke="${col(look, p.double)}" stroke-width="${num(p['double.sw'], r2(sw * 0.42))}"${cap}/>`;
-  if (head.svg) s += '\n' + head.svg;
-  if (tail.svg) s += '\n' + tail.svg;
+  if (head.svg && !own) s += '\n' + head.svg;
+  if (tail.svg && !own) s += '\n' + tail.svg;
   if (see) s = `<g opacity="${see.a}"${blendOf(p)}>${s}</g>`;
+  if (head.svg && own) s += '\n' + head.svg;
+  if (tail.svg && own) s += '\n' + tail.svg;
   // casing=colour is a wider line underneath, so routes cross cleanly
   if (p.casing && p.casing !== 'none') s = `<path d="${d}" fill="none" stroke="${col(look, p.casing)}" stroke-width="${r2(sw + 2 * num(p['casing.width'], 2.5))}"${cap}/>\n` + s;
   return s;
@@ -792,6 +968,12 @@ function drawLabel(look: Look, c: Conn): string {
     `<text x="${r2(l.cx)}" y="${r2(l.baseline)}" text-anchor="middle" font-family="${fam(look, l.font)}" font-size="${l.size}" fill="${fill}"${weight !== 400 ? ` font-weight="${weight}"` : ''}${p['label.italic'] === '1' ? ' font-style="italic"' : ''}${l.spacing ? ` letter-spacing="${r2(l.spacing * l.size)}"` : ''}>${esc(l.text)}</text>`;
 }
 
+// label.start= and label.end=: plain text beside the ends, in the label's type and colour
+function drawEnds(look: Look, c: Conn): string {
+  const p = c.p, fill = col(look, p['label.color'] ?? p.stroke ?? 'muted'), weight = num(p['label.weight'], 400);
+  return (c.ends ?? []).map((l) => `<text x="${r2(l.cx)}" y="${r2(l.baseline)}" text-anchor="middle" font-family="${fam(look, l.font)}" font-size="${l.size}" fill="${fill}"${weight !== 400 ? ` font-weight="${weight}"` : ''}${p['label.italic'] === '1' ? ' font-style="italic"' : ''}${l.spacing ? ` letter-spacing="${r2(l.spacing * l.size)}"` : ''}>${esc(l.text)}</text>`).join('\n');
+}
+
 export function drawText(look: Look, t: TextEl): string {
   const a = textAttrs(look, t.p, '', { font: 'sans', size: 12, weight: 400, color: 'ink' });
   // a text box (width=) draws its wrapped lines at its left edge, middle or right edge (align=)
@@ -801,16 +983,24 @@ export function drawText(look: Look, t: TextEl): string {
   const x0 = boxed ? t.ax + (al === 'center' ? bw / 2 : al === 'right' ? bw : 0) : t.ax;
   const rot = turnOf(t.p);
   const lines = t.lines ?? t.text.split('\n'), blend = blendOf(t.p), y0 = t.ay + num(t.p.dy, 0);
-  let body = lines.map((l, i) => `<text x="${x0}" y="${r2(y0 + i * a.size * 1.3)}"${anchor} ${a.a}${blend}>${esc(l)}</text>`).join('\n');
+  // a line with runs, or a text whose style is a chip (a badge), is laid out run by run
+  const base: RunBase = { font: a.font, size: a.size, weight: a.weight, color: t.p.color ?? 'ink', spacing: a.spacing, italic: t.p.italic === '1' };
+  let body = lines.map((l, i) => needsRuns(look, l, t.p)
+    ? runsSvg(look, l, x0, r2(y0 + i * a.size * 1.3), ta, base, blend, t.p)
+    : `<text x="${x0}" y="${r2(y0 + i * a.size * 1.3)}"${anchor} ${a.a}${blend}>${esc(l)}</text>`).join('\n');
   if (t.p.echo && t.p.echo !== 'none') {
     // echo=colour prints the text a second time underneath, a little off (echo.dx, echo.dy)
     const dx = num(t.p['echo.dx'], 3), dy = num(t.p['echo.dy'], 3), ea = a.a.replace(/fill="[^"]*"/, () => `fill="${col(look, t.p.echo)}"`);
-    body = lines.map((l, i) => `<text x="${x0 + dx}" y="${r2(y0 + dy + i * a.size * 1.3)}"${anchor} ${ea}>${esc(l)}</text>`).join('\n') + '\n' + body;
+    // the echo is the words alone, without the runs' braces and names
+    body = lines.map((l, i) => `<text x="${x0 + dx}" y="${r2(y0 + dy + i * a.size * 1.3)}"${anchor} ${ea}>${esc(plainText(look, l))}</text>`).join('\n') + '\n' + body;
   }
   return rot ? `<g transform="rotate(${r2(rot)} ${t.ax} ${t.ay})">${body}</g>` : body;
 }
 
 // A colour as numbers, laid over the page when it is see-through; null for anything that is not a plain colour.
+// rgb(r,g,b) or rgba(r,g,b,a) as color() resolves a look colour: the one pattern for reading a colour's parts and its
+// opacity, mirrored in the Rust port (rgba_parts), so the two renderers read the same text the same way
+const RGBA = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/;
 function rgbOf(look: Look, v: string | undefined, over?: [number, number, number]): [number, number, number] | null {
   const c = color(look, v);
   let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
@@ -818,7 +1008,7 @@ function rgbOf(look: Look, v: string | undefined, over?: [number, number, number
     const h = m[1].length === 3 ? m[1].replace(/./g, (x) => x + x) : m[1];
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
   }
-  m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(c);
+  m = RGBA.exec(c);
   if (!m) return null;
   const al = m[4] === undefined ? 1 : +m[4], o = over ?? [255, 255, 255];
   return [0, 1, 2].map((i) => +m![i + 1] * al + o[i] * (1 - al)) as [number, number, number];
@@ -833,6 +1023,17 @@ const FAINT = 1.8; // below this contrast text is close to invisible: the checke
 // look fills that box with. So when the fill is the look's own choice for that style and the text's colour would
 // sink into it, the text takes the colour the box gives its title. A fill the diagram chose itself is left alone,
 // for the checker to report. The checker reads the scene through this, so it reports only what is really drawn.
+/**
+ * A chip with a fill of its own that hides what is under it: set, not none or transparent, and at least half opaque
+ * as the look resolves the colour, read with RGBA (ink and ink/0.9 are; ink/0.06, which color() makes rgba(…,0.06),
+ * is not). Any other value counts as solid, the same in both renderers.
+ */
+export const solidChip = (look: Look, c: string | undefined): boolean => {
+  if (!c || c === 'none') return false;
+  const v = color(look, c), a = RGBA.exec(v)?.[4];
+  // transparent resolves to none: an outlined chip with no fill of its own
+  return v !== 'none' && (a === undefined || +a >= 0.5);
+};
 export function legible(sc: Scene): Scene {
   const look = sc.look, paper = rgbOf(look, look.canvas.paper ?? 'paper') ?? [255, 255, 255];
   const filled = (s: Shape) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && s.shape !== 'icon' && !!s.p.fill && s.p.fill !== 'none';
@@ -857,6 +1058,9 @@ export function legible(sc: Scene): Scene {
   let changed = false;
   const texts = sc.texts.map((t) => {
     if (/\/0?\.[0-3]\d*$/.test(t.p.color ?? '')) return t; // a watermark is meant to be faint
+    // a solid chip (badge-solid) is the background of its own text; a see-through one (badge's ink/0.06) shows the
+    // box under it, so its text is judged against that box like any other
+    if (solidChip(look, t.p.chip)) return t;
     const c = swap(under(t.x + t.w / 2, t.y + t.h / 2, sc.shapes.length), t.p.color ?? 'ink');
     if (!c) return t;
     changed = true;
@@ -886,7 +1090,8 @@ function footed(c: Conn, shapes: Shape[]): Conn {
       if (d > 0 && !s.back && !turnOf(s.p) && Math.abs(q.y - (s.y + s.h)) < 1 && q.x > s.x && q.x < s.x + s.w && n.y - q.y > d + 6) { q.y += d; moved = true; break; }
     }
   }
-  return moved ? { ...c, pts } : c;
+  // the end labels follow the ends down onto the slab's foot
+  return moved ? { ...c, pts, ends: endLabels({ ...c, pts }) } : c;
 }
 
 // Text is drawn as written: no ligatures, and glyphs placed at their true widths. A browser otherwise rounds
@@ -990,11 +1195,13 @@ export function renderBody(sc: Scene, background = true): string {
   // lines go under the shapes, except those marked layer=front (an edge drawn on a face)
   const conns = sc.shapes.some((s) => num(s.p.depth, 0) > 0) ? sc.conns.map((c) => footed(c, sc.shapes)) : sc.conns;
   const under = conns.filter((c) => c.p.layer !== 'front'), over = conns.filter((c) => c.p.layer === 'front');
-  for (const c of under) out.push(faded(c.p, drawConn(look, c)));
+  for (const c of under) out.push(faded(c.p, drawConn(look, c, conns)));
   for (const c of under) if (c.label) out.push(faded(c.p, drawLabel(look, c)));
+  for (const c of under) if (c.ends) out.push(faded(c.p, drawEnds(look, c)));
   for (const s of sc.shapes) if (!s.back) out.push(faded(s.p, turned(s, drawShape(look, s))));
-  for (const c of over) out.push(faded(c.p, drawConn(look, c)));
+  for (const c of over) out.push(faded(c.p, drawConn(look, c, conns)));
   for (const c of over) if (c.label) out.push(faded(c.p, drawLabel(look, c)));
+  for (const c of over) if (c.ends) out.push(faded(c.p, drawEnds(look, c)));
   for (const t of sc.texts) out.push(faded(t.p, drawText(look, t)));
   if (background && num(cv.grain, 0) > 0) {
     // grain=0..1: the tooth of printed paper, laid over everything

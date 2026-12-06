@@ -1,9 +1,11 @@
 // Geometry and reference checks. Messages are written for an agent to act on.
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
-import { textWidth, turnOf, turnPt } from './scene.ts';
+import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames } from './scene.ts';
+import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
 import { segHits } from './router.ts';
-import { iconBox, tagLayout, textBlock, legible } from './render.ts';
+import { nearProp } from './props.ts';
+import { iconBox, tagLayout, textBlock, legible, solidChip, tagWidth } from './render.ts';
 import { chartMarks } from './chart.ts';
 import type { Scene, Box, Pt, Conn, Shape, TextEl } from './scene.ts';
 
@@ -25,8 +27,45 @@ const corners = (b: Box, turn = 0): Pt[] => {
   const q = [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }];
   return turn ? q.map((p) => turnPt(p, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, turn)) : q;
 };
+// A polygon's or an open arc's drawn outline, as points on the canvas: its box is mostly empty space (beside a
+// slope, inside a curve), so a thing there is not on it. A closed arc (a slice) and a turned shape keep their box:
+// a slice fills most of it, and a turned polygon is rare enough that the box's extra caution costs little. A smoothed
+// polygon is measured by its straight corners, which its curve stays close to.
+const outlines = new WeakMap<Shape, Pt[] | null>();
+function outline(s: Shape): Pt[] | null {
+  if (!outlines.has(s)) outlines.set(s, makeOutline(s));
+  return outlines.get(s)!;
+}
+function makeOutline(s: Shape): Pt[] | null {
+  if (turned(s)) return null;
+  if (s.poly && s.poly.length > 1) return s.p.open === '1' ? s.poly : [...s.poly, s.poly[0]];
+  if (s.shape === 'arc' && s.p.open === '1') {
+    const a0 = num(s.p.from, 0), a1 = num(s.p.to, 360), cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+    return Array.from({ length: 33 }, (_, i) => {
+      const d = ((a0 + ((a1 - a0) * i) / 32) * Math.PI) / 180;
+      return { x: cx + (s.w / 2) * Math.sin(d), y: cy - (s.h / 2) * Math.cos(d) };
+    });
+  }
+  return null;
+}
+// Is a point inside a closed outline? (an even number of edge crossings to its right means outside)
+function inOutline(o: Pt[], p: Pt): boolean {
+  let inside = false;
+  for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+    if ((o[i].y > p.y) !== (o[j].y > p.y) && p.x < ((o[j].x - o[i].x) * (p.y - o[i].y)) / (o[j].y - o[i].y) + o[i].x) inside = !inside;
+  }
+  return inside;
+}
 // Do a box and a shape, either of them turned, overlap by more than pad? (the separating-axis test on two rectangles)
+// A polygon or an open arc is met where its outline crosses the box, or, closed, where the box is inside it.
 function meets(b: Box, bTurn: number, s: Shape, pad: number): boolean {
+  const o = bTurn ? null : outline(s);
+  if (o) {
+    if (!inter(b, s, pad)) return false; // the outline is inside the shape's box
+    const r = inset(b, pad);
+    if (o.slice(1).some((q, i) => segHits(o[i], q, r))) return true;
+    return !(s.p.open === '1') && inOutline(o, { x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  }
   if (!bTurn && !turned(s)) return inter(b, s, pad);
   const P = corners(inset(b, pad), bTurn), Q = corners(s, turnOf(s.p));
   for (const [A, B] of [[P[0], P[1]], [P[1], P[2]], [Q[0], Q[1]], [Q[1], Q[2]]]) {
@@ -37,6 +76,11 @@ function meets(b: Box, bTurn: number, s: Shape, pad: number): boolean {
   return true;
 }
 const hasPtIn = (s: Shape, p: Pt) => hasPt(s, local(s, p));
+// Is a point in the shape: in a closed polygon's outline rather than its box; an open outline holds nothing
+function holds(s: Shape, p: Pt): boolean {
+  const o = outline(s);
+  return o ? s.p.open !== '1' && inOutline(o, p) : hasPtIn(s, p);
+}
 // A text as a box and the turn about that box's middle: a turned text (rotate=) turns about its "at" point, which
 // is the same as its upright box moved to where that turn takes the box's middle, then turned about the middle.
 function textFrame(t: TextEl): [Box, number] {
@@ -70,6 +114,27 @@ export function check(sc: Scene): Issue[] {
   const out: Issue[] = [...sc.issues];
   const warn = (line: number, msg: string) => out.push({ line, level: 'warn', msg });
   const hint = (line: number, msg: string) => out.push({ line, level: 'hint', msg });
+  // {name: words} with a name that is no text style or colour of the look is drawn as written, braces and all
+  const unknownRuns = (line: number, id: string, text: string | undefined) => {
+    for (const m of (text ?? '').matchAll(/(\{?)\{([A-Za-z][\w-]*): ?[^{}]*\}/g)) {
+      if (m[1] || runProps(sc.look, m[2]) || /^\d/.test(m[2])) continue;
+      const bg = ['paper', 'card'].includes(m[2].toLowerCase());
+      hint(line, bg ? `{${m[2]}: …} in ${id} is drawn as written, braces and all: ${m[2].toLowerCase()} is the colour of the page or a box, so words in it would vanish; use another colour or text style`
+        : `{${m[2]}: …} in ${id} is drawn as written, braces and all: "${m[2]}" is no text style or colour of the look (its text styles: ${textStyleNames(sc.look)})`);
+    }
+  };
+  for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
+  // a property FastDraw does not read is drawn as nothing; one that is a letter or two from a known key is likely a
+  // slip (colour=, titel.size=). The look's own keys and a legend's entries are not properties of the element.
+  const LEGEND_KEY = /^(swatch|dot|line|box|ring|dash|like)\./;
+  for (const el of [...sc.shapes, ...sc.texts, ...sc.conns]) {
+    const own = sc.look.styles.get(el.style)?.props ?? {}, legend = 'shape' in el && el.shape === 'legend';
+    for (const k of Object.keys(el.p)) {
+      if (k in own || (legend && (sc.look.styles.has(k) || LEGEND_KEY.test(k)))) continue;
+      const near = nearProp(k);
+      if (near) hint(el.line, `${k}= is not a property FastDraw reads, so it does nothing; did you mean ${near}=?`);
+    }
+  }
   const front = sc.shapes.filter((s) => !s.back);
 
   for (let i = 0; i < front.length; i++) for (let j = i + 1; j < front.length; j++) {
@@ -77,6 +142,18 @@ export function check(sc: Scene): Issue[] {
     if (a.p.overlap === 'ok' || b.p.overlap === 'ok') continue;
     if (turned(a) || turned(b)) {
       if (meets(a, turnOf(a.p), b, 0.5) && !corners(b, turnOf(b.p)).every((p) => hasPtIn(a, p)) && !corners(a, turnOf(a.p)).every((p) => hasPtIn(b, p))) warn(b.line, `${b.id} overlaps ${a.id}; move one of them`);
+      continue;
+    }
+    // a polygon or an open arc overlaps what its outline crosses: a box wholly inside its outline is nested in it, and
+    // one beside a slope or inside a curve is clear of it, though both are inside its box
+    const oa = outline(a), ob = outline(b);
+    if (oa || ob) {
+      if (!inter(a, b, 0.5)) continue; // each outline lies inside its own box
+      // an outline shape inside another's box is drawn in it (a sparkline in a card, a gauge's two arcs), as a box
+      // inside a box is below; a chart is not a container, as there
+      if ((oa && contains(b, a) && b.shape !== 'chart') || (ob && contains(a, b) && a.shape !== 'chart')) continue;
+      const crosses = (o: Pt[] | null, r: Box) => !!o && o.slice(1).some((q, i) => segHits(o[i], q, inset(r, 0.5)));
+      if (crosses(oa, b) || crosses(ob, a)) warn(b.line, `${b.id} overlaps ${a.id}; move one of them`);
       continue;
     }
     // a box inside another is nested in it, but a chart holds no boxes: its bars cover whatever is under them
@@ -99,7 +176,19 @@ export function check(sc: Scene): Issue[] {
       if (has && fg && fg[3] > 0.3 && contrast(over(fg, bg), bg) < FAINT) warn(s.line, `the ${what} of ${s.id} is almost the same colour as its background and cannot be read; set ${key}= to a colour that stands out (on a dark or accent fill, #ffffff)`);
     }
   }
+  // a filled corner tag (tag.fill=, tag.tr.fill=) is the background of its own text
+  // every shape, a zone's caption-row tag included; a table draws only tag.tr
+  for (const s of sc.shapes) {
+    for (const corner of s.shape === 'table' ? ['tr'] : ['', 'tr', 'bl', 'br']) {
+      const key = corner ? 'tag.' + corner : 'tag', own = (x: string) => (corner ? s.p[key + '.' + x] : undefined) ?? s.p['tag.' + x];
+      const f = own('fill'), fill = s.p[key] && f && f !== 'none' ? rgba(sc.look, f) : null;
+      if (!fill) continue;
+      const bg = over(fill, fillOf(s) ?? paperRgb), fg = rgba(sc.look, own('color') ?? 'muted'), set = corner ? key + '.color' : 'tag.color';
+      if (fg && fg[3] > 0.3 && contrast(over(fg, bg), bg) < FAINT) warn(s.line, `the tag "${s.p[key]}" on ${s.id} is almost the same colour as its fill and cannot be read; set ${set}= to a colour that stands out (paper on a dark or accent fill)`);
+    }
+  }
   for (const t of sc.texts) {
+    if (solidChip(sc.look, t.p.chip)) continue; // a solid chip is the background of its own text (see legible)
     // the last-drawn filled shape under the middle of the text is what the text sits on
     const mx = t.x + t.w / 2, my = t.y + t.h / 2;
     const under = [...sc.shapes].reverse().find((s) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && fillOf(s) && hasPtIn(s, { x: mx, y: my }));
@@ -109,18 +198,21 @@ export function check(sc: Scene): Issue[] {
     if (contrast(over(fg, bg), bg) < FAINT) warn(t.line, `text ${t.id} is almost the same colour as ${under ? under.id : 'the paper'} behind it and cannot be read; change its color=`);
   }
   for (const s of front) {
-    if (tiny(s)) continue;
-    const off = s.shape !== 'polygon' && [s.x, s.y, s.w, s.h].some((v) => v % 4 !== 0);
+    // a small mark (a dot, a tick) need not sit on the grid, but text written in it must still fit
+    const off = !tiny(s) && s.shape !== 'polygon' && [s.x, s.y, s.w, s.h].some((v) => v % 4 !== 0);
     if (off) hint(s.line, `${s.id} is off the 4pt grid (${s.x},${s.y} ${s.w}x${s.h}); use multiples of 4`);
     if (s.shape === 'icon') continue; // its text is a caption under it, not inside: nothing has to fit
     const p = s.p;
     if (s.text && p['title.pos'] !== 'top') {
-      const size = num(p['title.size'], 12), ib = iconBox(s), room = (s.shape === 'diamond' || s.shape === 'ellipse' ? s.w * 0.72 : s.w - 16) - (ib?.block ? ib.block + 4 : ib && ib.dx ? ib.size + 8 + 8 : 0);
+      const size = num(p['title.size'], 12), ib = iconBox(s), room = (s.shape === 'diamond' || s.shape === 'ellipse' ? s.w * 0.72 : tiny(s) ? s.w : s.w - 16) - (ib?.block ? ib.block + 4 : ib && ib.dx ? ib.size + 8 + 8 : 0);
       for (const l of s.text.split('\n')) {
-        const tw = textWidth(l, size, p['title.font'] ?? 'sans', num(p['title.weight'], 600), num(p['title.spacing'], 0));
-        if (tw > room) warn(s.line, `text "${l}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${Math.round(room)}pt of room); widen it or break the line with \\n`);
+        // a line with runs is measured as drawn, run by run; a plain one by the usual generous guess
+        const font = p['title.font'] ?? 'sans', weight = num(p['title.weight'], 600), spacing = num(p['title.spacing'], 0);
+        const tw = needsRuns(sc.look, l) ? runsWidth(sc.look, l, { font, size, weight, color: 'ink', spacing }) : textWidth(l, size, font, weight, spacing);
+        if (tw > room) warn(s.line, `text "${plainText(sc.look, l)}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${Math.round(room)}pt of room); widen it or break the line with \\n`);
       }
     }
+    if (tiny(s)) continue;
     const ic = iconBox(s);
     if (ic && ic.dy > 0) {
       const lines = s.text ? s.text.split('\n').length : 0, subs = p.sub ? p.sub.split('\n').length : 0;
@@ -128,8 +220,9 @@ export function check(sc: Scene): Issue[] {
       if (s.h < need) warn(s.line, `the icon and text of ${s.id} need ${need}pt of height; make it taller or use icon.pos=left`);
     } else if (ic && ic.size + 8 > Math.min(s.w, s.h) && s.style !== 'icon') warn(s.line, `the ${ic.size}pt icon does not fit in ${s.id}; make the box bigger or set icon.size=`);
     for (const l of p.sub ? p.sub.split('\n') : []) {
-      const tw = textWidth(l, num(p['sub.size'], 9), p['sub.font'] ?? 'mono', 400, 0);
-      if (tw > s.w - 12) warn(s.line, `sub text "${l}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${s.w - 12}pt of room)`);
+      const sz = num(p['sub.size'], 9), font = p['sub.font'] ?? 'mono';
+      const tw = needsRuns(sc.look, l) ? runsWidth(sc.look, l, { font, size: sz, weight: 400, color: 'muted', spacing: 0 }) : textWidth(l, sz, font, 400, 0);
+      if (tw > s.w - 12) warn(s.line, `sub text "${plainText(sc.look, l)}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${s.w - 12}pt of room)`);
     }
     if (p.tag && (s.text || p.sub) && p['title.pos'] !== 'top' && !s.rows && s.shape !== 'chart') {
       // the same layout the renderer uses; short of room, say how tall the box would need to be
@@ -137,6 +230,62 @@ export function check(sc: Scene): Issue[] {
       const fits = (h: number) => tagLayout({ ...s, h }, sc.look, block, size, s.y + h / 2).fits;
       let need = Math.ceil(s.h / 4) * 4; while (!fits(need) && need < s.h + 400) need += 4;
       if (!fits(s.h)) warn(s.line, `the tag "${p.tag}" sits on the text of ${s.id}; make it at least ${need}pt tall or drop the tag`);
+    }
+    // a bottom corner tag must stay under the centred text
+    const low = p['tag.bl'] || p['tag.br'];
+    // a table draws no bottom tag (scene warns), and its height follows its rows
+    if (low && (s.text || p.sub) && !isCard(s) && s.shape !== 'table' && p['title.pos'] !== 'top') {
+      const th = Math.max(12, Math.ceil(num(p['tag.size'], 7) + 4)), block = textBlock(s, num(p['title.size'], 12));
+      const need = Math.ceil((block + 2 * (th + 10)) / 4) * 4;
+      if (s.h < need) warn(s.line, `the tag "${low}" at the bottom of ${s.id} sits on its text; make it at least ${need}pt tall`);
+    }
+    // a value shares the name's first line, at its right: the name must end before the value starts. A card's name
+    // and a title.align=left name start at the left padding, a centred one is centred; a right-aligned one is where
+    // the value is.
+    if (p.value && s.text && p['title.pos'] !== 'top') {
+      const size = num(p['title.size'], 12), first = s.text.split('\n')[0], vsize = num(p['value.size'], 9);
+      const tfont = p['title.font'] ?? 'sans', tw = needsRuns(sc.look, first) ? runsWidth(sc.look, first, { font: tfont, size, weight: num(p['title.weight'], 600), color: 'ink', spacing: num(p['title.spacing'], 0) }) : textWidth(first, size, tfont, num(p['title.weight'], 600), num(p['title.spacing'], 0));
+      const vw = textWidth(plainText(sc.look, p.value), vsize, p['value.font'] ?? 'mono', 400, 0), v = plainText(sc.look, p.value);
+      const align = isCard(s) ? 'left' : p['title.align'] ?? 'center';
+      if (align === 'right') warn(s.line, `value= and title.align=right both sit at the right of ${s.id}; put the name at the left or the centre`);
+      else if (align === 'left' && CARD_PAD + tw + 8 + vw > s.w - CARD_PAD) warn(s.line, `value="${v}" runs into the text of ${s.id}; widen it to ${Math.ceil((tw + vw + 8 + 2 * CARD_PAD) / 4) * 4}`);
+      else if (align !== 'left' && tw / 2 + 8 + vw > s.w / 2 - CARD_PAD) warn(s.line, `value="${v}" runs into the text of ${s.id}; widen it to ${Math.ceil((tw + 2 * (vw + 8 + CARD_PAD)) / 4) * 4} or use title.align=left`);
+    }
+    if (p.value && p['tag.tr'] && s.shape !== 'table') warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
+    const capsOf = (t: string | undefined, on: boolean) => (on && t ? t.toUpperCase() : t);
+    for (const t of [capsOf(s.text, p['title.caps'] === '1'), p.sub, p.value]) unknownRuns(s.line, s.id, t);
+    // a kicker and the corner tags are drawn as written: braces there are not runs
+    for (const k of ['kicker', 'tag', 'tag.tr', 'tag.bl', 'tag.br']) {
+      if (p[k] && /\{[A-Za-z][\w-]*: ?[^{}]*\}/.test(p[k])) hint(s.line, `${k}="${p[k]}" on ${s.id} is drawn as written, braces and all: styled runs work in the text, sub=, value= and rows, not in ${k}=`);
+    }
+    for (const r of s.rows ?? []) r.cells.forEach((c, k) => unknownRuns(s.line, s.id, capsOf(c, k === 0 && isCard(s) && rowStyle(sc.look, r).caps === '1')));
+    // a kicker runs from the left padding (after the tag, when there is one) and must end before the right padding or
+    // a tag.tr; a table widens itself for its kicker, so only other shapes are measured
+    if (p.kicker && s.shape !== 'table' && p['title.pos'] !== 'top') {
+      const caps = p['kicker.caps'] !== '0', kt = caps ? p.kicker.toUpperCase() : p.kicker, ks = num(p['kicker.size'], 8);
+      const kw = textWidth(kt, ks, p['kicker.font'] ?? 'mono', num(p['kicker.weight'], 400), num(p['kicker.spacing'], 0.12));
+      const start = CARD_PAD + (p.tag ? tagWidth(sc.look, p) + 6 : 0), end = s.w - CARD_PAD - (p['tag.tr'] ? tagWidth(sc.look, { ...p, tag: p['tag.tr'] }) + 6 : 0);
+      if (start + kw > end) warn(s.line, `kicker="${p.kicker}" (~${Math.round(kw)}pt) does not fit across ${s.id} (${Math.max(0, Math.round(end - start))}pt of room); shorten it or widen ${s.id}`);
+    }
+    // a table makes room for its kicker itself (its header grows)
+    if (p.kicker && !isCard(s) && s.shape !== 'table' && (s.text || p.sub)) {
+      const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;
+      if (s.h < need) warn(s.line, `the kicker and text of ${s.id} need ${need}pt of height; make it taller`);
+    }
+    if (isCard(s)) {
+      // each row must fit between the card's sides, its value (the second text) included
+      for (const r of s.rows!) {
+        if (r.kind === 'rule' || !r.cells[0]) continue;
+        const rp = rowStyle(sc.look, r), size = num(rp.size, 10), font = rp.font ?? 'sans', weight = num(rp.weight, 500), spacing = num(rp.spacing, 0);
+        const base = { font, size, weight, color: 'ink', spacing };
+        const w = (t: string) => (needsRuns(sc.look, t) ? runsWidth(sc.look, t, base) : textWidth(t, size, font, weight, spacing));
+        const tw = w(r.cells[0]) + (r.cells[1] ? w(r.cells[1]) + 8 : 0), room = s.w - CARD_PAD * 2;
+        if (tw > room) warn(s.line, `the row "${plainText(sc.look, r.cells[0])}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${room}pt of room); widen it or shorten the row`);
+      }
+      // under the last row: 8pt, or room for a bottom corner tag and its 8pt margin
+      const th = Math.max(12, Math.ceil(num(p['tag.size'], 7) + 4)), foot = p['tag.bl'] || p['tag.br'] ? th + 12 : 8;
+      const last = s.rows![s.rows!.length - 1], need = Math.ceil((last.y + last.h + foot - s.y) / 4) * 4;
+      if (s.h < need) warn(s.line, `the rows of ${s.id} need ${need}pt of height; make it ${s.w}x${need}`);
     }
   }
 
@@ -157,7 +306,24 @@ export function check(sc: Scene): Issue[] {
     }
   }
 
+  // the way into the box through each side, for an arrowhead arriving there
+  const INWARD: Record<string, Pt> = { top: { x: 0, y: 1 }, bottom: { x: 0, y: -1 }, left: { x: 1, y: 0 }, right: { x: -1, y: 0 } };
   for (const c of sc.conns) {
+    // a curve bowed with bend= (or led through via points) can meet a side almost along it: its arrowhead then lies
+    // on the edge, under the box, which is drawn over the lines. A straight or right-angled line always meets a
+    // side square, so only curves are measured.
+    if (c.curve && c.pts.length > 2) {
+      for (const [on, e, from, step] of [[c.head, c.b, c.pts.length - 1, -1], [c.tail, c.a, 0, 1]] as const) {
+        if (!on || e.kind !== 'shape' || !e.side) continue;
+        const end = c.pts[from];
+        let k = from;
+        while (k + step >= 0 && k + step < c.pts.length && Math.hypot(c.pts[k].x - end.x, c.pts[k].y - end.y) < 8) k += step;
+        const dx = end.x - c.pts[k].x, dy = end.y - c.pts[k].y, len = Math.hypot(dx, dy) || 1;
+        // on a turned shape the side faces the way the scene turned the end's direction to
+        const n = e.dir ? { x: -e.dir.x, y: -e.dir.y } : INWARD[e.side];
+        if ((dx * n.x + dy * n.y) / len < 0.5) warn(c.line, `the arrowhead of ${name(c)} meets the ${e.side} side of ${e.id} almost along it, so the box covers it; drop bend= or make it smaller, or end the line on another side`);
+      }
+    }
     const hit = new Set<string>();
     for (let i = 0; i < c.pts.length - 1; i++) {
       const A = c.pts[i], B = c.pts[i + 1];
@@ -170,6 +336,16 @@ export function check(sc: Scene): Issue[] {
       }
     }
     const first = c.pts[0], last = c.pts[c.pts.length - 1];
+    for (const e of c.ends ?? []) {
+      const s = front.find((o) => !tiny(o) && !isLine(o) && meets(e, 0, o, 1));
+      if (s) warn(c.line, `the end label "${e.text}" of ${name(c)} collides with ${s.id}; put the end labels on the other side of the line with label.ends.side=below (left on an upright end), or move things apart`);
+      // the line's own name, another line's name or end label
+      const near = [c.label, ...sc.conns.filter((o) => o !== c).flatMap((o) => [o.label, ...(o.line > c.line ? o.ends ?? [] : [])])];
+      const lab = near.find((l) => l && inter(e, l, 0));
+      if (lab) warn(c.line, `the end label "${e.text}" of ${name(c)} overlaps the label "${lab.text}"; lengthen the line, move the name with lpos=x,y or lside=, or flip the end labels with label.ends.side=`);
+      const on = sc.conns.find((o) => o !== c && o.pts.slice(1).some((q, i) => segHits(o.pts[i], q, inset(e, 1))));
+      if (on) warn(c.line, `the end label "${e.text}" of ${name(c)} sits on the line ${name(on)}; flip it with label.ends.side= or move the lines apart`);
+    }
     const l = c.label;
     if (!l) continue;
     for (const s of front) if (!tiny(s) && !isLine(s) && meets(l, 0, s, 1)) warn(c.line, `label "${l.text}" of ${name(c)} collides with ${s.id}; shorten it, move things apart, or place it with lpos=x,y or lside=below|left`);
@@ -212,7 +388,7 @@ export function check(sc: Scene): Issue[] {
 
   for (const t of sc.texts) {
     const [tb, tt] = textFrame(t), tc = corners(tb, tt);
-    for (const s of front) if (!tiny(s) && s.shape !== 'chart' && s.p.overlap !== 'ok' && t.p.overlap !== 'ok' && meets(tb, tt, s, 1) && !tc.every((p) => hasPtIn(s, p))) warn(t.line, `text ${t.id} overlaps ${s.id}`);
+    for (const s of front) if (!tiny(s) && s.shape !== 'chart' && s.p.overlap !== 'ok' && t.p.overlap !== 'ok' && meets(tb, tt, s, 1) && !tc.every((p) => (tt ? hasPtIn(s, p) : holds(s, p)))) warn(t.line, `text ${t.id} overlaps ${s.id}`);
     // a text in the empty part of a chart names a line or a point; one on a bar or a dot is in the way of the data
     for (const s of front) if (s.shape === 'chart' && !turned(s) && s.p.overlap !== 'ok' && t.p.overlap !== 'ok' && chartMarks(s).some((m) => meets(tb, tt, { ...s, ...m, p: {} }, 1))) warn(t.line, `text ${t.id} sits on the bars or dots of chart ${s.id}; move it to a clear part of the chart or outside it`);
     for (const o of sc.texts) if (o.line > t.line && inter(t, o, 1) && t.p.overlap !== 'ok' && o.p.overlap !== 'ok') warn(o.line, `text ${o.id} overlaps text ${t.id}`);

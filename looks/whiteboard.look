@@ -44,6 +44,8 @@ style external extends node radius=3 fill=pink stroke=none sw=0 tag.color=ink ta
 style optional extends node fill=#ffffff stroke=soft sw=1.4 dash=6,4 tag.color=soft tag.border=soft/0.5
     title.color=muted
     use="optional or asynchronous participant"
+style security extends node fill=accent/0.05 stroke=accent/0.5 dash=4,4 tag.color=accent tag.border=accent/0.5
+    use="a security control or trust boundary"
 style sticky extends node radius=3 size=120x120 fill=yellow stroke=none sw=0 title.weight=400
     tag.color=ink tag.border=ink/0.3
     use="a yellow sticky note: an idea, comment or open question"
@@ -87,6 +89,8 @@ style return extends arrow stroke=muted dash=6,4 use="a response, or something o
 style relation extends relation label.font=sans label.size=10.5 label.spacing=0 label.caps=0
 style lifeline line head=none stroke=ink/0.25 sw=1.2 dash=4,4 route=straight use="sequence diagram lifeline"
 style rule line head=none stroke=ink/0.12 sw=1 route=straight use="thin separator, e.g. above a legend"
+style leader line head=dot head.r=2 head.color=ink stroke=ink/0.40 sw=1 dash=4,3 route=curve
+    use="a dashed pointer from a note to what it is about; draw it from the note: x,y -> id style=leader"
 
 // ---- text -----------------------------------------------------------------
 style h1 text font=sans size=28 weight=600 color=ink use="diagram title"
@@ -97,6 +101,9 @@ style caption text font=sans size=10 color=muted use="small explanatory text"
 style legend extends legend title.font=sans item.font=sans item.size=10
 style note text font=sans size=13 color=muted use="a short aside; at most two"
 style small text font=mono size=9.5 color=muted use="technical detail: a port, path or command"
+style code text font=mono size=10.5 weight=500 color=ink use="a procedure, function or file name, e.g. in a card row"
+style badge text font=mono size=9 weight=600 color=ink chip=ink/0.06 chip.border=ink chip.min=22 chip.h=13 use="a chip that sizes itself to a status number or count; inline in any text as {badge: 9}"
+style badge-solid extends badge color=paper chip=ink use="a chip for an end state or the one that matters"
 
 guidance "focal, terminal-focal and primary are the blue accent. Use the accent on at most two things in one diagram."
 guidance "store, cloud and external are sticky notes (blue, green, pink). sticky, sticky-orange and sticky-violet are free notes for ideas, risks and decisions; keep their text short."

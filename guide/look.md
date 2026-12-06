@@ -2,18 +2,18 @@
 
 A look is one text file (`.look`) that decides how every style is drawn: colours, fonts, shapes, lines and text. Diagrams point to it with `look "./team.look"`. Change the look and every diagram that uses it changes.
 
-Four looks ship with FastDraw besides the built-in one and need no file: `look reference`, `look shade`, `look sketch` and `look whiteboard` (a bare name, no quotes or `.look`). `shade` is a style of drawing more than a palette: hairline boxes with a hatched shadow. Each comes in a light and a dark version (see [Dark version](#dark-version)); a diagram names the light one.
+Four looks ship with FastDraw besides the built-in one and need no file: `look classic`, `look shade`, `look sketch` and `look whiteboard` (a bare name, no quotes or `.look`). The built-in look is diagram-design's; `classic` is the one FastDraw drew with before 0.8. `shade` is a style of drawing more than a palette: hairline boxes with a hatched shadow. Each comes in a light and a dark version (see [Dark version](#dark-version)); a diagram names the light one.
 
 A look can also be named by the https address of its file, such as one in a public GitHub repository: `look "https://raw.githubusercontent.com/coccor/fastdraw-looks/main/engraved.look"`. The repository coccor/fastdraw-looks holds cloud looks, each at that address with its own name: `azure`, `aws`, `gcp` and `kubernetes` are drawn the way each one's own documentation draws diagrams (AWS without boxes, each service an icon with its name under it, in boxes 144x104, and groups with their icon as a corner tab; Google Cloud as nested coloured panels of white cards), with its own icons (`icon=app-service`, `icon=lambda`, `icon=bigquery`, `icon=deploy`) and extra styles for its groups (`resource-group`, `vnet`, `vpc`, `public-subnet`, `region`, `project`, `cluster`, `namespace`); `fastdraw sizes` and `fastdraw icons` on the address list them. It holds looks for a use: `print` (black and greys only; things differ by weight, dashes and texture, for printing in black and white), `blueprint` (white outlines on bright blue squared paper, groups as double-line walls, everything one white), `high-contrast` (black on white, heavy lines, every style told apart by more than colour, for low vision and colour blindness) and `terminal` (one monospace face on near-black; keep text in boxes short). It holds company styles: `carbon` (IBM's technical diagrams: small nodes as a coloured square with a white icon and the name under it, black circles for people, large colour-block nodes for the subject and `compute`, framed groups `cloud-group`, `region`, `az`, `subnet`, `security-group`), `vercel` (Vercel's docs: boxes of words in regular Geist, a hatched outer panel with `region` and grey `panel` inside, a browser-window `external`, `chip` and `badge`, line labels on pills) and `figjam` (a FigJam board: flat shapes without outlines, violet circles where a flow starts, terracotta diamonds, stickies, sections named on a tag above their corner, `cursor` and `name-tag`). It also holds `tiles` (white tiles without outlines on a soft shadow, groups named beside a round badge on their corner, labels on dark pills, status dots). And six more styles of drawing: `engraved` (double rules and a black plate, like a printed plate), `headline` (flat blocks under a serif headline, like a newspaper graphic), `keys` (boxes with a side, like keycaps), `listing` (a printout on striped listing paper), `offset` (two inks printed out of register) and `transit` (thick route lines with stops, like a network map). The command line fetches a look named this way on every run and keeps a copy, which `--offline` uses. In the editor, the **Look** button shows the diagram in each look and the built-in one, to try one before keeping it; **From GitHub** in the same panel lists the looks in any public repository.
 
 ## How to work
 
-1. Start from the built-in look: `fastdraw init-look team.look`. It has every style the guides rely on, so you change values instead of inventing structure.
+1. Start from the built-in look: `fastdraw init-look team.look`. It has every style the skill relies on, so you change values instead of inventing structure.
 2. Edit the file.
 3. Run `fastdraw preview-look team.look` and **look at the PNG**. It draws every style on one sheet. `fastdraw sizes team.look` lists the styles and reports mistakes.
 4. Render a real diagram with it (`fastdraw render some.fdraw`) before calling it done. A look that is fine on the sheet can still be too heavy or too faint in a real composition.
 
-Keep the style names from the built-in look (`node`, `focal`, `store`, `cloud`, `external`, `optional`, `step`, `terminal`, `terminal-focal`, `decision`, `zone`, `bar`, `arrow`, `primary`, `link`, `return`, `lifeline`, `rule`, `h1`, `eyebrow`, `caption`, `note`, `small`). The diagram guides and existing diagrams use those names. You may add more styles of your own.
+Keep the style names from the built-in look (`node`, `focal`, `store`, `cloud`, `external`, `optional`, `step`, `terminal`, `terminal-focal`, `decision`, `zone`, `bar`, `arrow`, `primary`, `link`, `return`, `lifeline`, `rule`, `h1`, `eyebrow`, `caption`, `note`, `small`, `security`, `leader`, `code`, `badge`, `badge-solid`). The skill and existing diagrams use those names; a look made with an older `init-look` lacks the last five, so copy them from `fastdraw init-look` when the team's diagrams need them. You may add more styles of your own.
 
 The looks that ship with FastDraw all define the same styles (the ones above plus `kicker`, `dek`, `legend`, `table`, `matrix`, `chart`, `relation`, `sticky`, `sticky-orange` and `sticky-violet`), so a diagram can move between them without a style going plain. A test holds them to that: after editing one in `looks/`, run `node tools/bundle-looks.mjs`. The six style looks are written by `tools/gen-style-looks.py`; change them there.
 
@@ -140,7 +140,10 @@ Ligatures are turned off in every font, in the editor, the SVG and the PNG: `--`
 | `layer=back` | draw behind everything (for regions like `zone`) |
 | `title.*` | the main text: `title.font`, `title.size`, `title.weight`, `title.color`, `title.italic=1`, `title.spacing` (in em), `title.caps=1`; `title.pos=top` puts it as a small caption at the top edge, `title.dy=` moves that caption up or down and `title.fill=` colours the patch behind it (`none` for no patch) |
 | `sub.*` | the second line (`sub=` on an element): `sub.font`, `sub.size`, `sub.color` |
-| `tag.*` | the corner marker (`tag=`): `tag.color`, `tag.border`, `tag.font`, `tag.size` |
+| `tag.*` | the corner markers (`tag=`, `tag.tr=`, `tag.bl=`, `tag.br=`): `tag.color`, `tag.border`, `tag.font`, `tag.size` |
+| `kicker.*` | the small caps line at the top left (`kicker=`): `kicker.font`, `kicker.size`, `kicker.color`, `kicker.spacing`, `kicker.caps=0` (mono 8 in `soft`, 0.12em, capitals by default) |
+| `value.*` | the figure at the right of the name (`value=`): `value.font`, `value.size`, `value.color` (mono 9, `muted` by default) |
+| `rule=` | on a card, the colour of its `\| ---` hairlines (`ink/0.12` by default) |
 | `ghost.*` | the big faint number (`ghost=`): `ghost.color`, `ghost.size` |
 | `icon.pos=`, `icon.size=` | where a box's icon goes: `left` of the text (the default), on `top` of it, or in the top-left `corner` as a tab, with a left-aligned caption starting after it (for a group's icon, as cloud providers draw them); `icon.size` is its size in points |
 | `icon.dx=`, `icon.dy=` | move the icon from where it would sit, in points: with `icon.pos=corner` and `icon.bg=`, `icon.dx=-8 icon.dy=-8` puts a group's badge out onto its corner |
@@ -172,6 +175,8 @@ The tag sits 8pt in from the top-left corner and is 12pt tall, so keep a path's 
 | `axis.font=`, `axis.size=`, `axis.color=` | axis titles and the series key |
 | `grid.color=` | grid lines |
 | `bar.radius=`, `bar.width=` | bar corner radius; share of the category width the bars fill |
+| `bar.tint=` | draw each bar as this share of its colour (`0.15`) with an outline in the colour itself |
+| `series=` | the series colours, in order, for rows that give none: `series="muted,#5e7a9b,#b8915a"` |
 | `title.*` | the chart's title |
 
 **Line styles** (`style name line ...`)
@@ -183,13 +188,16 @@ The tag sits 8pt in from the top-left corner and is 12pt tall, so keep a path's 
 | `radius=` | corner radius of the turns |
 | `head=` | the marker `->` draws: `arrow` (default), `open`, `stealth`, `double`, `half`, `triangle`, `diamond`, `diamond-solid`, `square`, `square-solid`, `dot`, `circle`, `bar`, `cross`, or one of the relationship ends (`one`, `only-one`, `many`, `one-many`, `zero-one`, `zero-many`). `head=none` marks a style meant for plain lines, never arrows |
 | `tail=` | a marker for the start of the line, if the style always has one. `stop` is a ring, like a station on a route map (`stop.color=`) |
-| `head.size=` | scale the arrowhead, for a wide line (1 is the default; 0.5 to 4) |
+| `head.size=` | scale the arrowhead, for a wide line (1 is the default; 0.5 to 4). Set it to the line's `sw=` and the head grows with the line's weight, as diagram-design's do |
+| `head.len=`, `head.width=` | the length and width of the plain and `open` arrowheads before `head.size` (10 and 8, or 10 and 10 for `open`); the built-in look's are 8 and 6 |
+| `head.r=` | the radius of the `dot` end (3.5) |
+| `head.color=` | draw the ends in their own colour, solid even when the line is see-through (a leader's ink dot on a faint line) |
 | `cap=round` | round the ends and corners of the line |
 | `casing=colour` | a wider line of that colour underneath, so lines that cross stay apart; `casing.width=` is how far it shows on each side |
 | `double=colour` | a finer line of that colour on top, which turns a wide line into two rails; `double.sw=` |
 | `label.*` | the text on the line: `label.font`, `label.size`, `label.color`, `label.spacing`, `label.caps=0` to keep the label's own case (default is capitals), `label.weight`, `label.italic=1`. `label.fill=` and `label.border=` make the label a plate instead of a patch of paper (`label.radius=`, `label.pad=`, `label.sw=`) |
 
-**Text styles** (`style name text ...`): `font=`, `size=`, `weight=`, `color=`, `italic=1`, `spacing=`, `caps=1`. `dy=6` draws the text 6pt lower than its `at` point (negative: higher), for a font that sits high or low on its baseline; the file's positions stay as they are. `echo=colour` prints the text a second time underneath, a little off (`echo.dx=`, `echo.dy=`, default 3).
+**Text styles** (`style name text ...`): `font=`, `size=`, `weight=`, `color=`, `italic=1`, `spacing=`, `caps=1`. `dy=6` draws the text 6pt lower than its `at` point (negative: higher), for a font that sits high or low on its baseline; the file's positions stay as they are. `echo=colour` prints the text a second time underneath, a little off (`echo.dx=`, `echo.dy=`, default 3). `chip=colour` makes the style a chip, a box that sizes itself to its text (`{badge: 9}` in any text): `chip.border=`, `chip.sw=` (0.8), `chip.radius=` (2), `chip.pad=` (4 each side), `chip.min=` (the narrowest it gets), `chip.h=` (its height), `chip.gap=` (6, to the words beside it). A diagram writes any text style or colour of the look (but `paper` and `card`, the page's and the boxes' own) in braces inside a text to draw those words in it; every look should have `code`, `badge` and `badge-solid` for cards.
 
 ### Built-in styles you can restyle
 

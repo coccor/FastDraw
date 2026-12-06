@@ -227,9 +227,9 @@ mod tests {
         assert_eq!(
             names,
             [
+                "classic",
+                "classic-dark",
                 "night",
-                "reference",
-                "reference-dark",
                 "shade",
                 "shade-dark",
                 "sketch",

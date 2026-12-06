@@ -18,6 +18,7 @@ use crate::look::{
 };
 use crate::parse::{Stmt, TokKind, parse_statements};
 use crate::router::{Pt, Rect, crosses, route_around};
+use crate::runs::{RunBase, needs_runs, runs_width};
 
 /// The names `m[2] in DIRS` accepts besides the four sides: the properties of Object.prototype that match
 /// `[A-Za-z_][\w-]*` (`Object.getOwnPropertyNames(Object.prototype)`).
@@ -96,7 +97,8 @@ impl Side {
     }
 }
 
-/// `style` is the key written in the legend statement: a style name, or swatch.colour / dot.colour / line.colour.
+/// `style` is the key written in the legend statement: a style name, swatch.colour / dot.colour / line.colour /
+/// box.colour / ring.colour / dash.colour, or like.id (a sample drawn like that shape or line).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegendItem {
     pub style: String,
@@ -174,20 +176,68 @@ pub struct TextEl {
 }
 
 /// The lines of `text` no wider than `w`: each written line broken at its spaces; a word wider than w keeps a line to itself.
+/// The look's text styles, for a message: "code, small, note, …" (textStyleNames).
+pub fn text_style_names(look: &Look) -> String {
+    name_list(
+        &look
+            .styles
+            .values()
+            .filter(|s| s.kind == Kind::Text)
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// Names for a message, at most 40 of them: a look file is untrusted and may define thousands of styles (nameList).
+pub fn name_list(names: &[&str]) -> String {
+    let mut s = names
+        .iter()
+        .take(40)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if names.len() > 40 {
+        s.push_str(&format!(", and {} more", names.len() - 40));
+    }
+    s
+}
+
+/// A {name: words} run is one word here, so a line never breaks inside it (wrapLines).
 pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<String> {
+    static RUN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let run =
+        RUN.get_or_init(|| regex::Regex::new(r"\{[A-Za-z][A-Za-z0-9_-]*: ?[^{}]*\}").unwrap());
     let mut out = Vec::new();
     for line in text.split('\n') {
-        let mut words = line.split(' ');
-        let mut cur = words.next().unwrap_or("").to_string();
-        for word in words {
-            let next = format!("{cur} {word}");
-            if measure(&next) <= w {
-                cur = next;
-            } else {
-                out.push(std::mem::replace(&mut cur, word.to_string()));
+        let kept = run.replace_all(line, |c: &regex::Captures| c[0].replace(' ', "\u{0}"));
+        let words: Vec<String> = kept.split(' ').map(|w| w.replace('\u{0}', " ")).collect();
+        // each line takes its first word and then as many more as fit, found by doubling and then halving: the
+        // same lines as adding one word at a time, without measuring a long line again for every word (wrapLines)
+        let mut i = 0;
+        while i < words.len() {
+            let fits = |k: usize| measure(&words[i..i + k].join(" ")) <= w;
+            let (mut lo, mut hi, mut step) = (1usize, 0usize, 1usize);
+            while i + lo < words.len() {
+                let k = (lo + step).min(words.len() - i);
+                if fits(k) {
+                    lo = k;
+                    step *= 2;
+                } else {
+                    hi = k;
+                    break;
+                }
             }
+            while hi > lo + 1 {
+                let mid = (lo + hi) / 2;
+                if fits(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            out.push(words[i..i + lo].join(" "));
+            i += lo;
         }
-        out.push(cur);
     }
     out
 }
@@ -247,6 +297,8 @@ pub struct Conn {
     pub curve: bool,
     pub text: Option<String>,
     pub label: Option<Label>,
+    /// label.start= and label.end=: a short text beside each end
+    pub ends: Vec<Label>,
 }
 
 #[derive(Debug, Clone)]
@@ -848,6 +900,63 @@ pub fn point_along(c: &Conn, v: f64) -> Pt {
     }
 }
 
+/// label.start= and label.end=: a short text beside each end of the line (a cardinality, a port number), above an
+/// end that runs level and right of one that runs upright; label.ends.side=below or left puts both on the other side.
+pub fn end_labels(c: &Conn) -> Vec<Label> {
+    let prop = |k: &str| c.p.get(k).map(String::as_str);
+    let size = num(prop("label.size"), 8.0);
+    let spacing = num(prop("label.spacing"), 0.08);
+    let font = prop("label.font").unwrap_or("mono").to_string();
+    let flip = matches!(prop("label.ends.side"), Some("below" | "left"));
+    let h = size + 4.0;
+    let n = c.pts.len();
+    let mut out = Vec::new();
+    if n < 2 {
+        return out;
+    }
+    for (k, p, q) in [
+        ("label.start", c.pts[0], c.pts[1]),
+        ("label.end", c.pts[n - 1], c.pts[n - 2]),
+    ] {
+        let Some(v) = prop(k).filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        let text = if prop("label.caps") == Some("0") {
+            v.to_string()
+        } else {
+            v.to_uppercase()
+        };
+        let w = text_width(&text, size, &font, 400.0, spacing).ceil();
+        let (dx, dy) = (q.x - p.x, q.y - p.y);
+        // 8 along the line from the end, clear of its marker, and 4 off the line
+        let level = dx.abs() >= dy.abs();
+        let side = |f: bool| if f { 1.0 } else { -1.0 };
+        let cx = round(if level {
+            p.x + js::sign(dx) * (8.0 + w / 2.0)
+        } else {
+            p.x + side(!flip) * (6.0 + w / 2.0)
+        });
+        let cy = round(if level {
+            p.y + side(flip) * (4.0 + h / 2.0)
+        } else {
+            p.y + js::sign(dy) * (8.0 + h / 2.0)
+        });
+        out.push(Label {
+            x: cx - w / 2.0,
+            y: cy - h / 2.0,
+            w,
+            h,
+            text,
+            cx,
+            baseline: cy + h / 2.0 - 3.0,
+            size,
+            spacing,
+            font: font.clone(),
+        });
+    }
+    out
+}
+
 pub fn make_label(c: &Conn, avoid: &[Rect]) -> Option<Label> {
     let ctext = c.text.as_deref().filter(|t| !t.is_empty())?;
     let prop = |k: &str| c.p.get(k).map(String::as_str);
@@ -973,7 +1082,145 @@ fn issue(issues: &mut Vec<LookIssue>, line: u32, level: IssueLevel, msg: String)
 
 /// Lays out a table box: a header with the title, then rows of cells in columns. The height always follows
 /// the rows. Problems go to `issues` as errors or warnings at `line`.
+/// A card: an ordinary box with rows (| "text" lines) under its name. A kicker (kicker="...") sits at the top
+/// left, the name and second line follow it left-aligned, and the rows run down from there, 12pt in from either
+/// side. The scene places the rows, so a line can end on one (box.rowid); the renderer draws them where they are.
+pub const CARD_PAD: f64 = 12.0;
+
+pub fn is_card(s: &Shape) -> bool {
+    s.rows.as_ref().is_some_and(|r| !r.is_empty())
+        && !matches!(s.shape.as_str(), "table" | "chart" | "legend")
+}
+
+fn truthy_prop(p: &Props, k: &str) -> bool {
+    p.get(k).is_some_and(|v| !v.is_empty())
+}
+
+/// Where a card's name starts: under the kicker or tag when it has one.
+pub fn card_top(s: &Shape) -> f64 {
+    s.y + if truthy_prop(&s.p, "kicker") || truthy_prop(&s.p, "tag") {
+        22.0
+    } else {
+        10.0
+    }
+}
+
+/// A row's text style: the look's text style named by style=, with the row's own text keys over it.
+pub fn row_style(look: &Look, r: &Row) -> Props {
+    let mut p: Props = [
+        ("font", "sans"),
+        ("size", "10"),
+        ("weight", "500"),
+        ("color", "ink"),
+    ]
+    .iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect();
+    if let Some(st) = r.p.get("style").and_then(|n| look.styles.get(n))
+        && st.kind == Kind::Text
+    {
+        for (k, v) in &st.props {
+            p.insert(k.clone(), v.clone());
+        }
+    }
+    for (k, v) in &r.p {
+        p.insert(k.clone(), v.clone());
+    }
+    p
+}
+
+/// How tall a shape's name and second line are, stacked.
+pub fn text_block_of(text: Option<&str>, p: &Props, title_size: f64) -> f64 {
+    let sub_size = num(p.get("sub.size").map(String::as_str), 9.0);
+    let subs = p
+        .get("sub")
+        .filter(|t| !t.is_empty())
+        .map_or(0, |t| t.split('\n').count());
+    let lines = text
+        .filter(|t| !t.is_empty())
+        .map_or(0, |t| t.split('\n').count());
+    lines as f64 * round(title_size * 1.17)
+        + if subs > 0 {
+            sub_size + 7.0 + (subs as f64 - 1.0) * round(sub_size * 1.3)
+        } else {
+            0.0
+        }
+}
+
+pub fn layout_card(
+    sh: &mut Shape,
+    mut rows: Vec<Row>,
+    look: &Look,
+    issues: &mut Vec<LookIssue>,
+    line: u32,
+) {
+    let p = &sh.p;
+    let tsize = num(p.get("title.size").map(String::as_str), 12.0);
+    let block = if truthy_prop(p, "sub") || sh.text.as_deref().is_some_and(|t| !t.is_empty()) {
+        text_block_of(sh.text.as_deref(), p, tsize)
+    } else {
+        0.0
+    };
+    let mut y = card_top(sh) + if block != 0.0 { block + 6.0 } else { 2.0 };
+    let mut seen: HashSet<String> = HashSet::new();
+    for r in rows.iter_mut() {
+        if let Some(st) = r.p.get("style").filter(|s| !s.is_empty()) {
+            let rst = look.styles.get(st);
+            if rst.map(|s| s.kind) != Some(Kind::Text) {
+                let msg = format!(
+                    "style={st} in a row of {}: a row takes a text style of the look ({})",
+                    sh.id,
+                    text_style_names(look)
+                );
+                issue(issues, line, IssueLevel::Error, msg);
+            } else if rst
+                .and_then(|s| s.props.get("chip"))
+                .is_some_and(|c| !c.is_empty() && c != "none")
+            {
+                // a chip style sizes itself to a few words, not to a row: it goes inside the row's text
+                let msg = format!(
+                    "style={st} in a row of {} is a chip; put it in the text instead: | \"{{{st}: {}}}\"",
+                    sh.id,
+                    r.cells.first().map_or("9", String::as_str)
+                );
+                issue(issues, line, IssueLevel::Error, msg);
+            }
+        }
+        // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
+        r.y = y;
+        r.h = if r.kind == RowKind::Rule {
+            num(r.p.get("h").map(String::as_str), 6.0)
+        } else {
+            let size = num(row_style(look, r).get("size").map(String::as_str), 10.0);
+            num(r.p.get("h").map(String::as_str), round(size * 1.4))
+        };
+        y += r.h;
+        if let Some(id) = &r.id {
+            if seen.contains(id) {
+                let msg = format!("the row id \"{id}\" is used twice in {}", sh.id);
+                issue(issues, line, IssueLevel::Error, msg);
+            }
+            seen.insert(id.clone());
+        }
+        if r.cells.len() > 2 {
+            issue(
+                issues,
+                line,
+                IssueLevel::Error,
+                "a card row has its text and at most one value on the right: | \"text\" \"value\""
+                    .to_string(),
+            );
+        }
+    }
+    sh.rows = Some(rows);
+}
+
+/// A table's kicker (the ER "ENTITY" line, UML's «interface») takes this much of the header above the name.
+pub const TABLE_KICKER: f64 = 12.0;
+
+/// Lays out a table (layoutTable). A cell or a header line with runs ({badge: PK}, {muted: …}) is measured as drawn.
 pub fn layout_table(
+    look: &Look,
     sh: &mut Shape,
     mut rows: Vec<Row>,
     min_w: f64,
@@ -989,12 +1236,62 @@ pub fn layout_table(
     let gap = num(prop("cell.gap"), 16.0);
     let tsize = num(prop("title.size"), 12.0);
     let title = sh.text.as_deref().filter(|t| !t.is_empty());
-    let tlines: Vec<&str> = title.map_or_else(Vec::new, |t| t.split('\n').collect());
-    // each extra line adds a multiple of 4, to stay on the grid
-    let head_h = if title.is_some() {
-        num(prop("head.h"), 32.0) + (tlines.len() - 1) as f64 * ((tsize * 1.25) / 4.0).ceil() * 4.0
+    let shown = title.map(|t| {
+        if prop("title.caps") == Some("1") {
+            t.to_uppercase()
+        } else {
+            t.to_string()
+        }
+    });
+    let tlines: Vec<&str> = shown
+        .as_deref()
+        .map_or_else(Vec::new, |t| t.split('\n').collect());
+    let kicker = prop("kicker").filter(|k| !k.is_empty());
+    let kh = if title.is_some() && kicker.is_some() {
+        TABLE_KICKER
     } else {
         0.0
+    };
+    // each extra line adds a multiple of 4, to stay on the grid
+    let head_h = if title.is_some() {
+        num(prop("head.h"), 32.0)
+            + kh
+            + (tlines.len() - 1) as f64 * ((tsize * 1.25) / 4.0).ceil() * 4.0
+    } else {
+        0.0
+    };
+    // the header holds the name, a kicker above it and tag.tr= at its right end; the other corner tags have no place
+    let set = |k: &str| prop(k).is_some_and(|v| !v.is_empty());
+    if set("tag") || set("tag.bl") || set("tag.br") {
+        issue(
+            issues,
+            line,
+            IssueLevel::Warn,
+            "on a table only tag.tr= is drawn, at the right end of the header; tag=, tag.bl= and tag.br= are left out"
+                .to_string(),
+        );
+    }
+    if title.is_none() && (set("kicker") || set("tag.tr")) {
+        let msg = format!(
+            "kicker= and tag.tr= on a table go in its header, so they need the table's name: {}: table \"name\" …",
+            sh.id
+        );
+        issue(issues, line, IssueLevel::Warn, msg);
+    }
+    let cell_w = |t: &str, weight: f64| {
+        if needs_runs(look, t, None) {
+            let base = RunBase {
+                font: font.clone(),
+                size: fs,
+                weight,
+                color: "ink".to_string(),
+                spacing: 0.0,
+                italic: false,
+            };
+            runs_width(look, t, &base, None)
+        } else {
+            text_width(t, fs, &font, weight, 0.0)
+        }
     };
     let n = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
     // a row with a single cell in a table of several columns runs across the whole width instead of widening column 1
@@ -1013,7 +1310,7 @@ pub fn layout_table(
                         } else {
                             400.0
                         };
-                        text_width(c, fs, &font, weight, 0.0)
+                        cell_w(c, weight)
                     }
                 }))
         })
@@ -1027,7 +1324,7 @@ pub fn layout_table(
     let span_w = max(&mut rows
         .iter()
         .filter(|r| spans(r))
-        .map(|r| text_width(&r.cells[0], fs, &font, 400.0, 0.0) + pad * 2.0));
+        .map(|r| cell_w(&r.cells[0], 400.0) + pad * 2.0));
     let cols_w = if n > 0 {
         pad * 2.0 + widths.iter().fold(0.0, |a, b| a + b) + gap * (n - 1) as f64
     } else {
@@ -1038,11 +1335,66 @@ pub fn layout_table(
         let tf = prop("title.font").unwrap_or("sans");
         let tw = num(prop("title.weight"), 600.0);
         let ts = num(prop("title.spacing"), 0.0);
-        tlines
-            .iter()
-            .map(|l| text_width(l, tsize, tf, tw, ts))
-            .fold(f64::NEG_INFINITY, js::max)
-            + pad * 2.0
+        let line_w = |l: &&str| {
+            if needs_runs(look, l, None) {
+                let base = RunBase {
+                    font: tf.to_string(),
+                    size: tsize,
+                    weight: tw,
+                    color: "ink".to_string(),
+                    spacing: ts,
+                    italic: false,
+                };
+                runs_width(look, l, &base, None)
+            } else {
+                text_width(l, tsize, tf, tw, ts)
+            }
+        };
+        // the kicker is drawn in capitals unless kicker.caps=0, letter-spaced 0.12em unless kicker.spacing= says otherwise
+        let kicker_w = match kicker.filter(|_| kh > 0.0) {
+            Some(k) => {
+                let k = if prop("kicker.caps") == Some("0") {
+                    k.to_string()
+                } else {
+                    k.to_uppercase()
+                };
+                text_width(
+                    &k,
+                    num(prop("kicker.size"), 8.0),
+                    prop("kicker.font").unwrap_or("mono"),
+                    num(prop("kicker.weight"), 400.0),
+                    num(prop("kicker.spacing"), 0.12),
+                )
+            }
+            None => 0.0,
+        };
+        // tag.tr= sits at the right end: a left-aligned name needs room for it once, a centred one on both sides
+        let tag_w = match prop("tag.tr").filter(|v| !v.is_empty()) {
+            Some(v) => {
+                let w = ((text_width(
+                    v,
+                    num(prop("tag.size"), 7.0),
+                    prop("tag.font").unwrap_or("mono"),
+                    400.0,
+                    num(prop("tag.spacing"), 0.0),
+                ) + 12.0)
+                    / 4.0)
+                    .ceil()
+                    * 4.0;
+                (w + 8.0)
+                    * if prop("title.align") == Some("left") {
+                        1.0
+                    } else {
+                        2.0
+                    }
+            }
+            None => 0.0,
+        };
+        js::max(
+            tlines.iter().map(line_w).fold(f64::NEG_INFINITY, js::max),
+            kicker_w,
+        ) + pad * 2.0
+            + tag_w
     } else {
         0.0
     };
@@ -1173,10 +1525,14 @@ pub fn parse_end(raw: &str) -> Option<End> {
 
 // ---- buildScene ---------------------------------------------------------------------------------------------------
 
-/// A legend with no size of its own, laid out once the content's width is known (the TypeScript's `legends` closures).
+/// A legend, laid out once the whole file is read (the TypeScript's `legends` closures): like.id can name an element
+/// written after it, and one with no size of its own is as wide as the content.
 struct LegendSpec {
     /// the legend's index in `shapes`
     shape: usize,
+    line: u32,
+    /// the width it was given, if any
+    sized: Option<f64>,
     /// every style="label" pair of the statement
     entries: Vec<(String, String)>,
     fs: f64,
@@ -1184,12 +1540,20 @@ struct LegendSpec {
     titled: bool,
 }
 
-/// `/^(swatch|dot|line)\.(.+)$/`: a legend entry for something that is not a style of the look.
+/// `/^(swatch|dot|line|box|ring|dash)\.(.+)$/`: a legend entry for something that is not a style of the look.
 fn adhoc(k: &str) -> Option<(&str, &str)> {
     static ADHOC: OnceLock<Regex> = OnceLock::new();
-    let m = re(&ADHOC, r"^(swatch|dot|line)\.(.+)$").captures(k)?;
+    let m = re(&ADHOC, r"^(swatch|dot|line|box|ring|dash)\.(.+)$").captures(k)?;
     Some((m.get(1).unwrap().as_str(), m.get(2).unwrap().as_str()))
 }
+
+/// `/^like\.(.+)$/`: a legend entry drawn as the shape or line with that id is drawn.
+fn like_of(k: &str) -> Option<&str> {
+    k.strip_prefix("like.").filter(|id| !id.is_empty())
+}
+
+/// A like.id entry, resolved: the sample's kind, its width and the properties it is drawn with.
+type Liked = HashMap<String, (Kind, f64, Props)>;
 
 fn props(p: &[(&str, &str)]) -> Props {
     p.iter()
@@ -1230,7 +1594,7 @@ fn text_rect(t: &TextEl) -> Rect {
 }
 
 /// The legend's layout at width `w_total`: its entries in rows, the legend's size following them.
-fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64) {
+fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64, liked: &Liked) {
     let items: Vec<LegendItem> = lg
         .entries
         .iter()
@@ -1244,8 +1608,12 @@ fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64) {
                 sample,
                 props,
             };
+            if let Some((kind, sample, p)) = liked.get(k) {
+                return item(*kind, *sample, Some(p.clone()));
+            }
             if let Some((what, c)) = adhoc(k) {
-                // an entry for something that is not a style of the look: a colour swatch, a dot or a line
+                // an entry for something that is not a style of the look: a colour swatch, a dot or a line, filled
+                // or outlined (box, ring), or a dashed line
                 if what == "line" {
                     return item(
                         Kind::Line,
@@ -1253,18 +1621,36 @@ fn lay_out_legend(look: &Look, sh: &mut Shape, lg: &LegendSpec, w_total: f64) {
                         Some(props(&[("stroke", c), ("sw", "1.6"), ("head", "none")])),
                     );
                 }
+                if what == "dash" {
+                    return item(
+                        Kind::Line,
+                        28.0,
+                        Some(props(&[
+                            ("stroke", c),
+                            ("sw", "1.6"),
+                            ("head", "none"),
+                            ("dash", "4,3"),
+                        ])),
+                    );
+                }
                 return item(
                     Kind::Shape,
                     14.0,
-                    Some(if what == "dot" {
-                        props(&[("shape", "dot"), ("fill", c), ("stroke", "none")])
-                    } else {
-                        props(&[
+                    Some(match what {
+                        "dot" => props(&[("shape", "dot"), ("fill", c), ("stroke", "none")]),
+                        "ring" => props(&[("shape", "dot"), ("fill", "none"), ("stroke", c)]),
+                        "box" => props(&[
+                            ("shape", "rect"),
+                            ("fill", "none"),
+                            ("stroke", c),
+                            ("radius", "2"),
+                        ]),
+                        _ => props(&[
                             ("shape", "rect"),
                             ("fill", c),
                             ("stroke", "none"),
                             ("radius", "2"),
-                        ])
+                        ]),
                     }),
                 );
             }
@@ -1345,13 +1731,15 @@ impl Builder {
 
     /// The names of the look's styles of `kind` (or of every kind but lines), joined for a message.
     fn style_names(&self, lines: bool) -> String {
-        self.look
-            .styles
-            .values()
-            .filter(|s| (s.kind == Kind::Line) == lines)
-            .map(|s| s.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+        name_list(
+            &self
+                .look
+                .styles
+                .values()
+                .filter(|s| (s.kind == Kind::Line) == lines)
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+        )
     }
 
     fn register(&mut self, id: Option<&str>, auto: &str, line: u32) -> String {
@@ -1631,6 +2019,7 @@ impl Builder {
             ushape: false,
             text,
             label: None,
+            ends: Vec::new(),
             p,
         });
     }
@@ -1805,7 +2194,23 @@ impl Builder {
         };
         let font = prop("font").unwrap_or("sans");
         let (weight, spacing) = (num(prop("weight"), 400.0), num(prop("spacing"), 0.0));
-        let measure = |l: &str| text_width(l, fs, font, weight, spacing);
+        // a line with runs or a chip is as wide as it is drawn; a plain one gets the usual generous guess
+        let run_base = RunBase {
+            font: font.to_string(),
+            size: fs,
+            weight,
+            color: prop("color").unwrap_or("ink").to_string(),
+            spacing,
+            italic: false,
+        };
+        let look_now = self.look.clone();
+        let measure = |l: &str| {
+            if needs_runs(&look_now, l, Some(&p)) {
+                runs_width(&look_now, l, &run_base, Some(&p))
+            } else {
+                text_width(l, fs, font, weight, spacing)
+            }
+        };
         let mut w = max_of(src.split('\n').map(measure));
         // width=W makes a text box: "at" is its left end, its lines wrap to W and align= places them in it
         let bw = num(prop("width"), 0.0);
@@ -1830,9 +2235,20 @@ impl Builder {
         if bw > 0.0 {
             // the lines break where the drawn words reach the box's edge, measured in the look's own font
             let look = self.look.clone();
-            let l = wrap_lines(&t2, bw, |l: &str| {
-                measure_text(&look, l, fs, font, weight, spacing)
-            });
+            let drawn = |l: &str| {
+                if needs_runs(&look, l, Some(&p)) {
+                    runs_width(&look, l, &run_base, Some(&p))
+                } else {
+                    measure_text(&look, l, fs, font, weight, spacing)
+                }
+            };
+            let l = wrap_lines(&t2, bw, drawn);
+            // a word or a styled run wider than the box keeps a line to itself and is drawn past the box's edge
+            let widest = max_of(l.iter().map(|x| drawn(x)));
+            if widest > bw + 0.5 {
+                let need = (widest / 4.0).ceil() * 4.0;
+                self.warn(line, format!("a word or styled run in this text is wider than width={}; make it at least width={}", num_str(bw), num_str(need)));
+            }
             n_lines = l.len();
             wrapped = Some(l);
             w = bw;
@@ -1990,6 +2406,7 @@ impl Builder {
         }
         if sh.shape == "table" {
             layout_table(
+                &self.look,
                 &mut sh,
                 rows,
                 size0.map_or(0.0, |s| s.0),
@@ -1998,8 +2415,16 @@ impl Builder {
             );
         } else if sh.shape == "chart" {
             self.chart(line, &mut sh, rows, size0.is_some());
+        } else if !rows.is_empty() && (sh.shape == "legend" || sh.shape == "icon") {
+            self.err(line, format!("rows (the parts starting with \"|\") only work on a box, a table or a chart; \"{style_name}\" is not one"));
         } else if !rows.is_empty() {
-            self.err(line, format!("rows (the parts starting with \"|\") only work on a table style; \"{style_name}\" is not one"));
+            // a card is a box: its rows are laid out in a rectangle. Another outline (a diamond, a look's drum-shaped
+            // store) gets them in its box all the same, so moving a diagram to another look never stops it drawing.
+            if sh.shape != "rect" {
+                self.warn(line, format!("rows (the parts starting with \"|\") are laid out in the box of {}, but this look draws \"{style_name}\" as a {}; use a box style such as node for a card", sh.id, sh.shape));
+            }
+            let look = self.look.clone();
+            layout_card(&mut sh, rows, &look, &mut self.issues, line);
         }
         if sh.shape == "legend" {
             self.legend(line, &mut sh, &over, size0.is_some());
@@ -2230,25 +2655,35 @@ impl Builder {
         let entries: Vec<(String, String)> = over
             .iter()
             .filter(|(k, _)| {
-                *k != "style" && (self.look.styles.contains_key(*k) || adhoc(k).is_some())
+                *k != "style"
+                    && (self.look.styles.contains_key(*k)
+                        || adhoc(k).is_some()
+                        || like_of(k).is_some())
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
+        for (k, _) in &entries {
+            if let Some((what @ ("swatch" | "dot"), "paper")) = adhoc(k) {
+                let outline = if what == "dot" { "ring" } else { "box" };
+                self.warn(
+                    line,
+                    format!("{k} is filled with the colour of the page, so it cannot be seen; {outline}.ink draws an outline instead"),
+                );
+            }
+        }
         let prop = |k: &str| sh.p.get(k).map(String::as_str);
         let empty = entries.is_empty();
+        // every legend is laid out once the whole file is read, so like.id can name an element written after it
         let lg = LegendSpec {
             shape: self.shapes.len(),
+            line,
+            sized: if sized { Some(sh.w) } else { None },
             entries,
             fs: num(prop("item.size"), 8.5),
             font: prop("item.font").unwrap_or("sans").to_string(),
             titled: prop("title").unwrap_or("none") != "none",
         };
-        if sized {
-            let w = sh.w;
-            lay_out_legend(&self.look, sh, &lg, w);
-        } else {
-            self.legends.push(lg);
-        }
+        self.legends.push(lg);
         if empty {
             self.warn(line, "this legend has no entries; add style=\"what it means\" for each style, e.g. focal=\"The main service\"".into());
         }
@@ -2257,7 +2692,53 @@ impl Builder {
     /// The legends with no size of their own: as wide as the rest of the drawing, measured from the legend's own
     /// left edge.
     fn lay_out_legends(&mut self) {
-        for lg in std::mem::take(&mut self.legends) {
+        for mut lg in std::mem::take(&mut self.legends) {
+            // like.id: a sample drawn as that line or shape is drawn, dash, outline and all
+            let mut liked: Liked = HashMap::new();
+            for (k, _) in &lg.entries {
+                let Some(id) = like_of(k) else { continue };
+                if let Some(c) = self.conns.iter().find(|c| c.id == id) {
+                    // the sample is a short straight line, so the line's route does not apply; its head is the one it draws
+                    let mut p = c.p.clone();
+                    p.shift_remove("route");
+                    let head = if c.head {
+                        c.head_m.clone()
+                    } else {
+                        "none".to_string()
+                    };
+                    p.insert("head".to_string(), head);
+                    liked.insert(k.clone(), (Kind::Line, 28.0, p));
+                } else if let Some(s) = self
+                    .shapes
+                    .iter()
+                    .enumerate()
+                    .find(|(i, s)| s.id == id && *i != lg.shape)
+                    .map(|(_, s)| s)
+                    .filter(|s| s.shape != "legend")
+                {
+                    let shape = match s.shape.as_str() {
+                        "ellipse" => "dot",
+                        "diamond" => "diamond",
+                        _ => "rect",
+                    };
+                    let mut p = s.p.clone();
+                    p.insert("shape".to_string(), shape.to_string());
+                    let sample = if shape == "diamond" { 22.0 } else { 14.0 };
+                    liked.insert(k.clone(), (Kind::Shape, sample, p));
+                } else {
+                    let msg = format!(
+                        "{k}: there is no shape or line with the id \"{id}\" for this legend entry to copy"
+                    );
+                    self.warn(lg.line, msg);
+                }
+            }
+            lg.entries
+                .retain(|(k, _)| like_of(k).is_none() || liked.contains_key(k));
+            if let Some(w) = lg.sized {
+                let sh = &mut self.shapes[lg.shape];
+                lay_out_legend(&self.look, sh, &lg, w, &liked);
+                continue;
+            }
             let rights: Vec<f64> = self
                 .shapes
                 .iter()
@@ -2278,7 +2759,7 @@ impl Builder {
             } else {
                 js::max(200.0, round((max_of(rights) - sh.x) / 4.0) * 4.0)
             };
-            lay_out_legend(&self.look, sh, &lg, w);
+            lay_out_legend(&self.look, sh, &lg, w, &liked);
         }
     }
 
@@ -2499,7 +2980,7 @@ impl<'s> Resolver<'s> {
                             let have: Vec<&str> =
                                 rows.iter().filter_map(|r| r.id.as_deref()).collect();
                             let tail = if have.is_empty() {
-                                " (only a table has rows; a side is top, bottom, left or right)"
+                                " (only a table or a card has rows; a side is top, bottom, left or right)"
                                     .to_string()
                             } else {
                                 format!("; its rows: {}", have.join(", "))
@@ -2982,11 +3463,19 @@ impl<'s> Resolver<'s> {
                 self.taken.push((w[0], w[1]));
             }
         }
+        // the end labels first: they sit where they must, by the ends, and the name keeps off them
+        c.ends = end_labels(c);
         let avoid: Vec<Rect> = self
             .shapes
             .iter()
             .filter(|o| !o.back && o.shape != "legend")
             .map(footprint)
+            .chain(c.ends.iter().map(|l| Rect {
+                x: l.x,
+                y: l.y,
+                w: l.w,
+                h: l.h,
+            }))
             .collect();
         c.label = make_label(c, &avoid);
         self.done.insert(ci);
@@ -3166,7 +3655,7 @@ pub fn extent(shapes: &[Rect], texts: &[Rect], conns: &[Conn]) -> Rect {
             w: 0.0,
             h: 0.0,
         }));
-        if let Some(l) = &c.label {
+        for l in c.label.iter().chain(&c.ends) {
             boxes.push(Rect {
                 x: l.x,
                 y: l.y,
@@ -3208,6 +3697,21 @@ mod tests {
     use super::*;
     use crate::iconfiles::with_icon_images;
     use crate::look::{IssueLevel, parse_look};
+
+    #[test]
+    fn a_huge_line_wraps_in_linear_work() {
+        // one line of 50,000 words in a huge box: the Worker draws untrusted files, so this must not hang
+        let text = vec!["word"; 50_000].join(" ");
+        let t0 = std::time::Instant::now();
+        let lines = wrap_lines(&text, 1e9, |s: &str| s.len() as f64 * 6.0);
+        assert_eq!(lines.len(), 1);
+        assert!(t0.elapsed().as_secs() < 5, "took {:?}", t0.elapsed());
+        // the same lines as adding one word at a time
+        assert_eq!(
+            wrap_lines("aa bb cc dd", 30.0, |s: &str| s.len() as f64 * 6.0),
+            ["aa bb", "cc dd"]
+        );
+    }
 
     /// A look file as loadScene hands it over: parsed, with one warning about an icon folder it could not use.
     fn team_look() -> Look {

@@ -40,6 +40,7 @@ import { buildScene, lookPath, withLook, CANVAS_KEYS, MARKERS, SERIES, type Scen
 import { loadScene, loadLook, lookFonts, lookRefText } from '../src/node.ts';
 import { parseLook, emptyLook, color, isBundledLook, bundledLook, defaultLook, BUNDLED_LOOK_NAMES, type Look, type Issue } from '../src/look.ts';
 import { renderSvg } from '../src/render.ts';
+import { knownProp } from '../src/props.ts';
 import { DEFAULT_LOOK } from '../src/defaultLook.ts';
 import { BUNDLED_LOOKS } from '../src/bundledLooks.ts';
 import { darkCounterpart } from '../editor/src/embed/theme.ts';
@@ -369,6 +370,18 @@ function coverageReport(): number {
     return seen.props.has(k);
   };
   for (const k of [...keys].sort()) add(`prop ${k}`, usedKey(k));
+  // check's list of known properties (src/props.ts) must hold every key the code reads, or its "did you mean" hint
+  // could send a writer away from a key that works
+  // the "did you mean" hint must know every key read anywhere, or it tells an agent to rename one that works: a chip's
+  // keys are read in runs.ts as c['chip.pad'], and the editor reads x.p.group; these are not parity entries, as the
+  // Rust port draws chips from the same rows and has no editor
+  const more = new Set(keys);
+  for (const m of src('runs.ts').matchAll(/\bc\[\s*'([^']+)'\s*\]/g)) more.add(m[1]);
+  for (const f of readdirSync(join(root, 'editor', 'src'), { recursive: true }) as string[]) {
+    if (!/\.tsx?$/.test(f)) continue;
+    for (const m of readFileSync(join(root, 'editor', 'src', f), 'utf8').matchAll(/\b\w+\.p\??\.(group)\b/g)) more.add(m[1]);
+  }
+  const unlisted = [...more].filter((k) => !k.endsWith('.*') && !knownProp(k.replace(/\.N$/, '.0')));
   for (const k of [...canvasKeys].sort()) add(`canvas ${k}`, seen.canvas.has(k));
 
   // (b) look statements: every head parseLook knows, dark by name and by path, and style's extends and kinds
@@ -407,7 +420,8 @@ function coverageReport(): number {
   console.log(`coverage: ${entries.length} entries, ${entries.length - unused.length} used, ${told.length} explained in UNCOVERED.md, ${open.length} not used`);
   for (const e of open) console.log(`  not used: ${e.id}`);
   for (const e of entries) if (e.used && explained.includes('`' + e.id + '`')) console.log(`  used now, so drop it from UNCOVERED.md: ${e.id}`);
-  return open.length;
+  for (const k of unlisted) console.log(`  read by the code but missing from src/props.ts: ${k}`);
+  return open.length + unlisted.length;
 }
 
 // The string and template literals at the top level of a call's arguments, from `i` (just after the open paren) to its

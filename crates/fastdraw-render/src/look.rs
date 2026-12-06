@@ -403,10 +403,7 @@ pub fn parse_look(src: &str, path: &str) -> Look {
                 // dark night | dark "./team-night.look": the look `fastdraw render --dark` uses for the dark image
                 let v = rest.first().map(|t| t.v.as_str()).filter(|v| !v.is_empty());
                 match v {
-                    Some(v)
-                        if rest.len() == 1
-                            && (bundled_looks().contains_key(v) || ends_with_look(v)) =>
-                    {
+                    Some(v) if rest.len() == 1 && (is_bundled_look(v) || ends_with_look(v)) => {
                         look.dark = Some(v.to_string());
                     }
                     _ => {
@@ -936,13 +933,22 @@ pub fn is_web_look(p: &str) -> bool {
     is_web_url(p) && path.len() >= 5 && path[path.len() - 5..].eq_ignore_ascii_case(b".look")
 }
 
+/// A name that ships, counting `reference` and `reference-dark`, which shipped once and now stand for the
+/// built-in look and Night (bundledLook's LOOK_ALIASES).
 pub fn is_bundled_look(p: &str) -> bool {
-    bundled_looks().contains_key(p)
+    bundled_looks().contains_key(p) || p == "reference" || p == "reference-dark"
 }
 
 /// A bundled look, parsed once and shared.
 pub fn bundled_look(name: &str) -> Option<Arc<Look>> {
     static CACHE: OnceLock<IndexMap<&'static str, Arc<Look>>> = OnceLock::new();
+    // names that shipped once and now mean another look (bundledLook's LOOK_ALIASES): `reference` is the
+    // built-in look since 2026-12-04, `reference-dark` is Night
+    match name {
+        "reference" => return Some(default_look()),
+        "reference-dark" => return bundled_look("night"),
+        _ => {}
+    }
     if !is_bundled_look(name) {
         return None;
     }
@@ -1028,7 +1034,8 @@ mod tests {
 
     #[test]
     fn colours_match_node() {
-        let d = default_look();
+        // the classic look's colours: the values below are its ink and accent
+        let d = bundled_look("classic").unwrap();
         let c = |v, over| color(&d, Some(v), over);
         assert_eq!(c("ink/0.5", None), "rgba(18,19,24,0.5)");
         assert_eq!(c("accent", Some("paper")), "#dc2f2f");
@@ -1045,7 +1052,8 @@ mod tests {
 
     #[test]
     fn hue_tints_match_node() {
-        let n = bundled_look("night").unwrap();
+        // classic-dark's navy page: the values below are mixed over it
+        let n = bundled_look("classic-dark").unwrap();
         let c = |v, over| color(&n, Some(v), over);
         assert!(tint_keeps_hue(&n) && !tint_keeps_hue(&default_look()));
         assert_eq!(c("accent/0.1", None), "rgba(129,37,0,0.415)");
@@ -1070,6 +1078,20 @@ mod tests {
     #[test]
     fn bundled_looks_are_shared() {
         assert!(bundled_look("nope").is_none() && !is_bundled_look(""));
+        // reference and reference-dark shipped in 0.7.0 and stand for the built-in look and Night
+        assert!(is_bundled_look("reference") && is_bundled_look("reference-dark"));
+        assert!(Arc::ptr_eq(
+            &bundled_look("reference").unwrap(),
+            &default_look()
+        ));
+        assert!(Arc::ptr_eq(
+            &bundled_look("reference-dark").unwrap(),
+            &bundled_look("night").unwrap()
+        ));
+        assert!(bundled_look_source("reference").is_none());
+        // a team look copied from 0.7.0's reference look names its dark version by the old name
+        let team = parse_look("dark reference-dark\n", "team");
+        assert!(team.issues.is_empty() && team.dark.as_deref() == Some("reference-dark"));
         let (a, b) = (
             bundled_look("night").unwrap(),
             bundled_look("night").unwrap(),

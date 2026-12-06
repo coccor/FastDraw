@@ -33,6 +33,8 @@ style store extends node shape=path path="M0,0.1 C0,-0.035 1,-0.035 1,0.1 L1,0.9
 style cloud extends node stroke=link shade=link/0.8 icon.color=link tag.color=link tag.border=link/0.5 use="a hosted or third-party platform"
 style external extends node fill=paper stroke=ink/0.5 dash=4,3 shade=none icon.color=muted use="a person or system outside what you own"
 style optional extends node fill=paper stroke=ink/0.4 dash=2,3 shade=none tag.color=soft tag.border=ink/0.2 use="optional or asynchronous participant"
+style security extends node fill=accent/0.05 stroke=accent/0.5 dash=4,4 tag.color=accent tag.border=accent/0.5
+    use="a security control or trust boundary"
 style sticky extends node radius=0 size=120x120 fill=#3b3418 stroke=ink/0.35 shade=ink/0.45 tag.color=ink tag.border=ink/0.3 use="a yellow sticky note: an idea, comment or open question"
 style sticky-orange extends sticky fill=#40261e use="an orange sticky note: a risk or issue"
 style sticky-violet extends sticky fill=#2a2547 use="a violet sticky note: a decision or note"
@@ -61,6 +63,8 @@ style return extends arrow dash=5,4 use="a response, or something optional or as
 style relation extends relation stroke=ink/0.7 label.font=mono label.size=8
 style lifeline line head=none stroke=ink/0.3 sw=1 dash=4,4 route=straight use="sequence diagram lifeline"
 style rule line head=none stroke=#3c3f48 sw=1 route=straight use="thin separator, e.g. above a legend"
+style leader line head=dot head.r=2 head.color=ink stroke=ink/0.40 sw=1 dash=4,3 route=curve
+    use="a dashed pointer from a note to what it is about; draw it from the note: x,y -> id style=leader"
 
 // ---- text ------------------------------------------------------------------
 style h1 text font=serif size=36 weight=400 color=ink use="diagram title"
@@ -71,6 +75,9 @@ style caption text font=sans size=9.5 color=muted use="small explanatory text"
 style legend extends legend rule=ink/0.12 title.font=mono item.size=9.5
 style note text font=serif italic=1 size=16 color=ink use="a short aside; at most two"
 style small text font=mono size=9 color=muted use="technical detail: a port, path or command"
+style code text font=mono size=10 weight=500 color=ink use="a procedure, function or file name, e.g. in a card row"
+style badge text font=mono size=8.5 weight=600 color=ink chip=ink/0.06 chip.border=ink chip.min=22 chip.h=13 use="a chip that sizes itself to a status number or count; inline in any text as {badge: 9}"
+style badge-solid extends badge color=paper chip=ink use="a chip for an end state or the one that matters"
 
 guidance "focal, terminal-focal and primary are the accent. Use the accent on at most two things in one diagram."
 guidance "Never fill a shape with ink to make it stand out; use focal."

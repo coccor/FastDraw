@@ -1,0 +1,53 @@
+# runs, chips, cards with rows, kicker, more corner tags and value=
+vj: node at 40,40 244x132 kicker="ValidationJob · every 5 min"
+  | style=small "picks up 1 · usp_Request_GetSubmitted"
+  | ---
+  | style=code "usp_Request_Reject"
+  | rej "{badge: 9} Rejected {muted:· invalid, with reason}"
+  | ---
+  | style=code "usp_Request_Validate"
+  | val "{badge: 2} Validated {muted:· ≤ 500 EUR}" "{accent: hot}"
+  | wait "{badge: 3} AwaitingApproval" "> 500 EUR"
+named: node "Scheduler" sub="nightly · {bold: 02:00}" value="p95 {accent: 2d}" tag="JOB" kicker="batch" at 320,40 244x104 rule=accent/0.3
+  | style=caption caps=1 "first row"
+  | ---
+  | h=20 "{badge-solid: 10} Closed" "terminal"
+ap: node "Approver" sub="queue · usp_Approval_GetQueue" value="p95 2d" at 320,176 244x76 tag.bl="BACKOFFICE" tag.br="v2"
+k: focal "Scheduler{muted:Job}" kicker="nightly" kicker.caps=0 kicker.color=accent kicker.font=sans kicker.size=9 kicker.weight=600 kicker.italic=1 kicker.spacing=0.05 sub="picks up {mono: StatusId} 2 or 4" at 320,264 244x72 tag.tr="T"
+c: node "{badge: 7} centred" title.align=right at 40,200 244x48
+text "{badge: 2} Validated {muted:· ≤ 500 EUR} and {nope: literal}" at 40,280
+text "{badge-solid: 10} Closed" at 300,360 anchor=end
+text "middle {accent: run}" at 160,380 anchor=middle
+text "Config {{bold: true} and {{name}}" at 300,400
+text "9" at 40,400 style=badge
+text "{badge: 1}{badge: 2} two chips" at 80,400
+text "a long line that wraps {accent: with a run} inside a text box" at 40,420 width=160
+vj.rej -> ap
+vj.wait -- k.left
+text "Ingest {muted:· nightly}" at 40,460 style=eyebrow
+text "Rejected {muted:· invalid, with reason} and more" at 40,480 width=90
+text "Echoed {accent: words}" at 300,460 echo=muted
+qb: node "Queue" at 520,440 200x64
+text "12" at 676,456 style=badge-solid
+legend at 40,560 badge-solid="end state" badge="count" code="procedure"
+cg: node "Charge {Card: 4242}" at 520,520 200x48
+hp: node "Hot path" at 760,440 200x64 fill=ink title.color=paper
+text "12" at 916,456 style=badge
+text "word word word word word word word word word word word word word word word word" at 760,540 width=1000
+cc: node "POST {card: 4242} {CARD: 1}" at 520,600 200x48
+n9: node "Deploy" at 760,600 200x64
+text "LIVE" at 916,616 style=badge-solid chip=ink/0.9
+n5: node "Deploy" at 760,680 200x64
+text "LIVE" at 916,696 style=badge-solid chip=ink/50%
+n1: node "Deploy" at 760,760 200x64
+text "LIVE" at 916,776 style=badge-solid chip=ink/0.2
+nt: node "Deploy" at 1000,440 200x64
+text "LIVE" at 1156,456 style=badge-solid chip="rgba(0,0,0,0.2 )"
+nn: node "Deploy" at 1000,520 200x64
+text "LIVE" at 1156,536 style=badge-solid chip="rgba(\n0,0,0,0.2)"
+nr: node "Deploy" at 1000,600 200x64
+text "LIVE" at 1156,616 style=badge-solid chip="rgba(0, 0, 0, 0.2)"
+nx: node "Deploy" at 1000,680 200x64
+text "LIVE" at 1156,696 style=badge-solid chip=transparent chip.border=ink
+ny: node "Deploy" at 1000,760 200x64
+text "LIVE" at 1156,776 style=badge-solid chip=rgba(0,0,0,0.2)

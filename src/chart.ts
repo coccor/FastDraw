@@ -1,7 +1,7 @@
 // Draws a chart element: axes, ticks and grid lines, and the series given as rows.
 // The element's box is the plot area; tick labels and titles are drawn just outside it.
 import type { Look } from './look.ts';
-import type { Shape } from './scene.ts';
+import type { Shape, Row } from './scene.ts';
 import { textWidth } from './scene.ts';
 import { col, esc, num, r2, textAttrs } from './render.ts';
 
@@ -42,14 +42,38 @@ function plot(s: Shape) {
   const { x, y, w, h } = s;
   // ---- scales --------------------------------------------------------------
   const xr = range(p.x), cats = !xr && p.x ? p.x.split(',').map((c) => c.trim()) : [];
-  const n = xr ? 0 : Math.max(cats.length, ...rows.map((r) => r.vals.length), 1);
+  const n = xr ? 0 : rows.reduce((a, r) => Math.max(a, r.vals.length), Math.max(cats.length, 1)); // no spread: a long list overflows it
   const finite = (v: number) => Number.isFinite(v);
-  const ys = rows.flatMap((r) => r.vals.flatMap((v) => (r.id === 'bars' || (r.id === 'dots' && !xr) ? pairs(v) : pairs(v).slice(-1))));
   const stacked = p.stack === '1';
-  if (stacked) for (let i = 0; i < n; i++) ys.push(rows.filter((r) => r.id === 'bars').reduce((a, r) => a + (+r.vals[i] || 0), 0));
+  // stack=1 on an area row, on a category axis, stacks it on the stacked areas before it, and baseline=center on the
+  // chart sets every category's stack about the middle (a streamgraph). A gap (_) counts as nothing in a stack. (On the
+  // chart, stack=1 stacks the bars only, as it always has: an area drawn over stacked bars keeps its own values.)
+  const areas = !xr ? rows.filter((r) => r.id === 'area' && r.p.stack === '1') : [];
+  const inStack = new Set(areas);
+  const center = areas.length > 0 && p.baseline === 'center';
+  const av = (r: Row, i: number) => { const v = pairs(r.vals[i] ?? '_')[0]; return Number.isFinite(v) && Math.abs(v) < 1e15 ? v : 0; };
+  // each stacked area's lower and upper value in each category, the first from the bottom of the stack
+  // summed over each row's own values, in row order (a missing value adds nothing), so the cost is the values', not
+  // categories x rows
+  const total: number[] = new Array(areas.length ? n : 0).fill(0);
+  for (const r of areas) for (let i = 0; i < r.vals.length; i++) total[i] += av(r, i);
+  const floor = total.map((t) => (center ? -t / 2 : 0)), low = [...floor], high = [...floor];
+  const layers = new Map(areas.map((r) => [r, Array.from({ length: r.vals.length }, (_, i) => {
+    const v = av(r, i), lo = floor[i], hi = lo + v;
+    floor[i] = hi; low[i] = Math.min(low[i], hi); high[i] = Math.max(high[i], hi);
+    return { lo, hi, v, gap: r.vals[i] === '_' };
+  })]));
+  // a stacked area's own values are not where it is drawn: the stack's sums are, the lowest and highest in each category
+  const ys = rows.flatMap((r) => (inStack.has(r) ? [] : r.vals.flatMap((v) => (r.id === 'bars' || (r.id === 'dots' && !xr) ? pairs(v) : pairs(v).slice(-1)))));
+  if (stacked) {
+    const sums: number[] = new Array(n).fill(0);
+    for (const r of rows) if (r.id === 'bars') for (let i = 0; i < r.vals.length; i++) sums[i] += +r.vals[i] || 0;
+    for (const v of sums) ys.push(v);
+  }
+  for (let i = 0; i < total.length; i++) ys.push(low[i], high[i]);
   for (let i = ys.length - 1; i >= 0; i--) if (!finite(ys[i]) || Math.abs(ys[i]) >= 1e15) ys.splice(i, 1);
   const yr = range(p.y);
-  let y0 = yr ? yr[0] : Math.min(0, ...ys), y1 = yr ? yr[1] : Math.max(0, ...ys);
+  let y0 = yr ? yr[0] : ys.reduce((a, b) => Math.min(a, b), 0), y1 = yr ? yr[1] : ys.reduce((a, b) => Math.max(a, b), 0);
   if (!(y1 > y0)) y1 = y0 + 1;
   const step = safeStep(p.step, y1 - y0);
   if (!yr) { y0 = Math.floor(y0 / step) * step; y1 = Math.ceil(y1 / step) * step; if (y1 === y0) y1 = y0 + step; }
@@ -71,8 +95,14 @@ function plot(s: Shape) {
     const bx = r2(X(i) - group / 2 + (stacked ? 0 : k * each) + (each > 6 ? 1 : 0)), ww = r2(each - (each > 6 ? 2 : 0));
     return [{ r, i, q, lo, hi, top, bh, bx, ww }];
   }));
-  // every point of a line, area or dots series
-  const points = rows.filter((r) => r.id !== 'bars').map((r) => ({ r, pts: r.vals.map((raw, i) => ({ raw, i })).filter((e) => e.raw !== '_').map(({ raw, i }) => { const q = pairs(raw); return q.length >= 2 && xr ? { x: XV(q[0]), y: Y(q[1]), v: q[1], r: q[2] ?? 0, i } : { x: X(i), y: Y(q[0]), v: q[0], r: q[1] ?? 0, i }; }) }));
+  // every point of a line, area or dots series; a stacked area's point also has its lower edge (lo), the top of the
+  // areas under it, which it is filled down to (the axis, as an unstacked area, at the bottom of the stack), and a gap
+  // in it is a point of the fill only, with no value or dot
+  const points = rows.filter((r) => r.id !== 'bars').map((r) => {
+    const layer = layers.get(r);
+    if (layer) return { r, pts: layer.map(({ lo, hi, v, gap }, i) => ({ x: X(i), y: Y(hi), v, r: 0, i, lo: lo === 0 ? base : Y(lo) as number | undefined, gap })) };
+    return { r, pts: r.vals.map((raw, i) => ({ raw, i })).filter((e) => e.raw !== '_').map(({ raw, i }) => { const q = pairs(raw); return q.length >= 2 && xr ? { x: XV(q[0]), y: Y(q[1]), v: q[1], r: q[2] ?? 0, i, lo: undefined as number | undefined, gap: false } : { x: X(i), y: Y(q[0]), v: q[0], r: q[1] ?? 0, i, lo: undefined as number | undefined, gap: false }; }) };
+  });
   return { p, rows, x, y, w, h, xr, cats, n, y0, y1, step, Y, X, XV, bw, base, stacked, barBoxes, points };
 }
 
@@ -82,7 +112,7 @@ export function chartMarks(s: Shape): { x: number; y: number; w: number; h: numb
   const marks = barBoxes.map((b) => ({ x: b.bx, y: b.top, w: b.ww, h: Math.max(b.bh, 0.5) }));
   for (const { r, pts } of points) {
     if (r.id !== 'dots' && r.p.dots !== '1') continue;
-    for (const q of pts) { const rad = r.id === 'dots' ? num(r.p.r, q.r || 4) : 3; marks.push({ x: q.x - rad, y: q.y - rad, w: 2 * rad, h: 2 * rad }); }
+    for (const q of pts) { if (q.gap) continue; const rad = r.id === 'dots' ? num(r.p.r, q.r || 4) : 3; marks.push({ x: q.x - rad, y: q.y - rad, w: 2 * rad, h: 2 * rad }); }
   }
   return marks;
 }
@@ -114,12 +144,20 @@ export function drawChart(look: Look, s: Shape): string {
   const lab = textAttrs(look, p, 'value.', { font: 'mono', size: 9, weight: 400, color: 'ink' });
   const labels = p.labels === '1';
   const value = (cx: number, cy: number, v: number, plus = false) => labels && out.push(`<text x="${cx}" y="${r2(cy)}" text-anchor="middle" ${lab.a}>${esc((plus ? '+' : '') + pre + fmt(v) + unit)}</text>`);
-  const colour = (r: (typeof rows)[number], k: 'fill' | 'stroke') => r.p[k] ?? r.p.fill ?? r.p.stroke ?? PALETTE[rows.indexOf(r) % PALETTE.length];
+  // series="a,b,c": the look's colours for the series in order, in place of the built-in list
+  const palette = p.series ? p.series.split(/[\s,]+/).filter(Boolean) : [];
+  const pal = palette.length ? palette : PALETTE;
+  const colour = (r: (typeof rows)[number], k: 'fill' | 'stroke') => r.p[k] ?? r.p.fill ?? r.p.stroke ?? pal[rows.indexOf(r) % pal.length];
   const rad = num(p['bar.radius'], 2);
+  // bar.tint=0.15: a bar is a light tint of its colour with an outline in the colour itself
+  const tint = p['bar.tint'] ? num(p['bar.tint'], 0) : 0;
   for (const { r, i, q, lo, hi, top, bh, bx, ww } of barBoxes) {
     // fill.3=accent colours the third bar of the series on its own
-    const outline = r.p.stroke && r.p.fill ? ` stroke="${col(look, r.p.stroke)}" stroke-width="${num(r.p.sw, 1)}"` : '';
-    out.push(`<rect x="${bx}" y="${top}" width="${ww}" height="${r2(Math.max(bh, 0.5))}"${rad && bh > rad * 2 && !stacked ? ` rx="${rad}"` : ''} fill="${col(look, r.p[`fill.${i + 1}`] ?? colour(r, 'fill'))}"${outline}/>`);
+    const own = r.p.stroke && r.p.fill ? ` stroke="${col(look, r.p.stroke)}" stroke-width="${num(r.p.sw, 1)}"` : '';
+    // a colour that already has its own opacity, or a row with its own outline, is drawn as given
+    const c = r.p[`fill.${i + 1}`] ?? colour(r, 'fill'), tinted = tint > 0 && !own && !/\/[\d.]+$/.test(c);
+    const outline = tinted ? ` stroke="${col(look, c)}" stroke-width="1"` : own;
+    out.push(`<rect x="${bx}" y="${top}" width="${ww}" height="${r2(Math.max(bh, 0.5))}"${rad && bh > rad * 2 && !stacked ? ` rx="${rad}"` : ''} fill="${col(look, tinted ? `${c}/${tint}` : c)}"${outline}/>`);
     // a floating step that does not start at zero is a change: say so with a sign
     value(r2(bx + ww / 2), hi >= lo ? top - 4 : top + bh + lab.size + 2, q.length === 2 ? hi - lo : q[0], q.length === 2 && lo !== 0 && hi > lo);
   }
@@ -127,10 +165,12 @@ export function drawChart(look: Look, s: Shape): string {
     const stroke = col(look, colour(r, 'stroke')), lw = num(r.p.sw, 2);
     if (!pts.length) continue;
     const d = pts.map((q) => `${q.x},${q.y}`).join(' ');
-    if (r.id === 'area') out.push(`<polygon points="${pts[0].x},${base} ${d} ${pts[pts.length - 1].x},${base}" fill="${col(look, r.p.fill ?? colour(r, 'stroke') + (/\/[\d.]+$/.test(colour(r, 'stroke')) ? '' : '/0.1'))}"/>`);
+    // an area is filled down to the axis, or in a stack down to the area under it
+    const shape = pts[0].lo === undefined ? `${pts[0].x},${base} ${d} ${pts[pts.length - 1].x},${base}` : `${d} ${[...pts].reverse().map((q) => `${q.x},${q.lo}`).join(' ')}`;
+    if (r.id === 'area') out.push(`<polygon points="${shape}" fill="${col(look, r.p.fill ?? colour(r, 'stroke') + (/\/[\d.]+$/.test(colour(r, 'stroke')) ? '' : '/0.1'))}"/>`);
     if (r.id !== 'dots') out.push(`<polyline points="${d}" fill="none" stroke="${stroke}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round"${r.p.dash ? ` stroke-dasharray="${esc(r.p.dash)}"` : ''}/>`);
-    if (r.id === 'dots' || r.p.dots === '1') for (const q of pts) out.push(`<circle cx="${q.x}" cy="${q.y}" r="${r.id === 'dots' ? num(r.p.r, q.r || 4) : 3}" fill="${r.id === 'dots' ? col(look, r.p[`fill.${q.i + 1}`] ?? r.p.fill ?? colour(r, 'stroke')) : col(look, look.canvas.paper ?? 'paper')}" stroke="${r.id === 'dots' && !(r.p.fill && r.p.stroke) ? 'none' : stroke}" stroke-width="${r.id === 'dots' ? num(r.p.sw, 1.2) : lw}"${r.id === 'dots' && r.p.opacity ? ` fill-opacity="${num(r.p.opacity, 1)}"` : ''}/>`);
-    for (const q of pts) value(q.x, q.y - 8, q.v);
+    if (r.id === 'dots' || r.p.dots === '1') for (const q of pts) if (!q.gap) out.push(`<circle cx="${q.x}" cy="${q.y}" r="${r.id === 'dots' ? num(r.p.r, q.r || 4) : 3}" fill="${r.id === 'dots' ? col(look, r.p[`fill.${q.i + 1}`] ?? r.p.fill ?? colour(r, 'stroke')) : col(look, look.canvas.paper ?? 'paper')}" stroke="${r.id === 'dots' && !(r.p.fill && r.p.stroke) ? 'none' : stroke}" stroke-width="${r.id === 'dots' ? num(r.p.sw, 1.2) : lw}"${r.id === 'dots' && r.p.opacity ? ` fill-opacity="${num(r.p.opacity, 1)}"` : ''}/>`);
+    for (const q of pts) if (!q.gap) value(q.x, q.y - 8, q.v);
   }
   // ---- axis lines, titles and the key ----------------------------------------
   out.push(`<path d="M ${x},${y} L ${x},${y + h} L ${x + w},${y + h}" fill="none" stroke="${axis}" stroke-width="${sw}"/>`);

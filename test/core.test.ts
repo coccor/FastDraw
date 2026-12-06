@@ -3,23 +3,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseStatements } from '../src/parse.ts';
 import { parseLook } from '../src/look.ts';
-import { buildScene } from '../src/scene.ts';
+import { buildScene, wrapLines, maxOf } from '../src/scene.ts';
+import { runsWidth } from '../src/runs.ts';
 import { check } from '../src/check.ts';
-import { renderSvg } from '../src/render.ts';
+import { renderSvg, legible } from '../src/render.ts';
 import { patchSource, setAt, setSize, setText, setProp, setKind, setEnd, fmtStmt, appendStatements, moveStatement, freshId, setRows } from '../src/edit.ts';
 import { loadScene, readSources, loadLook } from '../src/node.ts';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { embedSvg, extractSvg, embedPng, extractPng } from '../src/embed.ts';
-import { defaultLook } from '../src/look.ts';
+import { defaultLook, bundledLook, lookForTheme } from '../src/look.ts';
 import { fontMeta } from '../src/fontmeta.ts';
+import { DEFAULT_LOOK } from '../src/defaultLook.ts';
 import { lookFonts } from '../src/node.ts';
 import { ICONS } from '../src/icons.ts';
 import { ICON_WEIGHTS, DUOTONE_TINT } from '../src/iconSet.ts';
 const SOLID_ICONS = ICON_WEIGHTS.fill;
 
-const look = parseLook(readFileSync(new URL('../looks/reference.look', import.meta.url), 'utf8'));
+const look = defaultLook();
 const scene = (body: string) => buildScene(`look "x.look"\n${body}`, look);
 const warns = (body: string) => check(scene(body)).filter((i) => i.level !== 'hint').map((i) => i.msg);
 
@@ -325,9 +327,9 @@ test('a table sizes itself from its rows, and an arrow can end on a row', () => 
 test('tables and markers report mistakes in words an agent can act on', () => {
   const msgs = (body: string) => check(scene(body)).map((i) => i.msg).join('\n');
   assert.match(msgs(TABLES + 'x: node "X" at 40,300\nx -> users.nope\n'), /"users" has no row called "nope"; its rows: id, email/);
-  assert.match(msgs('x: node "X" at 40,40\n  | "a"\n'), /only work on a table style/);
+  assert.match(msgs('l: legend at 40,40 node="Service"\n  | "a"\n'), /only work on a box, a table or a chart/);
   assert.match(msgs('a: node "A" at 40,40\nb: node "B" at 300,40\na -> b head=fork\n'), /"fork" is not an end marker; use one of: none, arrow/);
-  assert.match(msgs('x: node "X" at 40,300\nx -> x.middle\n'), /only a table has rows/);
+  assert.match(msgs('x: node "X" at 40,300\nx -> x.middle\n'), /only a table or a card has rows/);
 });
 
 test('markers: the newer heads parse and draw, and scale with head.size', () => {
@@ -416,7 +418,7 @@ test('route=curve draws a smooth line: bend bows it, via points are passed throu
   const drawn = /<path d="M [^"]* L ([\d.]+),([\d.]+)" fill="none"/.exec(renderSvg(back))!.slice(1).map(Number);
   assert.ok(drawn[1] - tri[0][1] >= 10, `line ends at ${drawn}`);
   // a bold line and a thin one carry the same arrowhead, in every look
-  for (const name of ['headline', 'reference', 'whiteboard']) {
+  for (const name of ['headline', 'classic', 'whiteboard']) {
     const lk = loadLook(name === 'headline' ? `test/fixtures/looks/${name}.look` : `looks/${name}.look`);
     const svg = renderSvg(buildScene(`look "${name}.look"\na: node "A" at 40,40\nb: node "B" at 400,40\nc: node "C" at 40,200\nd: node "D" at 400,200\na -> b\nc -> d style=primary\n`, lk));
     const heads = [...svg.matchAll(/<polygon points="([^"]+)" fill=/g)].map((m) => m[1].split(' ').map((p) => p.split(',').map(Number)))
@@ -455,7 +457,8 @@ test('a chart draws axes and its series from the numbers given', async () => {
   const svg = renderSvg(sc);
   // the scale runs 0..100 over 200px: a bar of 40 is 80px tall and stands on the axis at y=280
   assert.ok(svg.includes('y="200" width="62" height="80"'), svg.match(/<rect[^>]*height="80"[^>]*>/)?.[0] ?? svg);
-  assert.equal((svg.match(/rx="2" fill="#/g) ?? []).length >= 3, true);
+  // the built-in look's bars are diagram-design's: square, a 0.15 tint of their colour with an outline in it
+  assert.equal((svg.match(/fill="rgba\(79,93,117,0\.15\)" stroke="#4f5d75" stroke-width="1"\/>/g) ?? []).length, 3, svg);
   assert.ok(svg.includes('>100k<') && svg.includes('>Q3<') && svg.includes('>Plan<') && svg.includes('>Revenue<'));
   assert.ok(svg.includes('points="130,180 230,180 330,180 430,180"')); // the plan line at 50, through the middle of each category
   const msgs = (b: string) => check(scene(b)).map((i) => i.msg).join('\n');
@@ -544,7 +547,7 @@ test('sub text can run over several lines, and a tag on a short box is reported'
     assert.ok(!check(sc).some((i) => /sits on the text/.test(i.msg)), name);
   }
   // in every look a corner tag stays clear of the outline and of the title under it, even on a short box
-  for (const name of ['headline', 'reference', 'sketch', 'whiteboard']) {
+  for (const name of ['headline', 'classic', 'sketch', 'whiteboard']) {
     const lk = loadLook(name === 'headline' ? `test/fixtures/looks/${name}.look` : `looks/${name}.look`);
     const sc = buildScene(`look "${name}.look"\nd: external "DB Connection" sub="CDC · SQL · API" tag="EXT" at 72,316 160x56\n`, lk);
     assert.ok(!check(sc).some((i) => /sits on the text/.test(i.msg)), name);
@@ -702,7 +705,7 @@ test('icon files from a look folder: named from the file, drawn as images, carri
   const payload = readSources(file, sc);
   assert.deepEqual(Object.keys(payload.icons ?? {}).sort(), ['hostile', 'sample-grid', 'sample-screen']);
   // an image someone hands you can carry icons: only well-formed SVG data URIs under sane names are taken
-  const look = withIconImages(loadLook('looks/reference.look'), [{ name: 'not-svg.svg', bytes: new TextEncoder().encode('hello') }, { name: 'big.svg', bytes: new Uint8Array(400_000) }], {
+  const look = withIconImages(loadLook('looks/classic.look'), [{ name: 'not-svg.svg', bytes: new TextEncoder().encode('hello') }, { name: 'big.svg', bytes: new Uint8Array(400_000) }], {
     ok: svgDataUri(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>')), js: 'javascript:alert(1)', html: 'data:text/html;base64,PHNjcmlwdD4=',
     'bad name"': 'data:image/svg+xml;base64,AAAA', quote: 'data:image/svg+xml;base64,AAAA" onload="alert(1)', num: 5,
   });
@@ -915,5 +918,405 @@ test('a text box wraps where its drawn words reach the edge, measured in the loo
     const lines = (w: number) => buildScene(`n: text "${words}" at 10,10 width=${w} font=${font} size=16`, lk).texts[0]!.lines!;
     assert.deepEqual(lines(Math.ceil(full) + 1), [words], `${font}: a box just wider than the words keeps one line`);
     assert.equal(lines(Math.floor(full) - 1).length, 2, `${font}: a box just narrower breaks once`);
+  }
+});
+
+test('hop=1 bridges a crossing once, within a bounded amount of work; a leader legend dot is ink; reference still draws', () => {
+  const arcs = (svg: string) => (svg.match(/ A 8 8 0 0 /g) ?? []).length;
+  const pair = '0,50 -> 200,50 hop=1\n100,0 -> 100,100\n';
+  assert.equal(arcs(renderSvg(scene(pair))), 1, 'one crossing, one hop');
+  // the same crossing drawn many times over is still one hop on each hop line
+  assert.equal(arcs(renderSvg(scene('0,50 -> 200,50 hop=1\n' + '100,0 -> 100,100\n'.repeat(50)))), 1);
+  // lines with more than 5000 points in all draw no hops at all
+  assert.equal(arcs(renderSvg(scene(pair.repeat(1300)))), 0);
+  // the legend draws a leader's end as the line does: in its head.color (ink), not the faded stroke
+  assert.match(renderSvg(scene('legend at 40,40 leader="note"\n')), /<circle [^>]*fill="#2d3142"/);
+  // `reference` shipped once: it is the built-in look now, and reference-dark is Night
+  // (no look passed in: the name alone has to resolve, as it does on the Worker and in the embed)
+  for (const name of ['reference', 'reference-dark']) assert.deepEqual(check(buildScene(`look ${name}\na: node "A" at 40,40\n`, null)).filter((i) => i.level === 'error'), [], name);
+  assert.equal(buildScene('look reference\na: node "A" at 40,40\n', null).look, defaultLook());
+  assert.equal(buildScene('look reference-dark\na: node "A" at 40,40\n', null).look, bundledLook('night'));
+  // the editor's theme switch pairs them like the looks they stand for
+  assert.equal(lookForTheme('reference', 'dark'), 'night');
+  assert.equal(lookForTheme('reference-dark', 'light'), null);
+});
+
+test('runs: words in braces take a look colour or text style, a chip sizes itself, and unknown names stay as written', () => {
+  const svg = renderSvg(scene('t: text "Rejected {muted:· invalid} and {nope: this}" at 40,40\nb: text "{badge: 9} Rejected" at 40,80\n'));
+  // the muted run is regular weight in the muted colour; an unknown name is left as text, braces and all
+  assert.match(svg, /<tspan font-family="[^"]*" font-size="12" fill="#4f5d75">· invalid<\/tspan>/);
+  assert.ok(svg.includes('> and {nope: this}</tspan>'));
+  // a chip is a box as wide as its text and padding (22 at least), and the words after it start 6pt on
+  assert.match(svg, /<rect x="40" y="[\d.]+" width="22" height="13" rx="2" fill="rgba\(45,49,66,0.06\)" stroke="#2d3142" stroke-width="0.8"\/>/);
+  assert.match(svg, /<tspan x="68" [^>]*>Rejected<\/tspan>/);
+  // a text whose style is a chip draws as one, and the checker measures a run line as drawn
+  assert.match(renderSvg(scene('c: text "10" at 40,40 style=badge-solid\n')), /<rect x="40" [^>]*fill="#2d3142" stroke="#2d3142"[^>]*\/>/);
+  assert.deepEqual(warns('a: node "{badge: 9} Rejected {muted:· a reason}" at 40,40 240x48\n'), []);
+  assert.match(warns('a: node "{badge: 9} Rejected {muted:· a much longer reason than fits}" at 40,40 160x48\n')[0], /text "9 Rejected · a much longer reason than fits" \(~\d+pt\) does not fit in a/);
+});
+
+test('cards: rows under a box are placed for lines to end on, and the checker asks for room', () => {
+  const body = 'vj: node at 40,40 244x96 kicker="ValidationJob"\n  | style=small "picks up 1"\n  | ---\n  | style=code "usp_Request_Reject"\n  | rej "{badge: 9} Rejected" "terminal"\nx: node "X" at 400,40\nvj.rej -> x\n';
+  const sc = scene(body), vj = sc.shapes.find((s) => s.id === 'vj')!;
+  // under the kicker the rows start at 24pt; a divider is 6pt, a line 1.4 times its size
+  assert.deepEqual(vj.rows!.map((r) => [r.y - vj.y, r.h]), [[24, 13], [37, 6], [43, 14], [57, 14]]);
+  assert.equal(sc.conns[0].pts[0].y, vj.y + 57 + 7, 'the line leaves from the middle of its row');
+  const svg = renderSvg(sc);
+  assert.match(svg, /<text x="52" y="55" font-family="[^"]*" font-size="8" fill="#5a6580" letter-spacing="0.96">VALIDATIONJOB<\/text>/);
+  assert.match(svg, /<line x1="52" y1="80" x2="272" y2="80" stroke="rgba\(45,49,66,0.12\)" stroke-width="0.8"\/>/);
+  assert.match(svg, /<text x="272" y="[\d.]+" text-anchor="end" [^>]*fill="#4f5d75"[^>]*>terminal<\/text>/);
+  assert.deepEqual(warns(body), []);
+  assert.match(warns(body.replace('244x96', '244x72')).join('\n'), /the rows of vj need 80pt of height; make it 244x80/);
+  assert.match(warns(body.replace('244x96', '120x96')).join('\n'), /the row "usp_Request_Reject" \(~\d+pt\) does not fit in vj/);
+});
+
+test('a box takes a kicker over its name, more corner tags, and a value at the right of its name', () => {
+  const svg = renderSvg(scene('a: node "Approver" kicker="team" value="p95 2d" tag.br="v2" at 40,40 200x64\n'));
+  assert.ok(svg.includes('>TEAM</text>') && svg.includes('>p95 2d</text>') && svg.includes('>v2</text>'));
+  assert.match(svg, /<text x="228" y="[\d.]+" text-anchor="end" [^>]*>p95 2d<\/text>/);
+  assert.match(warns('a: node "A" value="1" tag.tr="x" at 40,40 200x64\n').join('\n'), /value= and tag.tr= both sit at the top right of a/);
+  assert.match(warns('a: node "A" sub="b" kicker="k" at 40,40 200x40\n').join('\n'), /the kicker and text of a need 64pt of height/);
+  assert.match(warns('a: node "A" sub="b" tag.bl="OPS" at 40,40 200x48\n').join('\n'), /the tag "OPS" at the bottom of a sits on its text; make it at least 76pt tall/);
+  // a value that runs into a centred name is reported, with the width that clears it
+  assert.match(warns('a: node "ValidationJob" value="p95 200ms" at 40,40 144x48\n').join('\n'), /value="p95 200ms" runs into the text of a; widen it to \d+ or use title.align=left/);
+  assert.deepEqual(warns('a: node "Job" value="2d" at 40,40 144x48\n'), []);
+  // a bottom corner tag on a card needs room under the last row
+  assert.match(warns('c: node "Job" tag.br="v2" at 40,40 200x56\n  | ready "Ready"\n').join('\n'), /the rows of c need 68pt of height/);
+  // rows only make a card on a box; a diamond refuses them
+  // rows on another outline are a warning and still drawn, so a look that draws a style differently never stops a render
+  const dec = check(scene('d: decision "Retry?" at 40,40\n  | yes "retry"\n'));
+  assert.ok(dec.some((i) => i.level === 'warn' && /laid out in the box of d, but this look draws "decision" as a diamond/.test(i.msg)));
+  assert.ok(!dec.some((i) => i.level === 'error'));
+  const store = buildScene('look classic\ndb: store "Orders" at 40,40 200x96\n  | style=code "orders"\n', null);
+  assert.ok(!store.issues.some((i) => i.level === 'error'), 'a card on a drum-shaped store still draws');
+  // a doubled brace writes a run's shape as text; templates and unknown names stay as written
+  const esc = renderSvg(scene('t: text "Config {{bold: true} and {{name}}" at 40,40\n'));
+  assert.ok(esc.includes('>Config {bold: true}</tspan>') && esc.includes('> and {{name}}</tspan>'));
+  assert.ok(renderSvg(scene('t: text "{{name}}" at 40,40\n')).includes('>{{name}}</text>'));
+  // two chips side by side keep one gap between them
+  assert.match(renderSvg(scene('t: text "{badge: 1}{badge: 2}" at 40,40\n')), /<rect x="68" /);
+});
+
+test('styled words survive caps, wrapping and echo; a chip keeps its colours on a box; unknown names and value= overlaps are reported', () => {
+  // caps= turns {muted: …} into {MUTED: …}: still the muted run, in capitals, braces gone
+  const eye = renderSvg(scene('t: text "Ingest {muted:· nightly}" at 40,40 style=eyebrow\n'));
+  assert.ok(!/\{MUTED/.test(eye) && /· NIGHTLY<\/tspan>/.test(eye), eye);
+  // a text box never breaks a line inside a run
+  const wrapped = buildScene('t: text "Rejected {muted:· invalid, with reason}" at 40,40 width=60\n', look).texts[0].lines!;
+  for (const l of wrapped) assert.equal((l.match(/\{/g) ?? []).length, (l.match(/\}/g) ?? []).length, l);
+  // the echo copy is the words alone
+  assert.ok(!renderSvg(scene('t: text "Rejected {muted:· invalid}" at 40,40 echo=accent\n')).includes('{muted'));
+  // a solid badge on a box keeps its paper text on its ink chip: the chip is the background, not the box
+  const onBox = scene('a: node "Queue" at 40,40 200x64\nt: text "12" at 196,56 style=badge-solid\n');
+  assert.equal(legible(onBox).texts[0].p.color, 'paper');
+  assert.ok(!check(onBox).some((i) => /cannot be read/.test(i.msg)), 'the checker reads the chip as its background too');
+  // a chip style as a row style is refused with the way to write it; a legend shows the chip
+  assert.match(check(scene('c: node "C" at 40,40 200x60\n  | style=badge-solid "Closed"\n')).map((i) => i.msg).join('\n'), /is a chip; put it in the text instead: \| "\{badge-solid: Closed\}"/);
+  assert.match(renderSvg(scene('legend at 40,40 badge-solid="end state"\n')), /<rect [^>]*fill="#2d3142"/);
+  // a row naming a style the look lacks lists the look's text styles
+  assert.match(check(scene('c: node "C" at 40,40 200x60\n  | style=nope "x"\n')).map((i) => i.msg).join('\n'), /a row takes a text style of the look \([^)]*code[^)]*\)/);
+  // {name: …} with a name the look does not know is drawn as written: a hint says so; an escaped or known one is not reported
+  const hints = (src: string) => check(scene(src)).filter((i) => i.level === 'hint' && /drawn as written/.test(i.msg)).length;
+  assert.equal(hints('t: text "Rejected {nope: 9}" at 40,40\n'), 1);
+  assert.equal(hints('t: text "Rejected {{code: 9} {badge: 9}" at 40,40\n'), 0);
+  // value= against a left-aligned name or a card's name, and with a right-aligned name
+  const warns = (src: string) => check(scene(src)).filter((i) => /value=/.test(i.msg)).map((i) => i.msg).join('\n');
+  assert.match(warns('a: node "Validation processor" value="p95 200ms" at 40,40 200x48 title.align=left\n'), /runs into the text of a; widen it to/);
+  assert.match(warns('a: node "Validation processor" value="p95 200ms" at 40,40 200x60\n  | style=code "x"\n'), /runs into the text of a/);
+  assert.match(warns('a: node "A" value="9" at 40,40 200x48 title.align=right\n'), /both sit at the right of a/);
+  assert.equal(warns('a: node "A" value="9" at 40,40 200x48 title.align=left\n'), '');
+});
+
+test('wrapping finds the same lines without measuring a long line again per word; mixed-case braces, see-through chips, icons and long lists', () => {
+  // the old way: add one word at a time
+  const greedy = (text: string, w: number, m: (s: string) => number) => text.split('\n').flatMap((line) => {
+    const words = line.split(' '), out: string[] = [];
+    let cur = words[0];
+    for (const word of words.slice(1)) { const next = cur + ' ' + word; if (m(next) <= w) cur = next; else { out.push(cur); cur = word; } }
+    out.push(cur);
+    return out;
+  });
+  const m = (s: string) => [...s].reduce((a, c) => a + (c === ' ' ? 3 : 5 + (c.charCodeAt(0) % 7)), 0);
+  let seed = 7;
+  const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (let k = 0; k < 400; k++) {
+    const text = Array.from({ length: 1 + rnd(40) }, () => 'abcdefghij'.slice(0, 1 + rnd(10)) + (rnd(9) ? '' : '\n')).join(' ');
+    const w = 5 + rnd(200);
+    assert.deepEqual(wrapLines(text, w, m), greedy(text, w, m), `${JSON.stringify(text)} at ${w}`);
+  }
+  // one huge line in a huge box: linear work, not quadratic
+  const t0 = Date.now();
+  assert.equal(buildScene(`t: text "${'word '.repeat(50000).trim()}" at 40,40 width=100000000\n`, look).texts[0].lines!.length, 1);
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0}ms`);
+  // a word or styled run wider than its box is reported
+  assert.match(check(scene('t: text "Rejected {muted:· invalid, with reason} and more" at 40,40 width=90\n')).map((i) => i.msg).join('\n'), /wider than width=90; make it at least width=/);
+  // a mixed-case key in braces is drawn as written; only all capitals (caps=) are read as a lower-case name
+  assert.ok(renderSvg(scene('a: node "Charge {Card: 4242}" at 40,40 200x48\n')).includes('{Card: 4242}'));
+  // a see-through chip (badge) on a dark box is judged against the box: ink on ink is reported
+  // (a fill the diagram chose itself is left to the checker, which reports it)
+  assert.match(check(scene('a: node "Hot path" at 40,40 200x64 fill=ink title.color=paper\nt: text "12" at 196,56 style=badge\n')).map((i) => i.msg).join('\n'), /cannot be read/);
+  // rows on an icon are refused: an icon draws no rows
+  assert.match(check(scene('api: icon "Orders API" icon=server at 40,40 48x48\n  | style=code "GET /orders"\n')).map((i) => i.msg).join('\n'), /only work on a box, a table or a chart; "icon" is not one/);
+  // a look with thousands of styles: messages list 40 names and say how many more
+  const big = parseLook(Array.from({ length: 100 }, (_, i) => `style s${i} text size=10`).join('\n'), 'big');
+  assert.match(check(buildScene('c: rect "C" at 40,40 200x60\n  | style=nope "x"\n', big)).map((i) => i.msg).join('\n'), /, and \d+ more\)/);
+});
+
+test('page and box colours are no run names; a nearly solid chip is solid; the hint reads capitals; huge files do not overflow', () => {
+  // {card: …} and {paper: …} would draw the words in the box's or the page's own colour: they stay as written
+  for (const k of ['card', 'CARD', 'paper']) assert.ok(renderSvg(scene(`a: node "POST {${k}: 4242}" at 40,40 200x48\n`)).includes(`{${k}: 4242}`), k);
+  // a team chip at ink/0.9 hides the box under it: its paper text is not recoloured to match the chip
+  const team = parseLook(`${DEFAULT_LOOK}\nstyle pill text font=mono size=9 color=paper chip=ink/0.9`, 'team');
+  assert.equal(legible(buildScene('n: node "Deploy" at 40,40 200x64\nt: text "LIVE" at 176,56 style=pill\n', team)).texts[0].p.color, 'paper');
+  // {Muted: …} under title.caps draws as the muted run, so check does not call it "drawn as written"
+  assert.equal(check(scene('a: node "Total {Muted: incl. tax}" at 40,40 200x48 title.caps=1\n')).filter((i) => /drawn as written/.test(i.msg)).length, 0);
+  // the max of many values without a spread: 200,000 one-letter lines in a 1pt text box
+  assert.equal(maxOf([1, 3, 2]), 3);
+  assert.ok(Number.isNaN(maxOf([1, NaN])) && maxOf([]) === -Infinity);
+  const huge = buildScene(`t: text "${'a '.repeat(200000).trim()}" at 0,0 width=1\n`, look);
+  assert.equal(huge.texts[0].lines!.length, 200000);
+});
+
+test('a chip is see-through only when the look resolves it under half opacity; a row value is read as written', () => {
+  const on = (chip: string) => legible(scene(`n: node "Deploy" at 40,40 200x64\nt: text "LIVE" at 176,56 style=badge-solid chip=${chip}\n`)).texts[0].p.color;
+  assert.equal(on('ink/0.9'), 'paper', 'nearly solid: the chip is the background');
+  assert.equal(on('ink/50%'), 'paper', 'a colour the look cannot read is passed on and counts as solid, as in Rust');
+  assert.notEqual(on('ink/0.2'), 'paper', 'see-through: judged against the box');
+  // rgba() as the contrast checks read it: spaces after the commas count, a space before the ) does not parse
+  assert.notEqual(on('"rgba(0, 0, 0, 0.2)"'), 'paper');
+  assert.equal(on('"rgba(0,0,0,0.2 )"'), 'paper');
+  // a transparent chip is an outline only: its text is judged against the box, so paper on white is made readable
+  assert.notEqual(on('transparent chip.border=ink'), 'paper');
+  // a card row's value is drawn as written, so a mixed-case name there is reported
+  assert.equal(check(scene('c: node "Plan" at 40,40 200x80\n  | style=eyebrow "Tier" "{Badge: 3}"\n')).filter((i) => /drawn as written/.test(i.msg)).length, 1);
+  // {paper: …} gets its own reason
+  assert.match(check(scene('t: text "Deploy {paper: v2}" at 40,40\n')).map((i) => i.msg).join('\n'), /paper is the colour of the page or a box/);
+});
+
+test('tables draw runs and chips in cells and headers, a kicker above the name and tag.tr= in the header', () => {
+  const sc = scene('t: table "Author {muted: v2}" at 40,40 title.align=left kicker="Entity" tag.tr="TABLE"\n  | id "id {badge: PK}" "uuid"\n  | "status" "text · {accent: enum}"\n');
+  const svg = renderSvg(sc), t = sc.shapes[0];
+  assert.ok(!/\{(badge|muted|accent):/.test(svg), 'no braces drawn');
+  assert.ok(svg.includes('>ENTITY<') && svg.includes('>TABLE<') && svg.includes('>PK<'));
+  // the header grows by the kicker's 12pt; the first column is wide enough for the name and its chip, drawn
+  assert.equal(t.headH, 44);
+  assert.ok(t.cols![0].w >= runsWidth(sc.look, 'id {badge: PK}', { font: 'mono', size: 10, weight: 400, color: 'ink', spacing: 0 }));
+  // tag.tr= needs room beside the name: the table is wider than the name alone would make it
+  assert.ok(scene('t: table "Author" at 40,40 title.align=left tag.tr="TABLE"\n  | "a"\n').shapes[0].w > scene('t: table "Author" at 40,40 title.align=left\n  | "a"\n').shapes[0].w);
+  // the corner tags a table has no room for, and a kicker or tag without a header, are reported
+  assert.match(check(scene('t: table "T" at 40,40 tag="X"\n  | "a"\n')).map((i) => i.msg).join('\n'), /only tag\.tr= is drawn/);
+  assert.match(check(scene('t: table at 40,40 kicker="K"\n  | "a"\n')).map((i) => i.msg).join('\n'), /need the table's name/);
+});
+
+test('a legend entry like.ID copies the element with that id, written before or after it; box, ring and dash draw outlines and dashes', () => {
+  const sc = scene([
+    'legend at 40,240 size=600x40 like.r="Replication" like.z="Admin" like.a="Service" box.ink="Removed" ring.accent="Planned" dash.link="Async" like.nope="Gone" swatch.paper="Blank"',
+    'z: zone "Admin" at 40,40 520x160 dash=4,3 stroke=accent',
+    'a: node "A" at 64,72', 'b: node "B" at 312,72',
+    'r: a -> b style=primary dash=4,3 route=curve',
+  ].join('\n') + '\n');
+  const lg = sc.shapes.find((s) => s.shape === 'legend')!, by = (k: string) => lg.legend!.find((e) => e.style === k);
+  // the dashed accent line: its dash and its arrowhead, drawn straight
+  assert.equal(by('like.r')!.kind, 'line');
+  assert.equal(by('like.r')!.props!.dash, '4,3');
+  assert.equal(by('like.r')!.props!.head, 'arrow');
+  assert.equal(by('like.r')!.props!.route, undefined);
+  // the dashed zone and the box keep their outline
+  assert.deepEqual([by('like.z')!.props!.dash, by('like.z')!.props!.stroke, by('like.z')!.props!.shape], ['4,3', 'accent', 'rect']);
+  assert.equal(by('like.a')!.kind, 'shape');
+  assert.deepEqual([by('box.ink')!.props!.fill, by('box.ink')!.props!.stroke], ['none', 'ink']);
+  assert.deepEqual([by('ring.accent')!.props!.shape, by('ring.accent')!.props!.fill], ['dot', 'none']);
+  assert.equal(by('dash.link')!.props!.dash, '4,3');
+  // an id that is not there is reported and left out; a swatch the colour of the page is reported
+  assert.equal(by('like.nope'), undefined);
+  const msgs = sc.issues.map((i) => i.msg).join('\n');
+  assert.match(msgs, /like\.nope: there is no shape or line with the id "nope"/);
+  assert.match(msgs, /swatch\.paper is filled with the colour of the page/);
+  const svg = renderSvg(sc);
+  assert.ok(svg.includes('>Replication<') && svg.includes('>Admin<'));
+});
+
+test('label.start= and label.end= write a short text beside each end of a line; label.ends.side= flips them', () => {
+  const sc = scene('a: node "A" at 40,40\nb: node "B" at 320,40\nc: node "C" at 40,240\na -> b label.start="1" label.end="n"\na.bottom -> c.top label.start="out" label.ends.side=left\n');
+  const [level, upright] = sc.conns;
+  const [s, e] = level.ends!;
+  // above a level line, 8pt along from each end, in capitals unless label.caps=0
+  assert.deepEqual([s.text, e.text], ['1', 'N']);
+  assert.ok(s.y + s.h <= level.pts[0].y - 4 && s.x >= level.pts[0].x + 8);
+  assert.ok(e.x + e.w <= level.pts[level.pts.length - 1].x - 8);
+  // left of an upright line with label.ends.side=left; a line with no end labels has none
+  const u = upright.ends![0];
+  assert.equal(upright.ends!.length, 1);
+  assert.ok(u.x + u.w <= upright.pts[0].x - 6 && u.y >= upright.pts[0].y + 8);
+  assert.equal(scene('a: node "A" at 40,40\nb: node "B" at 320,40\na -> b\n').conns[0].ends, undefined);
+  const svg = renderSvg(sc);
+  assert.ok(svg.includes('>1<') && svg.includes('>N<') && svg.includes('>OUT<'));
+  // an end label that runs into a shape is reported, with the property that moves it
+  const hit = scene('a: node "A" at 40,40\nb: node "B" at 320,40\nk: node "K" at 300,44 24x16\na -> b label.start="1" label.end="2"\n');
+  assert.match(check(hit).map((i) => i.msg).join('\n'), /the end label "2" of .* collides with k; .*label\.ends\.side=below/);
+});
+
+test('tag.fill= fills the corner tags; a corner can have its own fill, border and colour', () => {
+  const svg = renderSvg(scene('a: node "A" at 40,40 tag="SVC" tag.fill=accent tag.border=none tag.br="v2" tag.br.fill=ink tag.br.color=paper\nt: table "T" at 320,40 tag.tr="TABLE" tag.tr.fill=muted\n  | "a"\n'));
+  assert.match(svg, /<rect [^>]*rx="2" fill="(?!none)[^"]+" stroke="none"/, 'the top-left tag is filled and has no outline');
+  const fills = [...svg.matchAll(/<rect [^>]*rx="2" fill="([^"]+)" stroke=/g)].map((m) => m[1]);
+  assert.ok(fills.filter((f) => f !== 'none').length >= 3, 'the tag, the bottom-right tag and the table tag are filled');
+  assert.match(svg, />v2</);
+  // with no tag.fill= a tag is an outline, as before
+  assert.doesNotMatch(renderSvg(scene('a: node "A" at 40,40 tag="SVC"\n')), /rx="2" fill="(?!none)[^"]*" stroke=/);
+});
+
+test('a line\'s name keeps off its end labels, and check reports an end label on a label or another line (round 22)', () => {
+  // a short named relationship with cardinalities: the name goes to the other side of the line
+  const sc = scene('a: node "A" at 40,40\nb: node "B" at 256,40\na -> b "places" label.start="0..*" label.end="1..*"\n');
+  const c = sc.conns[0];
+  for (const e of c.ends!) assert.ok(!(e.x < c.label!.x + c.label!.w && c.label!.x < e.x + e.w && e.y < c.label!.y + c.label!.h && c.label!.y < e.y + e.h), `"${e.text}" clear of the name`);
+  // placed by hand on the end label, the name is reported
+  const msgs = check(scene('a: node "A" at 40,40\nb: node "B" at 256,40\na -> b "places" label.start="0..*" lpos=200,64\n')).map((i) => i.msg).join('\n');
+  assert.match(msgs, /the end label "0\.\.\*" of .* overlaps the label "PLACES"/);
+  const cross = check(scene('a: node "A" at 40,40\nb: node "B" at 320,40\na -> b label.start="1"\n195,40 -- 195,80\n')).map((i) => i.msg).join('\n');
+  assert.match(cross, /the end label "1" of .* sits on the line/);
+});
+
+test('end labels are inside the picture, and follow a line\'s end onto a depth= slab (round 22)', () => {
+  const sc = scene('a: node "A" at 40,40\nb: node "B" at 40,200\na.bottom@176 -> b.top@176 label.start="customer_id (FK)" label.caps=0\n');
+  const e = sc.conns[0].ends![0], vb = renderSvg(sc).match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/)!.slice(1).map(Number);
+  assert.ok(e.x + e.w <= vb[0] + vb[2], 'the end label ends inside the picture');
+  // the line into a slab's bottom is drawn down to the foot; its end label goes with it
+  const svg = renderSvg(scene('a: node "A" at 40,40 depth=16\nb: node "B" at 40,240\nb.top -> a.bottom label.end="N"\n'));
+  const y = +svg.match(/<text x="[\d.]+" y="([\d.]+)"[^>]*>N<\/text>/)![1];
+  assert.ok(y > 120 + 8, `"N" (baseline ${y}) is under the slab's foot at 120`);
+});
+
+test('check: a filled tag whose text cannot be read on its fill is reported (round 22)', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  // muted text, as store has, on an accent fill (node's own tag text is ink, which reads)
+  assert.match(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent\n'), /the tag "SVC" on a is almost the same colour as its fill/);
+  assert.match(msgs('a: node "A" at 40,40 tag.tr="V2" tag.fill=ink tag.tr.color=ink\n'), /set tag\.tr\.color=/);
+  assert.doesNotMatch(msgs('a: store "A" at 40,40 tag="SVC" tag.fill=accent tag.color=paper\n'), /same colour as its fill/);
+  // a zone's tag is checked too; a table's tag=, which it does not draw, is not (round 23)
+  assert.match(msgs('z: zone "Admin" at 40,40 400x200 tag="EU" tag.fill=accent tag.color=muted\n'), /the tag "EU" on z/);
+  assert.doesNotMatch(msgs('t: table "users" at 40,40 tag="PK" tag.fill=accent tag.color=muted\n  | "id"\n'), /the tag "PK"/);
+});
+
+test('check: a table is not asked to grow for a kicker, a bottom tag or value= with tag.tr=, which it does not draw or sizes itself for', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.doesNotMatch(msgs('m: table "Marker" at 40,40 kicker="«interface»" kicker.caps=0\n'), /make it taller/);
+  assert.doesNotMatch(msgs('t: table "Orders" at 40,40 tag.br="5"\n  | "id" "uuid"\n'), /sits on its text/);
+  assert.doesNotMatch(msgs('t: table "Orders" at 40,40 value="9" tag.tr="TABLE"\n  | "id" "uuid"\n'), /both sit at the top right/);
+  // a box still is
+  assert.match(msgs('n: node "Box" at 40,40 160x40 kicker="Job"\n'), /make it taller/);
+});
+
+test('styled runs keep the italic their plain lines get: table headers and cells, card names and sub=, value=', () => {
+  const italic = (src: string) => /font-style="italic"/.test(renderSvg(scene(src)));
+  assert.ok(italic('t: table "Orders {muted: v2}" at 40,40 title.italic=1\n  | "a"\n'));
+  assert.ok(italic('t: table "Orders" at 40,40 cell.italic=1\n  | "id {badge: PK}"\n'));
+  assert.ok(italic('c: node "Card {muted: x}" at 40,40 240x120 title.italic=1\n  | "row"\n'));
+  assert.ok(italic('c: node "Card" at 40,40 240x120 sub="a {muted: b}" sub.italic=1\n  | "row"\n'));
+  assert.ok(italic('n: node "Box" at 40,40 240x64 value="{muted: 2d}" value.italic=1\n'));
+  assert.ok(!italic('t: table "Orders {muted: v2}" at 40,40\n  | "id {badge: PK}"\n'));
+});
+
+test('check: text in a small mark must fit its width; a small chip whose text fits is fine', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.match(msgs('d: ellipse "Long label inside a tiny dot" at 400,100 12x12\n'), /does not fit in d/);
+  assert.doesNotMatch(msgs('rect "0 in" at 304,108 28x12 title.font=mono title.size=8 title.weight=400\n'), /does not fit/);
+});
+
+test('check: a polygon or an open arc meets only what its outline crosses, not everything in its box', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  const tri = 'tri: polygon "Apex" at 40,40 points=100,0;200,160;0,160\n';
+  // beside the slope, inside the box: clear
+  assert.doesNotMatch(msgs(tri + 'text "beside" at 180,60 style=small\n'), /overlaps tri/);
+  assert.doesNotMatch(msgs(tri + 'n: node "N" at 196,40 40x24\n'), /overlaps/);
+  // across the slope: reported, as before
+  assert.match(msgs(tri + 'text "across the slope here" at 150,120 style=small\n'), /overlaps tri/);
+  assert.match(msgs(tri + 'text "x across" at 176,124 style=small\n'), /overlaps tri/);
+  // inside the outline, as a label: clear
+  assert.doesNotMatch(msgs(tri + 'text "in" at 132,180 style=small\n'), /overlaps tri/);
+  assert.match(msgs(tri + 'n: node "N" at 148,120 48x24\n'), /overlaps/);
+  // inside an open arc's box but off the curve: clear; on the curve: reported
+  const arc = 'a: arc at 40,40 200x200 open=1 from=270 to=450\n';
+  assert.doesNotMatch(msgs(arc + 'text "under the arc" at 100,200 style=small\n'), /overlaps a\b/);
+  assert.match(msgs(arc + 'text "on the arc" at 120,44 style=small\n'), /overlaps a\b/);
+});
+
+test('check: a curve bowed so its arrowhead meets a side almost along it is reported', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  const boxes = 'act: node "Act" at 440,548 160x64\nmea: node "Measure" at 232,428 160x64\n';
+  assert.match(msgs(boxes + 'act.left -> mea.bottom route=curve bend=-40\n'), /the arrowhead of .* meets the bottom side of mea almost along it/);
+  assert.doesNotMatch(msgs(boxes + 'act.left -> mea.bottom route=curve\n'), /arrowhead of/);
+});
+
+test('check: a kicker wider than its box, and braces in a kicker or tag, are reported', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.match(msgs('n: node "Box" at 40,40 120x72 kicker="Validation job every five minutes"\n'), /kicker="Validation job every five minutes" .* does not fit across n/);
+  assert.doesNotMatch(msgs('n: node "Box" at 40,40 240x72 kicker="Job"\n'), /does not fit across/);
+  assert.match(msgs('k: node "Box" at 400,260 160x64 kicker="{accent:Open gap}"\n'), /kicker="\{accent:Open gap\}" on k is drawn as written/);
+  assert.match(msgs('k: node "Box" at 400,260 160x64 tag.tr="{badge: 9}"\n'), /tag\.tr="\{badge: 9\}" on k is drawn as written/);
+});
+
+test('check: a property one slip from a known one is hinted with the key it likely meant; others are left alone', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).join('\n');
+  assert.match(msgs('n: node "N" at 40,40 colour=accent\n'), /colour= is not a property FastDraw reads, so it does nothing; did you mean color=\?/);
+  assert.match(msgs('n: node "N" at 40,40 titel.size=14\n'), /did you mean title\.size=\?/);
+  assert.match(msgs('a: node "A" at 40,40\nb: node "B" at 320,40\na -> b lable.color=accent\n'), /did you mean label\.color=\?/);
+  // a key near nothing, a legend's entries and the corner keys are not hinted
+  assert.doesNotMatch(msgs('n: node "N" at 40,40 mykey=1 tag.tr.fill=accent fill.2=ink\nlegend at 40,200 like.n="N" swatch.ink="Ink" node="Node"\n'), /not a property/);
+});
+
+test('check: a polygon or arc drawn inside a box, a turned text by a slope and a curve into a turned shape are not reported (round 24)', () => {
+  const msgs = (b: string) => check(scene(b)).map((i) => i.msg).join('\n');
+  // a sparkline in a card, and a gauge's two arcs in one box, are drawn in them
+  assert.doesNotMatch(msgs('kpi: node "Revenue" sub="+12% QoQ" at 40,40 240x120\nspark: polygon at 64,100 points=0,24;40,12;80,18;120,0;160,8 open=1 stroke=accent sw=1.5\n'), /spark overlaps kpi/);
+  assert.doesNotMatch(msgs('track: arc at 40,40 120x120 open=1 from=225 to=495\nval: arc at 40,40 120x120 open=1 from=225 to=380\n'), /overlaps/);
+  // a turned text above a slope, inside its box but clear of the line
+  assert.doesNotMatch(msgs('trend: polygon at 60,40 points=0,120;80,60;160,90;240,0 open=1 stroke=accent sw=2\ntext "peak" at 200,100 rotate=-45\n'), /overlaps trend/);
+  // a curve into a turned shape arrives square to its turned side
+  for (const r of [90, 180]) assert.doesNotMatch(msgs(`a: node "A" at 40,60\nd: node "D" at 260,240 rotate=${r}\na -> d route=curve\n`), /almost along it/, `rotate=${r}`);
+  // and a polygon that crosses a box is still reported
+  assert.match(msgs('n: node "N" at 40,40\nz: polygon at 100,20 points=0,0;120,120 open=1\n'), /overlaps/);
+});
+
+test('stack=1 on an area row stacks it; baseline=center centres the stack (a streamgraph); other charts draw as before', () => {
+  // each polygon: the top edge left to right, then the edge under it right to left
+  const polys = (src: string) => [...renderSvg(scene(src)).matchAll(/<polygon points="([^"]+)"/g)].map((m) => m[1].split(' ').map((q) => q.split(',').map(Number)));
+  const [a, b] = polys('c: chart at 40,40 360x200 x="A,B,C"\n  | area "A" 10 20 _ stack=1\n  | area "B" 5 5 5 stack=1\n');
+  // B's lower edge is A's top edge, and a gap counts as 0
+  const aTop = a.slice(0, 3), bUnder = b.slice(3).reverse();
+  assert.deepEqual(bUnder, aTop);
+  assert.equal(a[2][1], a[3][1], 'A\'s gap at C sits on the axis');
+  assert.ok(b[0][1] < a[0][1]);
+  // a streamgraph: every category's stack is centred on the middle of the plot
+  const s = polys('c: chart at 40,40 360x200 x="A,B,C" baseline=center\n  | area "A" 4 8 2 stack=1\n  | area "B" 6 2 10 stack=1\n');
+  for (let i = 0; i < 3; i++) {
+    const bottom = s[0][s[0].length - 1 - i][1], top = s[1][i][1];
+    assert.ok(Math.abs((bottom + top) / 2 - (40 + 100)) < 1, `category ${i} centred`);
+  }
+  // money in and out: every edge of the stack is inside the plot (y 40..240)
+  for (const poly of polys('c: chart at 40,40 360x200 x="Q1,Q2"\n  | area "In" 10 10 stack=1\n  | area "Out" -8 -8 stack=1\n')) for (const [, y] of poly) assert.ok(y >= 40 && y <= 240, `y ${y} inside the plot`);
+  // with a y= window above zero, the bottom of the stack is on the axis
+  for (const [, y] of polys('c: chart at 40,40 360x200 x="A,B,C" y=50..100\n  | area "L" 60 80 70 stack=1\n')[0]) assert.ok(y <= 240);
+  // a gap in a stack has no value and no dot
+  const gap = renderSvg(scene('c: chart at 40,40 360x200 x="A,B" labels=1\n  | area "A" _ 5 stack=1 dots=1\n'));
+  assert.equal((gap.match(/<circle [^>]*r="3"/g) ?? []).length, 1);
+  assert.equal((gap.match(/>0<\/text>/g) ?? []).length, 1, 'only the axis tick reads 0');
+  // an unstacked area writes the same points as before; stack=1 on the chart leaves areas alone; so does a number axis
+  assert.match(renderSvg(scene('c: chart at 40,40 360x200 x="A,B,C"\n  | area "T" 1 2 3\n')), /<polygon points="100,240 100,173\.33 220,106\.67 340,40 340,240"/);
+  const chartStack = 'c: chart at 40,40 360x200 x="A,B" stack=1\n  | bars "X" 1 2\n  | area "A" 3 4\n  | area "B" 1 1\n';
+  const [, cb] = polys(chartStack);
+  assert.equal(cb[0][1], 240, 'B is filled down to the axis');
+  assert.ok(cb[1][1] > polys(chartStack)[0][1][1], 'B is drawn at its own value 1, under A at 3');
+  assert.equal(polys('c: chart at 40,40 360x200 x=0..10\n  | area "A" 0,2 10,4 stack=1\n  | area "B" 0,1 10,2 stack=1\n')[1].length, 4);
+  assert.equal(polys('c: chart at 40,40 360x200 x="A,B" baseline=center\n  | area "A" 3 5\n')[0].length, 4);
+});
+
+test('a chart with hundreds of thousands of categories draws: its scale is not found with a spread, which overflows (round 27)', () => {
+  // x= is one token, so a long list of categories reaches the chart (a row's values are spread by the parser first)
+  const x = Array.from({ length: 300000 }, () => 'a').join(',');
+  for (const row of ['| area "A" 1 2 stack=1', '| bars "B" 1 2']) {
+    const svg = renderSvg(scene(`c: chart at 40,40 360x200 x="${x}" stack=1\n  ${row}\n`));
+    assert.match(svg, /<(polygon|rect) /);
   }
 });

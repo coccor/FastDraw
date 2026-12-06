@@ -277,6 +277,7 @@ fn conn(v: &Json) -> Conn {
         curve: v.get("curve").as_bool(),
         text: v.get("text").as_str().map(str::to_string),
         label: None,
+        ends: Vec::new(),
     }
 }
 
@@ -516,7 +517,14 @@ fn layout_table_matches() {
             })
             .collect();
         let mut issues = Vec::new();
-        layout_table(&mut sh, rows, c.get("minW").as_num(), &mut issues, 7);
+        layout_table(
+            &fastdraw_render::look::empty_look(),
+            &mut sh,
+            rows,
+            c.get("minW").as_num(),
+            &mut issues,
+            7,
+        );
         let want = c.get("out");
         assert_eq!(num_str(sh.w), n(want.get("w")), "{c:?}");
         assert_eq!(num_str(sh.h), n(want.get("h")), "{c:?}");

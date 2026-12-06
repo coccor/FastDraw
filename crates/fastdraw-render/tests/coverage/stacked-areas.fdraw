@@ -1,0 +1,34 @@
+# stack=1 on an area row stacks it on the stacked areas before it; baseline=center makes a streamgraph
+a: chart "Stacked" at 64,40 360x200 x="Q1,Q2,Q3,Q4,Q5"
+  | area "Web" 12 18 22 30 34 stack=1
+  | area "Mobile" 8 10 _ 16 20 stack=1
+  | area "API" 4 6 9 12 15 fill=accent/0.2 stroke=accent stack=1
+  | line "Target" 20 30 36 50 64
+s: chart "Stream" at 520,40 360x200 x="1,2,3,4,5,6" baseline=center yaxis=0 grid=0 zero=0
+  | area "Jazz" 4 8 12 9 6 4 stack=1
+  | area "Rock" 10 9 7 6 8 12 stack=1
+  | area "Pop" 3 6 10 14 12 9 stack=1
+# a short series, gaps with labels and dots, and a negative value in the stack
+m: chart "Mixed" at 64,320 360x200 x="A,B,C,D" labels=1
+  | area "Short" 3 4 stack=1
+  | area "Odd" _ 5 -2 6 stack=1 dots=1
+# money in and out: the scale holds every sum in the stack
+k: chart "Cash" at 520,320 360x200 x="Q1,Q2,Q3"
+  | area "In" 10 12 9 stack=1
+  | area "Out" -8 -6 -10 stack=1
+# a y= window above zero: the bottom of the stack sits on the axis
+w: chart "Load" at 64,600 360x200 x="A,B,C" y=50..100
+  | area "Load" 60 80 70 stack=1
+# stack=1 on the chart stacks the bars only; its areas keep their own values
+b: chart "Tickets" at 520,600 360x200 x="Q1,Q2,Q3" stack=1
+  | bars "Open" 5 6 7
+  | bars "Closed" 3 4 5
+  | area "Capacity" 14 _ 16
+  | area "Forecast" 12 13 15
+# on a number axis stack=1 does nothing
+r: chart "Range" at 64,880 360x200 x=0..10
+  | area "A" 0,2 5,6 10,4 stack=1
+  | area "B" 0,1 5,3 10,2 stack=1
+# baseline=center with no stacked area does nothing
+c: chart "Plain" at 520,880 360x200 x="A,B,C" baseline=center
+  | area "Alone" 3 5 4

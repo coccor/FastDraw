@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { parseLook, color, isBundledLook, isWebLook, fallbackFamily, bundledLook, defaultLook, lookForTheme, lookNear, type Look, type Theme as LookTheme } from '../../src/look.ts';
-import { buildScene, lookPath, captionBox, textWidth as measure, turnOf, turnPt, MARGIN } from '../../src/scene.ts';
+import { buildScene, lookPath, captionBox, textWidth as measure, turnOf, turnPt, MARGIN, isCard, CARD_PAD } from '../../src/scene.ts';
 import type { Scene, Pt, Box, Conn, Shape } from '../../src/scene.ts';
 import type { RowSpec } from '../../src/edit.ts';
 import { check } from '../../src/check.ts';
@@ -29,7 +29,6 @@ import type { IconStyle } from '../../src/iconStyle.ts';
 import demoArch from '../../examples/test/architecture.fdraw?raw';
 import demoFlow from '../../examples/test/flowchart.fdraw?raw';
 import demoSeq from '../../examples/test/sequence.fdraw?raw';
-import demoLook from '../../looks/reference.look?raw';
 import { setLookFonts, setWebFonts, BUNDLED_FAMILIES } from './fonts.ts';
 import { hasWebIcons, localIconDirs, fetchWebIcons, listWebIcons, fetchWebLook, hostOf, type WebIcons } from '../../src/webassets.ts';
 import { extractSvg, extractPng } from '../../src/embed.ts';
@@ -833,7 +832,7 @@ export function App() {
 
   const openDemo = (text: string, label: string) => {
     io.current = { fileMod: 0, lookMod: 0, written: '' };
-    load(text, demoLook, label + ' (example)');
+    load(text, null, label + ' (example)');
   };
 
   // dropping a file anywhere on the page opens it
@@ -952,7 +951,7 @@ export function App() {
       setEditing({ id, entry: pick.key, value: pick.value, box: pick.box });
       return;
     }
-    if (e.kind === 'shape' && e.el.shape === 'table' && at) {
+    if (e.kind === 'shape' && (e.el.shape === 'table' || isCard(e.el)) && at) {
       // a table's cell under the pointer is edited where it is drawn; its header edits the table's name
       const cell = cellAt(e.el, at);
       if (cell) { const [r, c] = cellIndex(cell); setEditing({ id, entry: cell, value: e.el.rows![r].cells[c] ?? '', box: cellBox(e.el, cell), had: e.el.rows![r].cells.length }); return; }
@@ -995,7 +994,10 @@ export function App() {
     const turn = turnOf(s.p);
     if (turn) at = turnPt(at, { x: s.x + s.w / 2, y: s.y + s.h / 2 }, -turn);
     const r = rows.findIndex((row) => row.kind !== 'rule' && at.y >= row.y && at.y < row.y + row.h);
-    if (r < 0 || !cols.length || at.x < s.x || at.x > s.x + s.w) return null;
+    if (r < 0 || at.x < s.x || at.x > s.x + s.w) return null;
+    // a card row is its text, and its value (the second text) when it has one and the point is in the right half
+    if (isCard(s)) return `cell:${r}:${rows[r].cells.length > 1 && at.x > s.x + s.w / 2 ? 1 : 0}`;
+    if (!cols.length) return null;
     const gap = gapOf(s), spans = cols.length > 1 && rows[r].cells.length === 1 && rows[r].kind !== 'head';
     let c = 0;
     if (!spans) cols.forEach((col, j) => { if (j && at.x >= s.x + col.x - gap / 2) c = j; });
@@ -1005,6 +1007,8 @@ export function App() {
   const cellBox = (s: Shape, entry: string): Box => {
     const [r, c] = cellIndex(entry), row = s.rows?.[r], cols = s.cols ?? [];
     if (!row) return { x: s.x, y: s.y, w: s.w, h: s.h };
+    // a card row's text runs from its left padding; a value has the right half
+    if (isCard(s)) return c === 1 ? { x: s.x + s.w / 2, y: row.y, w: s.w / 2 - CARD_PAD, h: row.h } : { x: s.x + CARD_PAD, y: row.y, w: s.w - CARD_PAD * 2, h: row.h };
     const gap = gapOf(s), spans = cols.length > 1 && row.cells.length === 1 && row.kind !== 'head';
     const x0 = c === 0 ? s.x : s.x + cols[c].x - gap / 2, x1 = spans || c >= cols.length - 1 ? s.x + s.w : s.x + cols[c + 1].x - gap / 2;
     return { x: x0, y: row.y, w: x1 - x0, h: row.h };
@@ -1784,7 +1788,7 @@ export function App() {
         {!LOCAL && <div className="island group"><ThemeToggle className="iconbtn" /></div>}
         {LOCAL && (
           <div className="island group localbar">
-            <a className="sitelink" href={SITE} target="_blank" rel="noopener" title="FastDraw's site: the hosted editor, looks, kinds of diagram and setup">Local editor · fastdraw.dev</a>
+            <a className="sitelink" href={SITE} target="_blank" rel="noopener" title="FastDraw's site: the hosted editor, looks, example diagrams and setup">Local editor · fastdraw.dev</a>
             <button className="linkbtn" title="Open a copy of this diagram in the editor at fastdraw.dev, with the full icon set, dark theme, looks and templates. Edits there are not saved to this file." onClick={openOnSite}>Open there<ExternalLink size={13} /></button>
           </div>
         )}

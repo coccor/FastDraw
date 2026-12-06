@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const NAMES = ['night', 'reference', 'reference-dark', 'shade', 'shade-dark', 'sketch', 'sketch-dark', 'whiteboard', 'whiteboard-dark'];
+export const NAMES = ['classic', 'classic-dark', 'night', 'shade', 'shade-dark', 'sketch', 'sketch-dark', 'whiteboard', 'whiteboard-dark'];
 
 export function generate(root = new URL('..', import.meta.url)) {
   const body = NAMES.map((n) => `  ${/^[a-z_]\w*$/i.test(n) ? n : JSON.stringify(n)}: ${JSON.stringify(readFileSync(new URL(`looks/${n}.look`, root), 'utf8'))},`).join('\n');

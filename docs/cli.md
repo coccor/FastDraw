@@ -9,8 +9,8 @@ The `fastdraw` command checks, renders and opens diagrams. Run it with `npx fast
 | `fastdraw check <file.fdraw \| folder> ...` | Report problems, with line numbers. A folder means every `.fdraw` file under it |
 | `fastdraw render <file.fdraw \| folder> ... [-o out.png\|.svg] [--scale 2] [--transparent] [--no-embed] [--look name\|file.look] [--dark]` | Draw the diagram (PNG by default) next to the file. A PNG has `--scale` pixels per unit (2 by default); an SVG is sized in points, one per unit. `--transparent` leaves out the page colour and dots; `--no-embed` leaves the diagram out of the image. `--look` draws with another look without changing the file. `--dark` also writes `x-dark.png` with the look's dark version (Night for the built-in look). With several files or a folder, every file is checked first and nothing is drawn if any has an error; `-o` works with one file only |
 | `fastdraw import <file.mmd \| file.md> ... [-o out.fdraw \| --dir folder] [--look name\|file.look] [--force]` | Turn Mermaid diagrams into `.fdraw` files: flowcharts, sequence, ER, state and class diagrams. The boxes get the look's styles and sizes that fit their text, and are laid out in ranks; subgraphs become zones. A `.mmd` file becomes `x.fdraw` next to it; each ` ```mermaid ` block of a Markdown file becomes `x-1.fdraw`, `x-2.fdraw`... `--dir` writes them into a folder instead. Existing files are kept unless `--force`. Colours from `classDef` and `style` lines, `click` lines and notes in state and class diagrams are left out, and each import says what it left out |
-| `fastdraw guide [topic]` | Print the language guide, or the guide for one kind of diagram |
-| `fastdraw guide list` | List the kinds of diagram that have a guide |
+| `fastdraw guide [look]` | Print the language guide, or with `look` the guide to writing a look |
+| `fastdraw guide list` | Retired in 0.8 with the kind guides; prints where choosing the kind of diagram went (the agent skill) |
 | `fastdraw sizes [file]` | List a look's styles and their sizes (the built-in look when no file is given) |
 | `fastdraw icons [file.look] [word]` | List the icons a look offers, or search them by name or meaning (`email` finds `mail`) |
 | `fastdraw init-look [path]` | Write the built-in look to a file, to start your own |
@@ -20,8 +20,9 @@ The `fastdraw` command checks, renders and opens diagrams. Run it with `npx fast
 
 ## Using it with an agent
 
-An agent needs only the `fastdraw` command. `fastdraw guide` teaches it the language and the way
-of working: write the file, run `check` until it is clean, then render and look at the picture.
+An agent needs the `fastdraw` command and FastDraw's skill (diagram-design), which says what to draw,
+how to lay it out and how to review it. `fastdraw guide` teaches it the language: write the file, run
+`check` until it is clean, then render and look at the picture.
 
 | Agent | What to do |
 |---|---|

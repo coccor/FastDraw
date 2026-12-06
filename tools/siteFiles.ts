@@ -1,11 +1,10 @@
 // Plain-text files the website serves for agents: llms.txt (how to use FastDraw, the language guide
-// and the built-in look's styles) and every kind's guide under /guide/. Built from guide/ so the site
-// and `fastdraw guide` never disagree.
+// and the built-in look's styles) and the guides under /guide/. Built from guide/ so the site and
+// `fastdraw guide` never disagree.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultLook } from '../src/look.ts';
 import { sizesReport } from '../src/sizes.ts';
-import { about } from '../src/guideKinds.ts';
 
 const SITE = 'https://fastdraw.dev';
 
@@ -15,10 +14,6 @@ export function siteFiles(root: string): Map<string, string> {
   const files = new Map<string, string>();
   for (const n of names) files.set(`guide/${n}.md`, readFileSync(join(dir, `${n}.md`), 'utf8'));
 
-  const kinds = names.filter((n) => n !== 'guide').map((n) => {
-    const a = about(files.get(`guide/${n}.md`)!, n);
-    return `- [${a.title}](${SITE}/guide/${n}.md): ${a.line}`;
-  });
   files.set('llms.txt', `# FastDraw
 
 > FastDraw diagrams are small text files (\`.fdraw\`) that an AI agent writes, placing every element itself, and a person edits afterwards on a canvas in the browser editor at ${SITE}/edit/. Edits there are saved back into the same text.
@@ -26,12 +21,9 @@ export function siteFiles(root: string): Map<string, string> {
 How to use this file:
 
 - If you can run commands, use the command-line tool through npx; nothing needs installing first. Every \`fastdraw ...\` command below works as \`npx fastdraw ...\`. Always finish with \`npx fastdraw check <file>\` clean and look at the PNG from \`npx fastdraw render <file>\`.
-- If you cannot run commands, follow the guide without them: \`fastdraw guide <kind>\` is the page ${SITE}/guide/<kind>.md listed below, and the output of \`fastdraw sizes\` for the built-in look is at the end of this file. Check your own work by the rules in the guide. Give the person the finished diagram as one code block and tell them to paste it into ${SITE}/edit/ with "Paste diagram text".
+- What to draw and how to lay it out are in FastDraw's skill, diagram-design by Cathryn Lavery with FastDraw as its output. Read its SKILL.md and the references it points to at https://github.com/coccor/FastDraw/tree/main/plugins/fastdraw/skills/fastdraw before you draw.
+- If you cannot run commands, follow the guide without them: the output of \`fastdraw sizes\` for the built-in look is at the end of this file. Check your own work by the rules in the guide. Give the person the finished diagram as one code block and tell them to paste it into ${SITE}/edit/ with "Paste diagram text".
 - To make a coding agent always know about FastDraw, install its skill: \`npx skills add coccor/fastdraw\` (Claude Code, Codex, OpenCode, Cursor and others), or in Claude Code \`/plugin install fastdraw --marketplace coccor/fastdraw\`.
-
-## Guides for each kind of diagram
-
-${kinds.join('\n')}
 
 ## The language guide (\`fastdraw guide\`)
 

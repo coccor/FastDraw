@@ -1,0 +1,23 @@
+author: table "Author" at 40,40 220x0 kicker="Entity" title.align=left title.size=14
+  | id "# id" "uuid"
+  | "handle" "text"
+  | "name" "text"
+orders: table "public.orders" at 300,40 260x0 tag.tr="TABLE" title.align=left
+  | id "id {badge: PK}" "uuid"
+  | cid "customer_id {badge: FK} {badge: NN}" "uuid"
+  | "status {badge: NN}" "text · {muted: enum}"
+  | ---
+  | "{eyebrow: Indexes}"
+pm: table "PaymentMethod" at 600,40 kicker="«interface»" kicker.caps=0 kicker.color=accent fill=accent/0.04 stroke=accent head.fill=accent/0.1
+  | "+ authorize(amount: Money): AuthResult"
+  | "+ capture(ref: String): void"
+grid: matrix "access" at 40,260 align=center grid=1 kicker="matrix" tag.tr="v2"
+  |= "Role" "Read" "Write"
+  | "Admin" "{badge-solid: yes}" "{accent: yes}" color.3=link
+  | "Analyst" "{badge: yes}" "no"
+caps: table "Order line" at 300,260 title.caps=1 tag.tr="DB"
+  | "{bold: sku}" "text"
+corners: table "Corners" at 600,260 tag="TL" tag.bl="BL" tag.br="BR"
+  | "a" "b"
+noname: table at 600,380 kicker="lost" tag.tr="lost"
+  | "a" "b"

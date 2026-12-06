@@ -1,0 +1,167 @@
+// Runs: words inside one text drawn in another style, and chips (badges) that size themselves to their text.
+//
+//   "Rejected{muted: · invalid, with reason}"    the part in braces in the look's muted colour
+//   "{status: 9} Rejected"                       a chip: the text style `status` has chip=, so it draws a box
+//
+// The name before the colon is a text style of the look, a colour of the look (muted and soft are also regular
+// weight), or bold, mono, sans or serif. One space after the colon is not part of the run. A doubled opening brace
+// writes a run's shape as plain text: "{{bold: true}" draws {bold: true}. Text with no known name in braces, and
+// "{{name}}" templates (no colon), draw as written. Any
+// other name is not a run: the braces stay as written, so text that already had braces in it draws as before.
+// A run takes the style's font, size, weight, colour, letter-spacing and caps; whatever it leaves out comes from
+// the text around it. Each run is placed at its measured width (the look's fonts, as measureText measures them), so
+// a renderer that draws them must place them the same way: the Rust renderer mirrors this file.
+import type { Look, Props } from './look.ts';
+import { color, fontFamily } from './look.ts';
+import { measureText } from './scene.ts';
+
+export type Run = { t: string; p?: Props; esc?: boolean }; // esc: an escaped run, drawn as plain text
+export type RunBase = { font: string; size: number; weight: number; color: string; spacing: number; italic?: boolean };
+
+const RUN = /\{([A-Za-z][\w-]*): ?([^{}]*)\}/g;
+const FONTS = ['mono', 'sans', 'serif'];
+
+// The properties a run name stands for, or null when the name is not one a run can have. A name all in capitals
+// ({MUTED: …}, which caps= makes of {muted: …}) is read as the look's lower-case name when it has no name of its own;
+// a name in mixed case ({Card: 4242}, a payload's key) is not, so it stays as written.
+export function runProps(look: Look, name: string): Props | null {
+  const lower = name.toLowerCase();
+  return propsOf(look, name) ?? (name !== lower && name === name.toUpperCase() ? propsOf(look, lower) : null);
+}
+function propsOf(look: Look, name: string): Props | null {
+  const st = look.styles.get(name);
+  // a text style is a whole look of its own: what it leaves out is the plain text's, not the words around it
+  if (st && st.kind === 'text') return { weight: '400', spacing: '0', ...st.props };
+  // the look's quiet colours are also regular weight, as diagram-design sets the aside after a bold name
+  // paper and card are what pages and boxes are filled with: words in them would vanish, so they are no run name
+  if (look.colors.has(name) && name !== 'paper' && name !== 'card') return name === 'muted' || name === 'soft' ? { color: name, weight: '400' } : { color: name };
+  if (name === 'bold') return { weight: '600' };
+  if (FONTS.includes(name)) return { font: name };
+  return null;
+}
+
+// The text split into its runs: plain stretches have no p.
+export function splitRuns(look: Look, text: string): Run[] {
+  const out: Run[] = [];
+  let last = 0;
+  for (const m of text.matchAll(RUN)) {
+    const p = runProps(look, m[1]);
+    if (!p) continue;
+    if (m.index! > 0 && text[m.index! - 1] === '{') {
+      // {{name: words}: the doubled brace is the escape, and the run's shape is drawn as written with one brace
+      out.push({ t: text.slice(last, m.index! - 1) + m[0], esc: true });
+      last = m.index! + m[0].length;
+      continue;
+    }
+    if (m.index! > last) out.push({ t: text.slice(last, m.index) });
+    out.push({ t: m[2], p });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push({ t: text.slice(last) });
+  return out;
+}
+
+// The words as a reader sees them: the runs' text without the braces and names (chips keep their text).
+export function plainText(look: Look, text: string): string {
+  if (!text.includes('{')) return text;
+  return splitRuns(look, text).map((r) => (r.p?.caps === '1' ? r.t.toUpperCase() : r.t)).join('');
+}
+
+const num = (v: string | undefined, d: number) => (v === undefined || v === '' || isNaN(+v) ? d : +v);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+type Placed = { t: string; x: number; w: number; font: string; size: number; weight: number; color: string; spacing: number; italic: boolean; chip?: { x: number; w: number; h: number; fill: string; border: string; sw: number; rx: number } };
+
+// A run's own look, with the text around it filling in what the run leaves out.
+function styled(r: Run, base: RunBase) {
+  const p = r.p ?? {};
+  const size = num(p.size, base.size);
+  return {
+    t: p.caps === '1' ? r.t.toUpperCase() : r.t,
+    font: p.font ?? base.font, size, weight: num(p.weight, base.weight),
+    color: p.color ?? base.color, spacing: p.spacing !== undefined ? num(p.spacing, 0) : base.spacing,
+    italic: p.italic !== undefined ? p.italic === '1' : !!base.italic, chip: p.chip && p.chip !== 'none' ? p : undefined,
+  };
+}
+
+// Lays the runs out from x = 0: each run's start and width, a chip's box, and the total width.
+export function layoutRuns(look: Look, runs: Run[], base: RunBase): { placed: Placed[]; w: number } {
+  const placed: Placed[] = [];
+  let x = 0;
+  runs.forEach((r, i) => {
+    const s = styled(r, base);
+    if (!s.t && !s.chip) return;
+    const tw = measureText(look, s.t, s.size, s.font, s.weight, s.spacing);
+    if (s.chip) {
+      const c = s.chip, pad = num(c['chip.pad'], 4), gap = num(c['chip.gap'], 6);
+      const w = Math.max(num(c['chip.min'], 0), Math.ceil(tw + pad * 2)), h = num(c['chip.h'], Math.ceil(s.size + 4.5));
+      // a chip keeps a gap from the words before and after it; spaces at its edge in the text are part of that gap
+      // (after another chip, that chip's gap is already there)
+      if (i > 0 && placed.length && !placed[placed.length - 1].chip) x += gap;
+      placed.push({ ...s, x: r2(x + (w - tw) / 2), w: tw, chip: { x: r2(x), w, h, fill: c.chip, border: c['chip.border'] ?? 'none', sw: num(c['chip.sw'], 0.8), rx: num(c['chip.radius'], 2) } });
+      x += w;
+      if (i < runs.length - 1) x += gap;
+      return;
+    }
+    // spaces next to a chip are its gap, so they are not measured twice
+    let t = s.t;
+    const prevChip = placed.length && placed[placed.length - 1].chip, nextChip = runs[i + 1]?.p?.chip && runs[i + 1].p!.chip !== 'none';
+    if (prevChip) t = t.replace(/^ +/, '');
+    if (nextChip) t = t.replace(/ +$/, '');
+    if (!t) return;
+    const w = measureText(look, t, s.size, s.font, s.weight, s.spacing);
+    placed.push({ ...s, chip: undefined, t, x: r2(x), w });
+    x += w;
+  });
+  return { placed, w: r2(x) };
+}
+
+// Whether a line of text needs the run drawing: it has a run, or its own style is a chip.
+export function needsRuns(look: Look, text: string, own?: Props): boolean {
+  if (own?.chip && own.chip !== 'none') return true;
+  return text.includes('{') && splitRuns(look, text).some((r) => r.p || r.esc);
+}
+
+// How wide a line is when drawn with its runs.
+export function runsWidth(look: Look, text: string, base: RunBase, own?: Props): number {
+  return layoutRuns(look, linesRuns(look, text, own), base).w;
+}
+
+function linesRuns(look: Look, text: string, own?: Props): Run[] {
+  return own?.chip && own.chip !== 'none' ? [{ t: text, p: own }] : splitRuns(look, text);
+}
+
+// One line drawn with its runs. Without chips it is one <text> whose spans follow each other as the font sets them
+// (kerning and all), anchored like a plain text. With chips, each chip is a box at its measured place, its text is
+// centred in it and the words after it start at its measured end; the rest follow on.
+// anchor is where x is: the start, middle or end of the whole line, as for a plain text.
+export function runsSvg(look: Look, text: string, x: number, y: number, anchor: string | undefined, base: RunBase, extra = '', own?: Props): string {
+  const { placed, w } = layoutRuns(look, linesRuns(look, text, own), base);
+  const attrs = (r: Placed) => {
+    let a = `font-family="${esc(fontFamily(look, r.font))}" font-size="${r.size}" fill="${esc(color(look, r.color))}"`;
+    if (r.weight !== 400) a += ` font-weight="${r.weight}"`;
+    if (r.italic) a += ' font-style="italic"';
+    if (r.spacing) a += ` letter-spacing="${r2(r.spacing * r.size)}"`;
+    return a;
+  };
+  const open = `<text xml:space="preserve" style="white-space:pre"`;
+  if (!placed.some((r) => r.chip)) {
+    const ta = anchor === 'middle' || anchor === 'end' ? ` text-anchor="${anchor}"` : '';
+    return `${open} x="${r2(x)}" y="${r2(y)}"${ta}${extra}>${placed.map((r) => `<tspan ${attrs(r)}>${esc(r.t)}</tspan>`).join('')}</text>`;
+  }
+  const x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
+  const out: string[] = [];
+  for (const r of placed) {
+    if (!r.chip) continue;
+    const c = r.chip, top = r2(y - r.size * 0.35 - c.h / 2);
+    const border = c.border !== 'none' ? ` stroke="${esc(color(look, c.border))}" stroke-width="${c.sw}"` : '';
+    out.push(`<rect x="${r2(x0 + c.x)}" y="${top}" width="${c.w}" height="${c.h}" rx="${c.rx}" fill="${esc(color(look, c.fill))}"${border}/>`);
+  }
+  const spans = placed.map((r, i) => {
+    const fixed = i === 0 || r.chip || placed[i - 1].chip;
+    return `<tspan${fixed ? ` x="${r2(x0 + r.x)}"` : ''} ${attrs(r)}>${esc(r.t)}</tspan>`;
+  }).join('');
+  out.push(`${open} y="${r2(y)}"${extra}>${spans}</text>`);
+  return out.join('\n');
+}
