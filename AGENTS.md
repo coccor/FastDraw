@@ -116,4 +116,4 @@ Coding agents (Claude Code, Codex and others) that read `fastdraw guide` and wri
 
 ## 2.6 Status
 
-0.7.0 is on npm and the VS Code extension 0.3.0 on the Marketplace and Open VSX (the point as the unit, Fit to screen, 20px names at 100%, table cell editing). Next: the table name field in the panel, then before and after images on PRs (`docs/BACKLOG.md`).
+0.7.0 is on npm and the VS Code extension 0.3.0 on the Marketplace and Open VSX; 0.8.0 and extension 0.4.0 will bring diagram-design's look and skill as the default (the old look as `look classic`), small elements (runs, chips, kickers, corner tags), legend entries that copy an element, end labels on lines, stacked area charts and more `check` reports. Next: the table name field in the panel, then before and after images on PRs (`docs/BACKLOG.md`).
