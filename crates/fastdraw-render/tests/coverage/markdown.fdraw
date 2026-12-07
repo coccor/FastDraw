@@ -23,6 +23,7 @@ text "**Order\nService**" at 400,484
 text "Ships (**beta**), app-[0-9]*.log, (a)*(b). Run `make ` then `test` first. Write \\*not italic\\* to keep stars. *Files named \\*draft\\* are skipped.* Runs on *nix hosts, logs to C:\\logs\\*.log" at 40,530 width=220
 text "Ships **(beta)**, then **GA** in May; `a *b* c` and *d*; a ` b *c*; C:\\logs\\\\*.log; *Drafts named \\*(old)\\* are skipped on every nightly run*" at 40,620 width=260
 text "Install to `C:\\Apps\\`; Use *.txt (*`.log`); (a+b)**(n-1)" at 40,700 style=small
+text "Calls {bold: `send`} twice; {accent: **42**}" at 40,680 style=small
 c: node "C" at 600,484 120x48
 c -> t "**reads**"
 legend at 40,560
