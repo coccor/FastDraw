@@ -9,7 +9,7 @@
 //! a run: the braces stay as written. A doubled opening brace writes a run's shape as plain text:
 //! "{{bold: true}" draws {bold: true}. Each run is placed at its measured width, as the TypeScript places it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -93,10 +93,10 @@ fn props_of(look: &Look, name: &str) -> Option<Props> {
 
 // ---- Markdown: **bold**, *italic*, ***bold italic*** and `code` (runs.ts) ----------------------------------------
 // Marks work in the plain words of a text and inside a run's braces, never across a brace or a line, and they do not
-// nest. A star opens before a word and closes after one; a star with punctuation on both sides does neither. So
-// 0..*, src/*.ts, lib/*.js, a * b, 2*3*4, COUNT(*), f(**kwargs) and **(beta)**, stay as they are. A backslash before
-// * or ` keeps it as written, and is dropped only where that mark would otherwise have paired. Positions count chars, as the
-// TypeScript counts code points.
+// nest. Code comes first; then a star that can close pairs with the nearest opening star of its length since the last
+// span. A star opens before a word and closes after one; a star with punctuation on both sides does neither. So
+// 0..*, src/*.ts, a * b, 2*3*4, COUNT(*) and f(**kwargs) stay as they are. A backslash before * or ` draws it as
+// written and is itself dropped, wherever it is. Positions count chars, as the TypeScript counts code points.
 
 /// A marked span: where its opening mark starts, where its closing mark starts, the mark's length, and whether it is code.
 #[derive(Debug, Clone, Copy)]
@@ -119,169 +119,115 @@ fn is_punct(c: Option<char>) -> bool {
     c.is_some() && !is_space(c) && !is_word_char(c)
 }
 
-/// A mark, and its backslash when it is written with one (mdToks).
-struct MdTok {
-    at: usize,
-    n: usize,
-    tick: bool,
-    open: bool,
-    close: bool,
-    bs: Option<usize>,
+fn escaped(c: &[char], i: usize, to: usize) -> bool {
+    c[i] == '\\' && i + 1 < to && (c[i + 1] == '*' || c[i + 1] == '`')
 }
 
-// The marks of c[from, to). An escaped mark (\* or \`) is one too, seen as if its backslash were not there.
-fn md_toks(c: &[char], from: usize, to: usize) -> Vec<MdTok> {
-    let mut toks = Vec::new();
+/// The marked spans of c[from, to), in order: code first, each backtick closing the one before it, then the stars
+/// between code spans (mdSpans).
+pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
+    let mut code = Vec::new();
+    let mut tick: Option<usize> = None;
     let mut i = from;
     while i < to {
-        let bs = (c[i] == '\\' && i + 1 < to && (c[i + 1] == '*' || c[i + 1] == '`')).then_some(i);
-        let at = if bs.is_some() { i + 1 } else { i };
-        if c[at] == '`' {
-            toks.push(MdTok {
-                at,
-                n: 1,
-                tick: true,
-                open: true,
-                close: true,
-                bs,
-            });
-            i = at + 1;
+        if escaped(c, i, to) {
+            i += 2;
             continue;
         }
-        if c[at] == '*' {
-            // an escaped star is one star; the ones after it are a mark of their own
-            let mut k = at + 1;
-            if bs.is_none() {
-                while k < to && c[k] == '*' {
-                    k += 1;
+        if c[i] == '`' {
+            match tick {
+                None => tick = Some(i),
+                Some(t) => {
+                    // an empty pair (``) is drawn as written
+                    if i != t + 1 {
+                        code.push(MdSpan {
+                            open: t,
+                            close: i,
+                            n: 1,
+                            code: true,
+                        });
+                    }
+                    tick = None;
                 }
             }
-            let n = k - at;
-            let start = bs.unwrap_or(at);
-            let before = if start > from {
-                Some(c[start - 1])
-            } else {
-                None
-            };
-            let after = if k < to { Some(c[k]) } else { None };
-            // between two punctuation marks a star stays a star: COUNT(*), .*/, app-[0-9]*.log
-            let both = is_punct(before) && is_punct(after);
-            toks.push(MdTok {
-                at,
-                n,
-                tick: false,
-                open: n <= 3
-                    && !both
-                    && !is_word_char(before)
-                    && after.is_some()
-                    && !is_space(after),
-                close: n <= 3
-                    && !both
-                    && before.is_some()
-                    && !is_space(before)
-                    && before != Some('/')
-                    && !is_word_char(after),
-                bs,
-            });
-            i = k;
-            continue;
         }
         i += 1;
     }
-    toks
-}
-
-// Pairs the marks in order: each opening mark with the first later mark of its kind that can close it (mdPair).
-fn md_pair(toks: &[&MdTok]) -> Vec<(usize, usize)> {
-    let mut next = vec![usize::MAX; toks.len()];
-    let mut last: HashMap<(bool, usize), usize> = HashMap::new();
-    for j in (0..toks.len()).rev() {
-        let key = (toks[j].tick, if toks[j].tick { 1 } else { toks[j].n });
-        next[j] = last.get(&key).copied().unwrap_or(usize::MAX);
-        if toks[j].close {
-            last.insert(key, j);
-        }
-    }
     let mut out = Vec::new();
-    let mut j = 0;
-    while j < toks.len() {
-        let t = toks[j];
-        let k = next[j];
-        if !t.open || k == usize::MAX {
-            j += 1;
-            continue;
-        }
-        // an empty pair (`` or ****) is drawn as written
-        if toks[k].at != t.at + t.n {
-            out.push((j, k));
-        }
-        j = k + 1;
+    let mut a = from;
+    for span in code {
+        stars(c, a, span.open, &mut out);
+        out.push(span);
+        a = span.close + 1;
     }
+    stars(c, a, to, &mut out);
     out
 }
 
-/// Where c[from, to) has an escaped pair, from its first backslash to the end of its last mark: a wrapped line does
-/// not break there (mdEscapedPairs).
-pub fn md_escaped_pairs(c: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
-    let toks = md_toks(c, from, to);
-    md_escapes(&toks)
-        .0
-        .into_iter()
-        .map(|(a, b)| (a.bs.unwrap_or(a.at), b.at + b.n))
-        .collect()
-}
-
-// The escaped marks paired with each other, and the backslashes to drop: both of each such pair, and a lone escaped
-// mark's where it would have paired with a mark that is not escaped (mdEscapes).
-#[allow(clippy::type_complexity)]
-fn md_escapes(toks: &[MdTok]) -> (Vec<(&MdTok, &MdTok)>, HashSet<usize>) {
-    let esc: Vec<&MdTok> = toks.iter().filter(|t| t.bs.is_some()).collect();
-    let mut drops = HashSet::new();
-    if esc.is_empty() {
-        return (Vec::new(), drops);
-    }
-    let pairs: Vec<(&MdTok, &MdTok)> = md_pair(&esc)
-        .into_iter()
-        .map(|(a, b)| (esc[a], esc[b]))
-        .collect();
-    let mut paired = HashSet::new();
-    for (a, b) in &pairs {
-        paired.insert(a.at);
-        paired.insert(b.at);
-        drops.extend(a.bs);
-        drops.extend(b.bs);
-    }
-    let rest: Vec<&MdTok> = toks
-        .iter()
-        .filter(|t| t.bs.is_none() || !paired.contains(&t.at))
-        .collect();
-    for (a, b) in md_pair(&rest) {
-        for t in [rest[a], rest[b]] {
-            drops.extend(t.bs);
+// The star spans of c[from, to), which has no code in it, added to out: a star that can close pairs with the last
+// opening star of its length since the last span, and every earlier opening star is forgotten (stars).
+fn stars(c: &[char], from: usize, to: usize, out: &mut Vec<MdSpan>) {
+    let mut opened: HashMap<usize, usize> = HashMap::new();
+    let mut i = from;
+    while i < to {
+        if escaped(c, i, to) {
+            i += 2;
+            continue;
         }
+        if c[i] != '*' {
+            i += 1;
+            continue;
+        }
+        let mut k = i;
+        while k < to && c[k] == '*' {
+            k += 1;
+        }
+        let n = k - i;
+        let before = if i > from { Some(c[i - 1]) } else { None };
+        let after = if k < to { Some(c[k]) } else { None };
+        // between two punctuation marks a star stays a star: COUNT(*), .*/, app-[0-9]*.log
+        let both = is_punct(before) && is_punct(after);
+        let open = n <= 3 && !both && !is_word_char(before) && after.is_some() && !is_space(after);
+        let close = n <= 3
+            && !both
+            && before.is_some()
+            && !is_space(before)
+            && before != Some('/')
+            && !is_word_char(after);
+        match opened.get(&n).copied() {
+            Some(o) if close => {
+                opened.clear();
+                // an empty pair (****) is drawn as written
+                if i != o + n {
+                    out.push(MdSpan {
+                        open: o,
+                        close: i,
+                        n,
+                        code: false,
+                    });
+                }
+            }
+            _ if open => {
+                opened.insert(n, i);
+            }
+            _ => {}
+        }
+        i = k;
     }
-    (pairs, drops)
 }
 
-/// The marked spans of c[from, to), in order (mdSpans).
-pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
-    md_marks(c, from, to).0
-}
-
-// The spans, and the backslashes to drop: those whose mark would have paired (mdMarks).
-fn md_marks(c: &[char], from: usize, to: usize) -> (Vec<MdSpan>, HashSet<usize>) {
-    let toks = md_toks(c, from, to);
-    let unescaped: Vec<&MdTok> = toks.iter().filter(|t| t.bs.is_none()).collect();
-    let spans = md_pair(&unescaped)
-        .into_iter()
-        .map(|(a, b)| MdSpan {
-            open: unescaped[a].at,
-            close: unescaped[b].at,
-            n: unescaped[a].n,
-            code: unescaped[a].tick,
-        })
-        .collect();
-    (spans, md_escapes(&toks).1)
+fn unescape_md(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < c.len() {
+        if escaped(&c, i, c.len()) {
+            i += 1;
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
 }
 
 // A stretch with its Markdown marks made into runs. base: the run's own properties, under the marks' (mdRuns).
@@ -294,20 +240,14 @@ fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
         }];
     }
     let c: Vec<char> = s.chars().collect();
-    let (spans, drops) = md_marks(&c, 0, c.len());
-    let text = |a: usize, b: usize| -> String {
-        (a..b)
-            .filter(|k| !drops.contains(k))
-            .map(|k| c[k])
-            .collect()
-    };
     let mut out = Vec::new();
     let plain = |out: &mut Vec<Run>, a: usize, b: usize| {
         if b <= a {
             return;
         }
-        let t = text(a, b);
-        let esc = base.is_none() && t.chars().count() != b - a;
+        let raw: String = c[a..b].iter().collect();
+        let t = unescape_md(&raw);
+        let esc = base.is_none() && t != raw;
         out.push(Run {
             t,
             p: base.cloned(),
@@ -315,8 +255,9 @@ fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
         });
     };
     let mut last = 0;
-    for span in spans {
+    for span in md_spans(&c, 0, c.len()) {
         plain(&mut out, last, span.open);
+        let inner: String = c[span.open + span.n..span.close].iter().collect();
         let mut p = base.cloned().unwrap_or_default();
         let marks: &[(&str, &str)] = if span.code {
             &[("font", "mono")]
@@ -332,9 +273,9 @@ fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
         }
         out.push(Run {
             t: if span.code {
-                c[span.open + span.n..span.close].iter().collect()
+                inner
             } else {
-                text(span.open + span.n, span.close)
+                unescape_md(&inner)
             },
             p: Some(p),
             esc: false,

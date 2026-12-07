@@ -18,7 +18,7 @@ use crate::look::{
 };
 use crate::parse::{Stmt, TokKind, parse_statements};
 use crate::router::{Pt, Rect, crosses, route_around};
-use crate::runs::{MdSpan, RunBase, md_escaped_pairs, md_spans, needs_runs, runs_width};
+use crate::runs::{MdSpan, RunBase, md_spans, needs_runs, runs_width};
 
 /// The names `m[2] in DIRS` accepts besides the four sides: the properties of Object.prototype that match
 /// `[A-Za-z_][\w-]*` (`Object.getOwnPropertyNames(Object.prototype)`).
@@ -230,16 +230,11 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
             .map(|m| (ci[m.start()], ci[m.end()]))
             .collect();
         let mut spans: Vec<MdSpan> = Vec::new();
-        let mut escaped: Vec<(usize, usize)> = Vec::new();
         let mut from = 0;
         for &(a, b) in braces.iter().chain(std::iter::once(&(c.len(), c.len()))) {
             spans.extend(md_spans(&c, from, a));
-            escaped.extend(md_escaped_pairs(&c, from, a));
             from = b;
         }
-        // no break inside braces or an escaped pair: both are in order and do not overlap
-        let mut glued: Vec<(usize, usize)> = braces.iter().copied().chain(escaped).collect();
-        glued.sort_by_key(|r| r.0);
         // the span whose words reach past pos: the last one opened before it
         let span_at = |pos: usize| -> Option<MdSpan> {
             let f = spans.partition_point(|sp| sp.open < pos);
@@ -258,10 +253,10 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
             if k < c.len() && c[k] != ' ' {
                 continue;
             }
-            while bi < glued.len() && glued[bi].1 <= k {
+            while bi < braces.len() && braces[bi].1 <= k {
                 bi += 1;
             }
-            if k < c.len() && bi < glued.len() && glued[bi].0 < k {
+            if k < c.len() && bi < braces.len() && braces[bi].0 < k {
                 continue;
             }
             // a line breaks inside a span only where the mark it closes and opens again would still be read as one: not

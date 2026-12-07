@@ -23,20 +23,27 @@ test('Markdown: **bold**, *italic*, ***both*** and `code` are runs', () => {
 });
 
 test('Markdown: stars that are not around words stay as written', () => {
-  for (const t of ['Ships **(beta)**, then *(async)*.', 'Ships *.log and app-[0-9]*.log to S3', '^.*[0-9]*$', '(a)*(b) + (c)*(d)', 'SELECT COUNT(*) FROM orders WHERE COUNT(*) > 1', '^/api/.*/orders/.*$', 'src/*.ts (*.d.ts excluded)', 'C:\\logs\\*.log', '0..* and 1..*', 'src/*.ts, lib/*.js', '*.ts and *.js', 'a * b * c', '2*3*4', 'def f(*args, **kwargs)', '*/5 * * * *', 'order.* topics', 'src/**/*.ts', 'user_id', '**unclosed bold', '`` and ****', 'one ` tick']) {
+  for (const t of ['Ships **(beta)**, then *(async)*.', 'Ships *.log and app-[0-9]*.log to S3', '^.*[0-9]*$', '(a)*(b) + (c)*(d)', 'SELECT COUNT(*) FROM orders WHERE COUNT(*) > 1', '^/api/.*/orders/.*$', 'src/*.ts (*.d.ts excluded)', '0..* and 1..*', 'src/*.ts, lib/*.js', '*.ts and *.js', 'a * b * c', '2*3*4', 'def f(*args, **kwargs)', '*/5 * * * *', 'order.* topics', 'src/**/*.ts', 'user_id', '**unclosed bold', '`` and ****', 'one ` tick']) {
     assert.deepEqual(splitRuns(look, t), [{ t }], t);
     assert.equal(needsRuns(look, t), false, t);
   }
+  // a closing mark pairs with the nearest opening one, so a mark that never closes does not take a later span's
+  assert.deepEqual(runs('Ships **(beta)**, then **GA** in May'), ['Ships **(beta)**, then ', 'GA weight=600', ' in May']);
+  assert.deepEqual(runs('Uploads *.csv to S3, then *archives* them'), ['Uploads *.csv to S3, then ', 'archives italic=1', ' them']);
+  assert.deepEqual(runs('handler(**kwargs) is **deprecated**'), ['handler(**kwargs) is ', 'deprecated weight=600']);
+  // code comes first: stars inside it are drawn as written, and a lone backtick leaves the stars alone
+  assert.deepEqual(runs('`a *b* c` and *d*'), ['a *b* c font=mono', ' and ', 'd italic=1']);
+  assert.deepEqual(runs('a ` b *c*'), ['a ` b ', 'c italic=1']);
 });
 
 test('Markdown: a backslash keeps a star or backtick as written', () => {
   // the text as the file gives it, once the string's own escapes are read: "\\*not\\*" in the file
   assert.deepEqual(splitRuns(look, '\\*not italic\\* and \\`not code\\`'), [{ t: '*not italic* and `not code`', esc: true }]);
   assert.equal(needsRuns(look, '\\*x\\*'), true);
-  // escaped marks pair with each other first, so an escaped pair inside a span keeps no backslash
+  // the backslash is dropped wherever it is, inside a span too, and two keep one (a Windows path)
   assert.deepEqual(splitRuns(look, '*Files named \\*draft\\* are skipped.*'), [{ t: 'Files named *draft* are skipped.', p: { italic: '1' } }]);
-  // a backslash whose mark would not have paired is a backslash: a Windows path keeps it
-  assert.deepEqual(splitRuns(look, 'C:\\logs\\*.log and *notes*'), [{ t: 'C:\\logs\\*.log and ' }, { t: 'notes', p: { italic: '1' } }]);
+  assert.deepEqual(splitRuns(look, 'C:\\logs\\*.log and *notes*'), [{ t: 'C:\\logs*.log and ', esc: true }, { t: 'notes', p: { italic: '1' } }]);
+  assert.deepEqual(splitRuns(look, 'C:\\logs\\\\*.log'), [{ t: 'C:\\logs\\*.log', esc: true }]);
   const svg = renderSvg(buildScene('text "a \\\\*b\\\\* c" at 40,40', null));
   assert.match(svg, />a \*b\* c</);
 });
@@ -63,9 +70,13 @@ test('Markdown: a wrapped line may break inside a span; the span closes and open
     const lines = wrapLines(t, w, m);
     for (const l of lines) assert.ok(splitRuns(look, l).every((r) => r.p || !/[*`]/.test(r.t)), `${t} -> ${JSON.stringify(lines)}`);
   }
-  // nor inside an escaped pair, whose halves would each keep their backslash
-  const esc = wrapLines('Write \\*not italic\\* to keep stars', 70, m);
-  assert.ok(esc.includes('\\*not italic\\*'), JSON.stringify(esc));
+  // an escape means the same on every line, so a line may break anywhere around one and no backslash is drawn
+  for (const t of ['Write \\*not italic\\* to keep stars', '*Drafts named \\*(old)\\* are skipped on every nightly run*'])
+    for (let w = 30; w <= 240; w += 6) {
+      const lines = wrapLines(t, w, m);
+      const italic = t.startsWith('*');
+      for (const l of lines) assert.ok(splitRuns(look, l).every((r) => !r.t.includes('\\') && (!italic || r.p?.italic === '1')), `${t} at ${w} -> ${JSON.stringify(lines)}`);
+    }
   // a lone escaped star glues nothing: the line still wraps between *nix and the path
   const nix = wrapLines('Runs on *nix hosts and writes logs to C:\\logs\\*.log on Windows', 160, m);
   assert.ok(nix.every((l) => m(l) <= 160), JSON.stringify(nix));
@@ -98,6 +109,7 @@ test('check: a ** that never closes is a hint; written with a backslash, it is n
   // code is left alone, and a mark ends at its line
   assert.deepEqual(hints('t: table "Cls" at 40,40 200x60\n  | "__init__(self, **kwargs)" "def f(*args, **kw)"'), []);
   assert.equal(hints('a: node "**Order\\nService**" at 40,40').length, 1);
+  assert.equal(hints('t: text "Ships **(beta)**, then **GA** in May" at 40,40').length, 1);
 });
 
 test('check: marks in a line label, a kicker or a tag are drawn as written, and check says so', () => {

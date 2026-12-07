@@ -131,7 +131,7 @@ export function check(sc: Scene): Issue[] {
     for (const t of texts) {
       if (!t.includes('**')) continue;
       // stars written with a backslash are meant as stars
-      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})/gu)]))
+      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}(\[][^*]{0,24})/gu)]))
         .find((x) => !/^\*\*[\p{Alphabetic}\p{N}_]+[),\]}]/u.test(x[1]));
       if (!m) continue;
       hint(el.line, `"**" in ${el.id} opens bold that is never closed on its line, so the stars are drawn as written ("${m[1]}"): put "**" after the words too, on the same line, or put code in backticks`);
