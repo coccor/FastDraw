@@ -107,8 +107,19 @@ test('Markdown is drawn in boxes, second lines, card rows and table cells', () =
 test('check: a ** that never closes is a hint; written with a backslash, it is not', () => {
   const hints = (src: string) => check(buildScene(src, null)).filter((i) => /opens bold/.test(i.msg)).map((i) => i.msg);
   assert.match(hints('t: text "The **Web app sends" at 40,40')[0]!, /"\*\*" in t opens bold that no "\*\*" closes, so the stars are drawn as written \("\*\*Web app sends"\)/);
-  // stars between punctuation cannot open: no hint
+  // stars between punctuation cannot open: no hint, after code too
   assert.deepEqual(hints('t: text "(a+b)**(n-1) and x[**[k]]" at 40,40'), []);
+  assert.deepEqual(hints('t: text "`x`**(n-1)" at 40,40'), []);
+  // inside code a backslash is a backslash: the code after it pairs as the renderer pairs it
+  assert.deepEqual(hints('t: text "Copy to `C:\\\\Apps\\\\` and pass `**kwargs`" at 40,40'), []);
+  assert.equal(hints('t: text "Set `C:\\\\Apps\\\\` as the **root of `D:`" at 40,40').length, 1);
+  // bold around code is drawn as written
+  const near = (src: string) => check(buildScene(src, null)).filter((i) => /next to code/.test(i.msg)).map((i) => i.msg);
+  assert.match(near('a: node "**`OrderService`**" at 40,40 200x60')[0]!, /"\*\*" next to code or braces in a is drawn as written/);
+  assert.equal(near('t: text "Calls **`send`** twice" at 40,40').length, 1);
+  assert.deepEqual(near('t: text "**Orders** publishes `order.placed`" at 40,40'), []);
+  // what the hint and the guide say to write instead: bold mono
+  assert.deepEqual(splitRuns(look, 'Calls {bold: `send`} twice'), [{ t: 'Calls ' }, { t: 'send', p: { weight: '600', font: 'mono' } }, { t: ' twice' }]);
   assert.equal(hints('a: node "**Orders" at 40,40\n  | "fine"').length, 1);
   assert.deepEqual(hints('t: text "The **Web app** sends, \\\\**kept\\\\** and src/**/*.ts" at 40,40'), []);
   // code is left alone, and a mark ends at its line

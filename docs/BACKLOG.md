@@ -24,7 +24,7 @@ Decided work in order, then work set aside. Remove an item when it ships. Triage
 
 ## New capabilities
 
-Added 2026-12-03 from an ideas round with the owner; not ordered yet. Live editing and a hosted model need a server and model calls, which § 2.2 and § 2.3 of `AGENTS.md` rule out today ("No accounts"; the Worker as the only hosted server side): the owner decides that before either is built.
+Added 2026-12-03 from an ideas round with the owner; not ordered yet. Live editing and a hosted model need a server, which `AGENTS.md` § 2.2–2.3 rule out today: the owner decides before either is built.
 
 ### Turn a picture of a diagram into an editable diagram
 
@@ -77,4 +77,4 @@ Added 2026-12-03 from an ideas round with the owner; not ordered yet. Live editi
 | The Rust crate as the only renderer, via WebAssembly | 2026-11-19, owner: not worth it yet | The owner brings it back |
 | A whole folder through `fastdraw open` and VS Code, paid | 2026-11-26, owner: one diagram free; folder server `src/serve.ts` at 6e47298 | Enough users for a paid tier |
 | Export to draw.io and other tools in core | 2026-11-23, owner: it "takes users away from us"; see `coccor/fastdraw-drawio` | The owner asks for it |
-| Lows: stale `setup` files; unstamped skill; card-row label/value; chip `value=`; `{code: x}` styled; `isBundledLook` type; style lists; `#rrggbbaa` chips; check colours; unplaced legends; Add-a-legend `like.ID`; slab end-label/name; outline gaps; crafted-input costs (lines, widths, spreads, regexes, categories); stack test; axis NaN; badge 600; box over lines; raw control bytes; `{h2:…}`…`{pullquote:…}` runs | Rounds 9–44: crafted files, rare text | One bites |
+| Lows: stale `setup` files; unstamped skill; card-row label/value; chip `value=`; `{code: x}` styled; `isBundledLook` type; style lists; `#rrggbbaa` chips; check colours; unplaced legends; Add-a-legend `like.ID`; slab end-label/name; outline gaps (nesting, turned text); crafted-input costs (lines, widths, spreads, regexes, categories, runs per line); stack test; axis NaN; badge 600; box over lines; raw control bytes; `{h2:…}`…`{pullquote:…}` runs; Mermaid imports read as Markdown; new Unicode letters; `*{{` wraps | Rounds 9–48: crafted files, rare text | One bites |

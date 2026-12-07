@@ -2,7 +2,7 @@
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
 import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight } from './scene.ts';
-import { needsRuns, runsWidth, plainText, runProps, splitRuns } from './runs.ts';
+import { needsRuns, runsWidth, plainText, runProps, splitRuns, mdSpans } from './runs.ts';
 import { segHits } from './router.ts';
 import { nearProp } from './props.ts';
 import { iconBox, tagLayout, textBlock, legible, solidChip, tagWidth } from './render.ts';
@@ -131,11 +131,17 @@ export function check(sc: Scene): Issue[] {
     const texts = [el.text, el.p.sub, ...('rows' in el && el.rows ? el.rows.flatMap((r) => r.cells) : [])].flatMap((t) => t?.split('\n') ?? []);
     for (const t of texts) {
       if (!t.includes('**')) continue;
-      // stars written with a backslash are meant as stars
-      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})|(?:^|\s)(\*\*[(\[][^*]{0,24})/gu)]))
+      const runs = splitRuns(sc.look, unescapedStars(t));
+      // **`code`** or **{mono: x}**: the stars touch a run of their own, so they are drawn as written
+      if (runs.some((r, i) => !r.p && ((/(?:^|\s)\*\*$/.test(r.t) && runs[i + 1]?.p) || (/^\*\*(?:$|[\s.,;:!?)])/.test(r.t) && runs[i - 1]?.p)))) {
+        hint(el.line, `"**" next to code or braces in ${el.id} is drawn as written, since marks do not nest: write {bold: \`code\`} for bold code`);
+        continue;
+      }
+      // a run after the first starts after code or braces, not at the line's start: \u0001 stands for what is there
+      const m = runs.flatMap((r, i) => (r.p ? [] : [...((i ? '\u0001' : '') + r.t).matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})|(?:^|\s)(\*\*[(\[][^*]{0,24})/gu)]))
         .map((x) => x[1] ?? x[2]).find((x) => !/^\*\*[\p{Alphabetic}\p{N}_]+[),\]}]/u.test(x));
       if (!m) continue;
-      hint(el.line, `"**" in ${el.id} opens bold that no "**" closes, so the stars are drawn as written ("${m}"): put "**" right after the words, on the same line and before any code or other marked words (marks do not nest); write bold around brackets inside them, (**beta**), and put code such as f(**kwargs) in backticks`);
+      hint(el.line, `"**" in ${el.id} opens bold that no "**" closes, so the stars are drawn as written ("${m}"): put "**" right after the words, on the same line, before any code or other marked words (marks do not nest), and with a space before a backtick (**Note:** \`id\`); write bold around brackets inside them, (**beta**), and put code such as f(**kwargs) in backticks`);
       break;
     }
   }
@@ -426,4 +432,17 @@ export function check(sc: Scene): Issue[] {
   for (const i of out) i.msg = i.msg.replace(/(^|[\s("])_[stc](\d+)\b/g, '$1the unnamed element on line $2');
   const rank = { error: 0, warn: 1, hint: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level] || a.line - b.line);
+}
+
+// The line with each star or backtick written with a backslash made blank, so it is not taken for a mark; inside code
+// a backslash is a backslash, as the renderer draws it, so code is left as it is
+function unescapedStars(t: string): string {
+  const c = Array.from(t), code = mdSpans(c).filter((s) => s.code);
+  let k = 0;
+  for (let i = 0; i < c.length; i++) {
+    while (k < code.length && code[k]!.close < i) k++;
+    if (k < code.length && i >= code[k]!.open) continue;
+    if (c[i] === '\\' && (c[i + 1] === '*' || c[i + 1] === '`')) { c[i] = ' '; c[++i] = ' '; }
+  }
+  return c.join('');
 }
