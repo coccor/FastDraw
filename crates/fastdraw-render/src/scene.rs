@@ -128,6 +128,12 @@ pub struct Row {
     pub p: Props,
     pub y: f64,
     pub h: f64,
+    /// on a card: a row's text when it wraps (more than one line)
+    pub lines: Option<Vec<String>>,
+    /// on a card: the height of one line of a wrapped row
+    pub lh: Option<f64>,
+    /// on a card: the number a list=num row shows ("3.")
+    pub mark: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -154,6 +160,8 @@ pub struct Shape {
     pub rows: Option<Vec<Row>>,
     pub cols: Option<Vec<Col>>,
     pub head_h: Option<f64>,
+    /// written WxAuto: a card whose height follows its rows
+    pub auto_h: bool,
     /// shape=polygon: its corners on the canvas
     pub poly: Option<Vec<Pt>>,
 }
@@ -1147,6 +1155,98 @@ pub fn text_block_of(text: Option<&str>, p: &Props, title_size: f64) -> f64 {
         }
 }
 
+/// n= as a whole number, as JavaScript's Number.isInteger(+v) with a non-blank v.
+fn whole_number(v: &str) -> Option<f64> {
+    let x = to_number(v);
+    (x.is_finite() && x.fract() == 0.0 && !js::js_trim(v).is_empty()).then_some(x)
+}
+
+/// A list row (list=num, list=dot) starts its text this far in, after its number or bullet; its wrapped lines start
+/// there too. The number's room fits "00." in the row's type, so 9. and 10. line up on their dots (listGutter).
+pub fn list_gutter(look: &Look, r: &Row) -> f64 {
+    let list = r.p.get("list").map(String::as_str);
+    if list != Some("num") && list != Some("dot") {
+        return 0.0;
+    }
+    let rp = row_style(look, r);
+    let g = |k: &str| rp.get(k).map(String::as_str);
+    let size = num(g("size"), 10.0);
+    if list == Some("dot") {
+        round(size * 1.2)
+    } else {
+        (measure_text(
+            look,
+            "00.",
+            size,
+            g("font").unwrap_or("sans"),
+            num(g("weight"), 500.0),
+            num(g("spacing"), 0.0),
+        ) + 6.0)
+            .ceil()
+    }
+}
+
+/// How wide a row's text (or, with value, its value, which is regular weight) is drawn: its runs as drawn, else
+/// measured in the look's font (rowMeasure).
+pub fn row_measure(look: &Look, r: &Row, t: &str, value: bool) -> f64 {
+    let rp = row_style(look, r);
+    let g = |k: &str| rp.get(k).map(String::as_str);
+    let (size, font, spacing) = (
+        num(g("size"), 10.0),
+        g("font").unwrap_or("sans"),
+        num(g("spacing"), 0.0),
+    );
+    let weight = if value {
+        400.0
+    } else {
+        num(g("weight"), 500.0)
+    };
+    if needs_runs(look, t, None) {
+        let base = RunBase {
+            font: font.to_string(),
+            size,
+            weight,
+            color: "ink".into(),
+            spacing,
+            italic: false,
+        };
+        runs_width(look, t, &base, None)
+    } else {
+        measure_text(look, t, size, font, weight, spacing)
+    }
+}
+
+/// A card row's text as drawn: upper case with caps=1 (rowText).
+pub fn row_text(look: &Look, r: &Row) -> String {
+    let t = r.cells.first().cloned().unwrap_or_default();
+    if row_style(look, r).get("caps").map(String::as_str) == Some("1") {
+        t.to_uppercase()
+    } else {
+        t
+    }
+}
+
+/// How tall a card has to be for its rows: 8pt under the last one, or room for a bottom corner tag and its 8pt
+/// margin; a multiple of 4 (cardHeight).
+pub fn card_height(s: &Shape) -> f64 {
+    let p = &s.p;
+    let th = js::max(
+        12.0,
+        (num(p.get("tag.size").map(String::as_str), 7.0) + 4.0).ceil(),
+    );
+    let foot = if truthy_prop(p, "tag.bl") || truthy_prop(p, "tag.br") {
+        th + 12.0
+    } else {
+        8.0
+    };
+    let last = s
+        .rows
+        .as_ref()
+        .and_then(|r| r.last())
+        .expect("a card has rows");
+    ((last.y + last.h + foot - s.y) / 4.0).ceil() * 4.0
+}
+
 pub fn layout_card(
     sh: &mut Shape,
     mut rows: Vec<Row>,
@@ -1162,6 +1262,7 @@ pub fn layout_card(
         0.0
     };
     let mut y = card_top(sh) + if block != 0.0 { block + 6.0 } else { 2.0 };
+    let mut n = 0.0;
     let mut seen: HashSet<String> = HashSet::new();
     for r in rows.iter_mut() {
         if let Some(st) = r.p.get("style").filter(|s| !s.is_empty()) {
@@ -1186,14 +1287,61 @@ pub fn layout_card(
                 issue(issues, line, IssueLevel::Error, msg);
             }
         }
+        let list = r.p.get("list").map(String::as_str);
+        if let Some(l) = list
+            && l != "num"
+            && l != "dot"
+        {
+            let msg = format!(
+                "list={l} in a row of {}: a row is a numbered item (list=num) or a bullet (list=dot)",
+                sh.id
+            );
+            issue(issues, line, IssueLevel::Error, msg);
+        }
+        let whole = r.p.get("n").map(|v| (whole_number(v), v.clone()));
+        if let Some((None, v)) = &whole {
+            let msg = format!(
+                "n={v} in a row of {}: the number a list=num row shows, a whole number such as n=5",
+                sh.id
+            );
+            issue(issues, line, IssueLevel::Error, msg);
+        }
+        // list=num rows count on through the card, across dividers and other rows; n= sets the count
+        if list == Some("num") {
+            n = match whole {
+                Some((Some(k), _)) => k,
+                _ => n + 1.0,
+            };
+            r.mark = Some(format!("{}.", num_str(n)));
+        }
         // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
-        r.y = y;
-        r.h = if r.kind == RowKind::Rule {
-            num(r.p.get("h").map(String::as_str), 6.0)
+        if r.kind == RowKind::Rule {
+            r.y = y;
+            r.h = num(r.p.get("h").map(String::as_str), 6.0);
         } else {
-            let size = num(row_style(look, r).get("size").map(String::as_str), 10.0);
-            num(r.p.get("h").map(String::as_str), round(size * 1.4))
-        };
+            // a row wider than its room wraps at its spaces, the value (the second text) keeping the first line's right end
+            let lh = round(num(row_style(look, r).get("size").map(String::as_str), 10.0) * 1.4);
+            let t = row_text(look, r);
+            let value = r
+                .cells
+                .get(1)
+                .map_or(0.0, |v| row_measure(look, r, v, true) + 8.0);
+            let room = sh.w - CARD_PAD * 2.0 - list_gutter(look, r) - value;
+            let lines = if !t.is_empty() && row_measure(look, r, &t, false) > room {
+                wrap_lines(&t, js::max(room, 1.0), |x: &str| {
+                    row_measure(look, r, x, false)
+                })
+            } else {
+                vec![t]
+            };
+            let count = lines.len() as f64;
+            if lines.len() > 1 {
+                r.lines = Some(lines);
+                r.lh = Some(lh);
+            }
+            r.y = y;
+            r.h = num(r.p.get("h").map(String::as_str), lh * count);
+        }
         y += r.h;
         if let Some(id) = &r.id {
             if seen.contains(id) {
@@ -2049,6 +2197,7 @@ impl Builder {
         let mut text: Option<String> = None;
         let mut at: Option<Pt> = None;
         let mut size: Option<(f64, f64)> = None;
+        let mut auto_h = false;
         let mut over = Props::new();
         let mut rows: Vec<Row> = Vec::new();
         while i < toks.len() {
@@ -2066,6 +2215,9 @@ impl Builder {
                     p: Props::new(),
                     y: 0.0,
                     h: 0.0,
+                    lines: None,
+                    lh: None,
+                    mark: None,
                 });
                 i += 1;
                 continue;
@@ -2130,10 +2282,12 @@ impl Builder {
                     }
                 }
                 TokKind::Word
-                    if re(&SIZE, r"^[0-9]+(\.[0-9]+)?x[0-9]+(\.[0-9]+)?$").is_match(&t.v) =>
+                    if re(&SIZE, r"^[0-9]+(\.[0-9]+)?x([0-9]+(\.[0-9]+)?|auto)$").is_match(&t.v) =>
                 {
-                    let mut it = t.v.split('x').map(to_number);
-                    size = Some((it.next().unwrap(), it.next().unwrap()));
+                    // WxAuto: a card's height follows its rows
+                    let (w, h) = t.v.split_once('x').unwrap();
+                    auto_h = h == "auto";
+                    size = Some((to_number(w), if auto_h { 0.0 } else { to_number(h) }));
                 }
                 TokKind::Word => self.err(
                     line,
@@ -2166,7 +2320,7 @@ impl Builder {
         if style.kind == Kind::Text {
             self.text_element(line, id, style_name, p, text, at);
         } else {
-            self.shape_element(line, id, style_name, p, over, text, at, size, rows);
+            self.shape_element(line, id, style_name, p, over, text, at, size, auto_h, rows);
         }
     }
 
@@ -2357,15 +2511,20 @@ impl Builder {
         text: Option<String>,
         at: Option<Pt>,
         mut size: Option<(f64, f64)>,
+        mut auto_h: bool,
         rows: Vec<Row>,
     ) {
         static SIZE: OnceLock<Regex> = OnceLock::new();
         if size.is_none()
             && let Some(ps) = p.get("size").filter(|s| !s.is_empty())
             && let Some(m) =
-                re(&SIZE, r"^([0-9]+(?:\.[0-9]+)?)x([0-9]+(?:\.[0-9]+)?)$").captures(ps)
+                re(&SIZE, r"^([0-9]+(?:\.[0-9]+)?)x([0-9]+(?:\.[0-9]+)?|auto)$").captures(ps)
         {
-            size = Some((to_number(&m[1]), to_number(&m[2])));
+            auto_h = &m[2] == "auto";
+            size = Some((
+                to_number(&m[1]),
+                if auto_h { 0.0 } else { to_number(&m[2]) },
+            ));
         }
         let size0 = size;
         let size = size.unwrap_or((120.0, 48.0));
@@ -2385,6 +2544,7 @@ impl Builder {
             rows: None,
             cols: None,
             head_h: None,
+            auto_h: false,
             poly: None,
             p,
         };
@@ -2425,6 +2585,16 @@ impl Builder {
             }
             let look = self.look.clone();
             layout_card(&mut sh, rows, &look, &mut self.issues, line);
+            if auto_h {
+                sh.h = card_height(&sh);
+                sh.auto_h = true;
+            }
+        }
+        // a table and a legend already take their height from what is in them; nothing else has rows to grow to
+        if auto_h && !sh.auto_h && sh.shape != "table" && sh.shape != "legend" {
+            let w = num_str(size.0);
+            self.err(line, format!("{w}xauto: an auto height is for a card, a box with rows (| \"text\") that it grows to fit; give {} a height, e.g. {w}x64", sh.id));
+            sh.h = 48.0;
         }
         if sh.shape == "legend" {
             self.legend(line, &mut sh, &over, size0.is_some());
@@ -2918,12 +3088,17 @@ impl<'s> Resolver<'s> {
                 .and_then(|rows| rows.iter().find(|q| q.id.as_deref() == Some(row)))
         });
         match r {
+            // a wrapped card row is met level with its first line, beside the words it begins with
             Some(r) => (
                 Rect {
                     x: s.x,
                     y: r.y,
                     w: s.w,
-                    h: r.h,
+                    h: if r.lines.is_some() {
+                        r.lh.unwrap()
+                    } else {
+                        r.h
+                    },
                 },
                 None,
             ),

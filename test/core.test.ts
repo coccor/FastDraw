@@ -1021,6 +1021,8 @@ test('cards: a row wider than the card wraps at its spaces, and the card grows t
   // auto height is for cards; a plain box with it is an error that names the fix
   assert.ok(buildScene('a: node "A" at 40,40 200xauto\n', null).issues.some((i) => i.level === 'error' && /200xauto: an auto height is for a card/.test(i.msg)));
   assert.equal(scene('a: node at 40,40 size=200xauto\n  | "x"\n').shapes[0].autoH, true, 'size= takes auto too');
+  // a legend and a table already size their height, so auto is no mistake there
+  assert.ok(!buildScene('legend at 40,40 300xauto node="Service"\nt: table "T" at 40,200 200xauto\n  | "a" "b"\n', null).issues.some((i) => i.level === 'error'));
   // two auto cards side by side line up by their tops; their middles follow their rows and are not hinted
   assert.ok(!check(scene('a: node at 40,40 200xauto\n  | "x"\nb: node at 260,40 200xauto\n  | "x"\n  | "y"\n  | "z"\n')).some((i) => /vertical centres/.test(i.msg)));
 });

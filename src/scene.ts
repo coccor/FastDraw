@@ -767,8 +767,8 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       layoutCard(sh, rows, look, (m) => err(st.line, m));
       if (autoH) { sh.h = cardHeight(look, sh); sh.autoH = true; }
     }
-    // a table already takes its height from its rows; nothing else has rows to grow to
-    if (autoH && !sh.autoH && sh.shape !== 'table') { err(st.line, `${size!.w}xauto: an auto height is for a card, a box with rows (| "text") that it grows to fit; give ${sh.id} a height, e.g. ${size!.w}x64`); sh.h = 48; }
+    // a table and a legend already take their height from what is in them; nothing else has rows to grow to
+    if (autoH && !sh.autoH && sh.shape !== 'table' && sh.shape !== 'legend') { err(st.line, `${size!.w}xauto: an auto height is for a card, a box with rows (| "text") that it grows to fit; give ${sh.id} a height, e.g. ${size!.w}x64`); sh.h = 48; }
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry
       const adhoc = (k: string) => /^(swatch|dot|line|box|ring|dash)\.(.+)$/.exec(k);

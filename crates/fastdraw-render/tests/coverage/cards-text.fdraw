@@ -1,0 +1,21 @@
+// Wrapping card rows, list rows (list=num, list=dot, n=, list.color=) and auto-height cards (Wxauto, size=Wxauto)
+steps: node "Checkout, step by step" kicker="The path people get wrong" at 40,40 300xauto
+  | list=num list.color=accent "The {bold:Web app} sends checkout to the {bold:API Gateway}, never straight to Cart or Order."
+  | list=num list.color=accent r2 "{bold:Order} saves it in its Postgres and publishes {muted:order placed} to Kafka." "4"
+  | ---
+  | style=code "From here on: Kafka events, not calls"
+  | list=num n=9 "Nine"
+  | list=num "Ten, which wraps because the card is narrow enough to need a second line for it"
+  | list=dot "A bullet that also runs long enough to wrap onto a second line in this card"
+  | style=small caps=1 "a caps row that is long enough to wrap onto another line here"
+  | n=3 "n= on a plain row does nothing"
+own: node "Who owns which data" at 360,40 size=220xauto tag.br="v2"
+  | list=dot list.color=#4a7c59 "User, Catalog and Order each have their own Postgres."
+  | "averyveryveryverylongwordthatcannotwrapatallinthiscard"
+x: node "X" at 640,40
+steps.r2 -> x
+legend at 40,400 300xauto node="Service" title="Reading the diagram"
+bad1: node "Plain" at 640,200 160xauto
+bad2: node at 640,300 160xauto
+  | list=star "x"
+  | list=num n=two "y"
