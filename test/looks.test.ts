@@ -54,8 +54,11 @@ test('the type styles are not named body or quote, so a fetch(url, {body: json})
 
 test('every text style of a look is a brace name, the new type styles and a team look\'s own h2 too', () => {
   const run = (l: ReturnType<typeof defaultLook>, t: string) => splitRuns(l, t).some((r) => r.p);
-  for (const t of ['{h2: x}', '{H2: x}', '{paragraph: x}', '{pullquote: x}']) assert.ok(run(defaultLook(), t), t);
+  for (const [n, l] of looks()) for (const [s, st] of l.styles) if (st.kind === 'text')
+    for (const k of [s, s.toUpperCase()]) assert.ok(run(l, `{${k}: x}`), `${n} {${k}: x}`);
   assert.ok(run(parseLook('style h2 text size=20\n'), 'a {h2: Payments} gateway'));
+  // a doubled brace keeps the braces, for a text that means them
+  assert.deepEqual(splitRuns(defaultLook(), '{{h2: x}'), [{ t: '{h2: x}', esc: true }]);
 });
 
 test("the skill's version check asks for a fastdraw that is on npm, by a word the guide has", () => {
