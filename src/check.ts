@@ -2,7 +2,7 @@
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
 import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight } from './scene.ts';
-import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
+import { needsRuns, runsWidth, plainText, runProps, splitRuns } from './runs.ts';
 import { segHits } from './router.ts';
 import { nearProp } from './props.ts';
 import { iconBox, tagLayout, textBlock, legible, solidChip, tagWidth } from './render.ts';
@@ -124,6 +124,18 @@ export function check(sc: Scene): Issue[] {
     }
   };
   for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
+  // **words with no closing ** draws its stars as written: likely a slip (a bold that was never closed)
+  for (const el of [...sc.texts, ...sc.shapes]) {
+    const texts = [el.text, el.p.sub, ...('rows' in el && el.rows ? el.rows.flatMap((r) => r.cells) : [])];
+    for (const t of texts) {
+      if (!t?.includes('**')) continue;
+      // stars written with a backslash are meant as stars
+      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})/gu)]))[0];
+      if (!m) continue;
+      hint(el.line, `"**" in ${el.id} opens bold that is never closed, so the stars are drawn as written ("${m[1]}"): put "**" after the words too`);
+      break;
+    }
+  }
   // a property FastDraw does not read is drawn as nothing; one that is a letter or two from a known key is likely a
   // slip (colour=, titel.size=). The look's own keys and a legend's entries are not properties of the element.
   const LEGEND_KEY = /^(swatch|dot|line|box|ring|dash|like)\./;

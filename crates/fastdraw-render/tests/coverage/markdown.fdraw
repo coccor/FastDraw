@@ -1,0 +1,21 @@
+canvas 960x720
+text "The **Web app** sends an *italic* word, ***both*** and `charge_card()`" at 40,40
+text "Left as written: 0..* and 1..*, src/*.ts, lib/*.js, a * b * c, 2*3*4, f(*args, **kwargs), */5 * * * *, user_id" at 40,64 style=small
+text "Escaped: \\*not italic\\* and \\`not code\\`, an empty pair `` and **** and an **unclosed one" at 40,88
+text "In braces: {muted: a *quiet* aside}, {serif: *real italic*}, {{bold: escaped} then **bold**, {x: **not} across**" at 40,112
+text "Anchored in the middle: *slanted* then plain" at 480,136 anchor=middle
+text "Anchored at the end: plain then *slanted*" at 920,160 anchor=end
+text "A payment that *fails is retried three times, a minute apart, and then* the **order is cancelled and the customer** gets an email from `notify-service send` and *see src/ or lib/ for the code*." at 40,190 width=300
+text "*Every order is paid for before it is packed.*" at 400,190 width=180 style=note
+a: node "**Orders** *API*" at 40,320 200x72 sub="`POST /orders` *async*"
+b: node "Card with rows" at 280,320 280xauto kicker="*not* **marked** here"
+  | "A row with **bold**, *italic* and `code` that wraps because it is *long enough to need a second line* here."
+  | list=num "{badge: 9} *Rejected* {muted:· with **reason**}"
+  | style=code "run_*job*"
+  | ---
+  | "Value at the end" "*42*"
+t: table "Users" at 600,320 280x120
+  | id "`uuid`" "*primary*"
+  | name "**text**" "not *null"
+legend at 40,560
+  node="**Bold** *legend* entry"

@@ -2,6 +2,7 @@
 //
 //   "Rejected{muted: · invalid, with reason}"    the part in braces in the look's muted colour
 //   "{status: 9} Rejected"                       a chip: the text style `status` has chip=, so it draws a box
+//   "The **Web app** sends *async* `POST /x`"     Markdown: bold, italic and code (mono) runs, below
 //
 // The name before the colon is a text style of the look, a colour of the look (muted and soft are also regular
 // weight), or bold, mono, sans or serif. One space after the colon is not part of the run. A doubled opening brace
@@ -40,30 +41,116 @@ function propsOf(look: Look, name: string): Props | null {
   return null;
 }
 
-// The text split into its runs: plain stretches have no p.
+// ---- Markdown: **bold**, *italic*, ***bold italic*** and `code` -------------------------------------------------
+// Marks work in the plain words of a text and inside a run's braces, never across a brace, and they do not nest: the
+// words between two marks are drawn as written. A mark opens before a word (no letter or digit just before it, no
+// space just after) and closes after one (no space or slash just before it, no letter or digit just after), so
+// 0..*, src/*.ts, lib/*.js, a * b, 2*3*4 and *args, **kwargs stay as they are. A backslash before * or ` writes it
+// as it is; in a .fdraw string that backslash is written twice ("\\*"). Positions count code points, so the Rust
+// renderer, which counts chars, finds the same marks.
+export type MdSpan = { open: number; close: number; n: number; code: boolean }; // n: the mark's length; close: where the closing mark starts
+
+const isWordChar = (ch: string | undefined) => ch !== undefined && /[\p{Alphabetic}\p{N}]/u.test(ch);
+const isSpace = (ch: string | undefined) => ch === ' ' || ch === '\t';
+
+// The marked spans of c[from, to), in order. One pass finds the marks, a second pairs them, so a line of marks that
+// never close takes no longer than any other (a file is untrusted on the Worker).
+export function mdSpans(c: string[], from = 0, to = c.length): MdSpan[] {
+  type Tok = { at: number; n: number; tick: boolean; open: boolean; close: boolean };
+  const toks: Tok[] = [];
+  for (let i = from; i < to;) {
+    const ch = c[i];
+    if (ch === '\\' && i + 1 < to && (c[i + 1] === '*' || c[i + 1] === '`')) { i += 2; continue; }
+    if (ch === '`') { toks.push({ at: i, n: 1, tick: true, open: true, close: true }); i++; continue; }
+    if (ch === '*') {
+      let k = i;
+      while (k < to && c[k] === '*') k++;
+      const n = k - i, before = i > from ? c[i - 1] : undefined, after = k < to ? c[k] : undefined;
+      toks.push({ at: i, n, tick: false, open: n <= 3 && !isWordChar(before) && after !== undefined && !isSpace(after),
+        close: n <= 3 && before !== undefined && !isSpace(before) && before !== '/' && !isWordChar(after) });
+      i = k;
+      continue;
+    }
+    i++;
+  }
+  // next[j]: the first token after j that closes what token j opens
+  const next = new Array<number>(toks.length).fill(-1);
+  const last = new Map<string, number>();
+  for (let j = toks.length - 1; j >= 0; j--) {
+    const t = toks[j], key = t.tick ? '`' : String(t.n);
+    next[j] = last.get(key) ?? -1;
+    if (t.close) last.set(key, j);
+  }
+  const out: MdSpan[] = [];
+  for (let j = 0; j < toks.length;) {
+    const t = toks[j], k = next[j];
+    if (!t.open || k < 0) { j++; continue; }
+    // an empty pair (`` or ****) is drawn as written
+    if (toks[k].at === t.at + t.n) { j = k + 1; continue; }
+    out.push({ open: t.at, close: toks[k].at, n: t.n, code: t.tick });
+    j = k + 1;
+  }
+  return out;
+}
+
+const MD_PROPS: Record<number, Props> = { 1: { italic: '1' }, 2: { weight: '600' }, 3: { weight: '600', italic: '1' } };
+const unescapeMd = (s: string) => s.replace(/\\([*`])/g, '$1');
+
+// A stretch with its Markdown marks made into runs. base: the run's own properties, under the marks'.
+function mdRuns(s: string, base?: Props): Run[] {
+  if (!/[*`\\]/.test(s)) return [base ? { t: s, p: base } : { t: s }];
+  const c = Array.from(s), out: Run[] = [];
+  const plain = (a: number, b: number) => {
+    if (b <= a) return;
+    const raw = c.slice(a, b).join(''), t = unescapeMd(raw);
+    out.push(base ? { t, p: base } : t !== raw ? { t, esc: true } : { t });
+  };
+  let last = 0;
+  for (const span of mdSpans(c)) {
+    plain(last, span.open);
+    const inner = c.slice(span.open + span.n, span.close).join('');
+    out.push({ t: span.code ? inner : unescapeMd(inner), p: { ...base, ...(span.code ? { font: 'mono' } : MD_PROPS[span.n]) } });
+    last = span.close + span.n;
+  }
+  plain(last, c.length);
+  return out;
+}
+
+// The text split into its runs: plain stretches have no p. A brace with a name that is no run stays as written, and
+// Markdown does not reach into it or across it.
 export function splitRuns(look: Look, text: string): Run[] {
   const out: Run[] = [];
   let last = 0;
+  const plain = (to: number) => { if (to > last) out.push(...mdRuns(text.slice(last, to))); };
   for (const m of text.matchAll(RUN)) {
-    const p = runProps(look, m[1]);
-    if (!p) continue;
-    if (m.index! > 0 && text[m.index! - 1] === '{') {
+    const at = m.index!, p = runProps(look, m[1]);
+    if (p && at > 0 && text[at - 1] === '{') {
       // {{name: words}: the doubled brace is the escape, and the run's shape is drawn as written with one brace
-      out.push({ t: text.slice(last, m.index! - 1) + m[0], esc: true });
-      last = m.index! + m[0].length;
-      continue;
+      plain(at - 1);
+      out.push({ t: m[0], esc: true });
+    } else if (p) {
+      plain(at);
+      out.push(...(p.chip && p.chip !== 'none' ? [{ t: m[2], p }] : mdRuns(m[2], p)));
+    } else {
+      plain(at);
+      out.push({ t: m[0] });
     }
-    if (m.index! > last) out.push({ t: text.slice(last, m.index) });
-    out.push({ t: m[2], p });
-    last = m.index! + m[0].length;
+    last = at + m[0].length;
   }
-  if (last < text.length) out.push({ t: text.slice(last) });
-  return out;
+  plain(text.length);
+  // plain stretches next to each other are one: the words before an escaped run join it, as they always have
+  const merged: Run[] = [];
+  for (const r of out) {
+    const prev = merged[merged.length - 1];
+    if (prev && !prev.p && !r.p && !prev.esc) merged[merged.length - 1] = r.esc ? { t: prev.t + r.t, esc: true } : { t: prev.t + r.t };
+    else merged.push(r);
+  }
+  return merged;
 }
 
 // The words as a reader sees them: the runs' text without the braces and names (chips keep their text).
 export function plainText(look: Look, text: string): string {
-  if (!text.includes('{')) return text;
+  if (!/[{*`\\]/.test(text)) return text;
   return splitRuns(look, text).map((r) => (r.p?.caps === '1' ? r.t.toUpperCase() : r.t)).join('');
 }
 
@@ -120,7 +207,7 @@ export function layoutRuns(look: Look, runs: Run[], base: RunBase): { placed: Pl
 // Whether a line of text needs the run drawing: it has a run, or its own style is a chip.
 export function needsRuns(look: Look, text: string, own?: Props): boolean {
   if (own?.chip && own.chip !== 'none') return true;
-  return text.includes('{') && splitRuns(look, text).some((r) => r.p || r.esc);
+  return /[{*`\\]/.test(text) && splitRuns(look, text).some((r) => r.p || r.esc);
 }
 
 // How wide a line is when drawn with its runs.

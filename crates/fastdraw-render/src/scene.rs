@@ -18,7 +18,7 @@ use crate::look::{
 };
 use crate::parse::{Stmt, TokKind, parse_statements};
 use crate::router::{Pt, Rect, crosses, route_around};
-use crate::runs::{RunBase, needs_runs, runs_width};
+use crate::runs::{MdSpan, RunBase, md_spans, needs_runs, runs_width};
 
 /// The names `m[2] in DIRS` accepts besides the four sides: the properties of Object.prototype that match
 /// `[A-Za-z_][\w-]*` (`Object.getOwnPropertyNames(Object.prototype)`).
@@ -217,13 +217,84 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
         RUN.get_or_init(|| regex::Regex::new(r"\{[A-Za-z][A-Za-z0-9_-]*: ?[^{}]*\}").unwrap());
     let mut out = Vec::new();
     for line in text.split('\n') {
-        let kept = run.replace_all(line, |c: &regex::Captures| c[0].replace(' ', "\u{0}"));
-        let words: Vec<String> = kept.split(' ').map(|w| w.replace('\u{0}', " ")).collect();
+        // in chars: a line never breaks inside braces; it may break inside a Markdown span, which then closes at
+        // the end of the line and opens again at the start of the next (wrapLines)
+        let c: Vec<char> = line.chars().collect();
+        let mut ci = vec![0usize; line.len() + 1];
+        for (k, (b, _)) in line.char_indices().enumerate() {
+            ci[b] = k;
+        }
+        ci[line.len()] = c.len();
+        let braces: Vec<(usize, usize)> = run
+            .find_iter(line)
+            .map(|m| (ci[m.start()], ci[m.end()]))
+            .collect();
+        let mut spans: Vec<MdSpan> = Vec::new();
+        let mut from = 0;
+        for &(a, b) in braces.iter().chain(std::iter::once(&(c.len(), c.len()))) {
+            spans.extend(md_spans(&c, from, a));
+            from = b;
+        }
+        // the span whose words reach past pos: the last one opened before it
+        let span_at = |pos: usize| -> Option<MdSpan> {
+            let f = spans.partition_point(|sp| sp.open < pos);
+            if f == 0 { None } else { Some(spans[f - 1]) }
+        };
+        let mark = |sp: &MdSpan| {
+            if sp.code {
+                "`".to_string()
+            } else {
+                "*".repeat(sp.n)
+            }
+        };
+        let mut words: Vec<(usize, usize)> = Vec::new();
+        let (mut start, mut bi) = (0usize, 0usize);
+        for k in 0..=c.len() {
+            if k < c.len() && c[k] != ' ' {
+                continue;
+            }
+            while bi < braces.len() && braces[bi].1 <= k {
+                bi += 1;
+            }
+            if k < c.len() && bi < braces.len() && braces[bi].0 < k {
+                continue;
+            }
+            // a closing star after a slash is no closing mark (lib/*), so the line does not break after a slash in a span
+            if k < c.len()
+                && let Some(sp) = span_at(k)
+                && !sp.code
+                && k < sp.close
+                && k > 0
+                && c[k - 1] == '/'
+            {
+                continue;
+            }
+            words.push((start, k));
+            start = k + 1;
+        }
+        let seg = |i: usize, n: usize| -> String {
+            let (s, e) = (words[i].0, words[i + n - 1].1);
+            let mut t = String::new();
+            if let Some(a) = span_at(s)
+                && a.open + a.n <= s
+                && s < a.close
+            {
+                t += &mark(&a);
+            }
+            t.extend(&c[s..e]);
+            if let Some(b) = span_at(e)
+                && b.open + b.n < e
+                && e < b.close
+            {
+                t += &mark(&b);
+            }
+            t
+        };
         // each line takes its first word and then as many more as fit, found by doubling and then halving: the
         // same lines as adding one word at a time, without measuring a long line again for every word (wrapLines)
         let mut i = 0;
         while i < words.len() {
-            let fits = |k: usize| measure(&words[i..i + k].join(" ")) <= w;
+            let fits = |k: usize| measure(&seg(i, k)) <= w;
             let (mut lo, mut hi, mut step) = (1usize, 0usize, 1usize);
             while i + lo < words.len() {
                 let k = (lo + step).min(words.len() - i);
@@ -243,7 +314,7 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
                     hi = mid;
                 }
             }
-            out.push(words[i..i + lo].join(" "));
+            out.push(seg(i, lo));
             i += lo;
         }
     }

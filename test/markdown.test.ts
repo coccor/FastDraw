@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultLook } from '../src/look.ts';
+import { splitRuns, plainText, needsRuns } from '../src/runs.ts';
+import { buildScene, wrapLines } from '../src/scene.ts';
+import { renderSvg } from '../src/render.ts';
+import { check } from '../src/check.ts';
+
+const look = defaultLook();
+// each run as its text, with the properties Markdown sets
+const runs = (t: string) => splitRuns(look, t).map((r) => [r.t, ...['weight', 'italic', 'font', 'color'].filter((k) => r.p?.[k] !== undefined).map((k) => `${k}=${r.p![k]}`)].join(' '));
+
+test('Markdown: **bold**, *italic*, ***both*** and `code` are runs', () => {
+  assert.deepEqual(runs('The **Web app** sends'), ['The ', 'Web app weight=600', ' sends']);
+  assert.deepEqual(runs('an *italic* word'), ['an ', 'italic italic=1', ' word']);
+  assert.deepEqual(runs('***both*** here'), ['both weight=600 italic=1', ' here']);
+  assert.deepEqual(runs('call `charge_card()` now'), ['call ', 'charge_card() font=mono', ' now']);
+  assert.deepEqual(runs('*really.*'), ['really. italic=1']);
+  // the words in a code span are drawn as written, stars and all
+  assert.deepEqual(runs('`a *b* c`'), ['a *b* c font=mono']);
+  assert.equal(plainText(look, 'The **Web app** sends `x` *now*'), 'The Web app sends x now');
+});
+
+test('Markdown: stars that are not around words stay as written', () => {
+  for (const t of ['0..* and 1..*', 'src/*.ts, lib/*.js', '*.ts and *.js', 'a * b * c', '2*3*4', 'def f(*args, **kwargs)', '*/5 * * * *', 'order.* topics', 'src/**/*.ts', 'user_id', '**unclosed bold', '`` and ****', 'one ` tick']) {
+    assert.deepEqual(splitRuns(look, t), [{ t }], t);
+    assert.equal(needsRuns(look, t), false, t);
+  }
+});
+
+test('Markdown: a backslash keeps a star or backtick as written', () => {
+  // the text as the file gives it, once the string's own escapes are read: "\\*not\\*" in the file
+  assert.deepEqual(splitRuns(look, '\\*not italic\\* and \\`not code\\`'), [{ t: '*not italic* and `not code`', esc: true }]);
+  assert.equal(needsRuns(look, '\\*x\\*'), true);
+  const svg = renderSvg(buildScene('text "a \\\\*b\\\\* c" at 40,40', null));
+  assert.match(svg, />a \*b\* c</);
+});
+
+test('Markdown: marks work inside braces, never across them, and braces keep working', () => {
+  assert.deepEqual(runs('{muted: a *quiet* aside} after'), ['a  weight=400 color=muted', 'quiet weight=400 italic=1 color=muted', ' aside weight=400 color=muted', ' after']);
+  // a brace that is no run stays as written, and a mark does not pair across it
+  assert.deepEqual(runs('a {x: **y} b**'), ['a {x: **y} b**']);
+  assert.deepEqual(runs('**a {muted: b} c**'), ['**a ', 'b weight=400 color=muted', ' c**']);
+  // the doubled brace still writes a run's shape, joined to the words before it as it always was
+  assert.deepEqual(splitRuns(look, 'see {{bold: x} and **y**'), [{ t: 'see {bold: x}', esc: true }, { t: ' and ' }, { t: 'y', p: { weight: '600' } }]);
+  // a chip's words are drawn as written
+  assert.deepEqual(runs('{badge: *9*}'), ['*9* weight=600 font=mono color=ink']);
+});
+
+test('Markdown: a wrapped line may break inside a span; the span closes and opens again', () => {
+  const m = (s: string) => s.length * 6;
+  assert.deepEqual(wrapLines('A payment that *fails is retried three times* and **the order is cancelled** for `good and all`.', 120, m),
+    ['A payment that', '*fails is retried*', '*three times* and', '**the order is**', '**cancelled** for', '`good and all`.']);
+  // a closing star after a slash closes nothing (lib/*), so a span does not break after a slash
+  assert.deepEqual(wrapLines('*see src/ for details*', 60, m), ['*see*', '*src/ for*', '*details*']);
+  // each wrapped line draws its words in the span's style, with no stars left over
+  const svg = renderSvg(buildScene('text "A *slanted sentence that wraps over several lines of the box*" at 40,40 width=120', null));
+  assert.doesNotMatch(svg, /\*/);
+  assert.ok((svg.match(/font-style="italic"/g) ?? []).length >= 3);
+});
+
+test('Markdown is drawn in boxes, second lines, card rows and table cells', () => {
+  const svg = renderSvg(buildScene([
+    'a: node "**Orders** API" at 40,40 200x72 sub="`POST /orders`"',
+    'b: node "Card" at 280,40 240xauto',
+    '  | "A row with *italic* words"',
+    't: table "Users" at 560,40 200x80',
+    '  | id "`uuid`"',
+  ].join('\n'), null));
+  assert.match(svg, /<tspan [^>]*font-weight="600"[^>]*>Orders<\/tspan>/);
+  assert.match(svg, /<tspan font-family="'Geist Mono'[^>]*>POST \/orders<\/tspan>/);
+  assert.match(svg, /<tspan [^>]*font-style="italic"[^>]*>italic<\/tspan>/);
+  assert.match(svg, /<tspan font-family="'Geist Mono'[^>]*>uuid<\/tspan>/);
+  assert.doesNotMatch(svg, /\*\*|`/);
+});
+
+test('check: a ** that never closes is a hint; written with a backslash, it is not', () => {
+  const hints = (src: string) => check(buildScene(src, null)).filter((i) => /never closed/.test(i.msg)).map((i) => i.msg);
+  assert.match(hints('t: text "The **Web app sends" at 40,40')[0]!, /"\*\*" in t opens bold that is never closed, so the stars are drawn as written \("\*\*Web app sends"\)/);
+  assert.equal(hints('a: node "**Orders" at 40,40\n  | "fine"').length, 1);
+  assert.deepEqual(hints('t: text "The **Web app** sends, \\\\**kept\\\\** and src/**/*.ts" at 40,40'), []);
+});
+
+test('Markdown on a huge line of marks that never close takes no longer than plain text', () => {
+  // timed against the same work on a line as long with no marks, so a busy machine slows both alike
+  const time = (t: string) => {
+    const start = performance.now();
+    splitRuns(look, t);
+    wrapLines(t, 300, (s) => s.length * 6);
+    return performance.now() - start;
+  };
+  const marks = '*a '.repeat(100000) + '**b '.repeat(100000), plain = 'xa '.repeat(100000) + 'xxb '.repeat(100000);
+  assert.equal(splitRuns(look, marks).length, 1);
+  const tm = time(marks), tp = time(plain);
+  // pairing marks one by one against every later mark would take minutes here; one pass takes about as long as plain text
+  assert.ok(tm < tp * 4 + 200, `${Math.round(tm)} ms with marks, ${Math.round(tp)} ms without`);
+});
