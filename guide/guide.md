@@ -327,7 +327,7 @@ Some parts of a diagram have no style of their own. Draw them this way:
 - **A zone caption set into the zone's border:** `title.dy=-8` on the zone, with `title.align=left` for the corner.
 - **A tier or a group (public internet, our platform, third parties):** a `zone` around its boxes, its name in caps as the caption (`title.align=left title.caps=1`), 32pt from its top to the first box inside. Lines cross a zone's border freely.
 - **A part inside another (a service's own database):** a smaller box drawn inside the bigger one, after it in the file; give the bigger one room for both. `check` treats a box wholly inside another as nested, not overlapping.
-- **A paragraph or callout beside the drawing:** a `text` with `width=` and `style=note`, so its words wrap.
+- **A paragraph beside the drawing:** a `text` with `width=` and `style=paragraph` (no style if your look has no `paragraph`), so its words wrap; `style=note` for an aside about one part, with a leader to it.
 - **A sequence fragment (alt, opt, loop):** a `zone` for the frame, a 40x16 `rect` with `fill=paper title.font=mono title.size=8 title.weight=500` for the operator tab (56 wide for a word of six letters or more, such as `critical`), the guard as `small` text, and a `--` divider with `dash=4,3 layer=back`. Give the lifelines `layer=back` too, so `check` does not report them passing through the tab.
 - **Start and end states:** a 12x12 `ellipse` with `fill=ink`; for the end, a 16x16 ring (`fill=none stroke=ink`) with a 10x10 dot in it, both `overlap=ok`.
 - **Tree and org chart lines:** `parent.bottom@0.5 -- child.top route=ortho`, so the lines share a trunk instead of fanning out.
@@ -350,7 +350,7 @@ Shapes whose style is marked "drawn behind everything" (zones) come first, then 
 
 ### Title
 
-A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower.
+A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. Headings further down are `h2` (a section), `h3` (a group, column or card) and `h4` (the smallest, over a list); running text is `paragraph` and a pull quote `pullquote`. A look of your own or from GitHub, and the built-in look of a fastdraw 0.9 or older, may lack these: `fastdraw sizes <look>` shows its styles, and a heading is then `h1` with `size=`, a paragraph a `text` with no style, a pull quote `note`.
 
 ### Plain lines
 

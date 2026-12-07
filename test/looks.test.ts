@@ -7,6 +7,7 @@ import { parseStatements } from '../src/parse.ts';
 import { buildScene } from '../src/scene.ts';
 import { renderSvg } from '../src/render.ts';
 import { check } from '../src/check.ts';
+import { splitRuns } from '../src/runs.ts';
 import { parseLook, color } from '../src/look.ts';
 // @ts-expect-error a plain JS tool
 import { generate } from '../tools/bundle-looks.mjs';
@@ -32,6 +33,45 @@ test('every look defines the same styles, so switching looks never drops one to 
   }
   // and a style keeps its kind across looks, so a box stays a box
   for (const s of all) assert.equal(new Set(looks().map(([, l]) => l.styles.get(s)!.kind)).size, 1, s);
+});
+
+test('every look has the common type styles, headings getting smaller from h1 to h4', () => {
+  const body = 't: text "Title" at 40,40 style=h1\ntext "Section" at 40,80 style=h2\ntext "Group" at 40,110 style=h3\n' +
+    'text "List" at 40,130 style=h4\ntext "A sentence that wraps." at 40,150 width=200 style=paragraph\ntext "Quoted." at 40,200 style=pullquote\n';
+  for (const [name, l] of looks()) {
+    for (const s of ['h2', 'h3', 'h4', 'paragraph', 'pullquote']) assert.equal(l.styles.get(s)?.kind, 'text', `${name} ${s}`);
+    const size = (s: string) => Number(l.styles.get(s)!.props.size);
+    assert.ok(size('h1') > size('h2') && size('h2') > size('h3') && size('h3') > size('h4'), name);
+    const sc = name === 'built-in' ? buildScene(body, null) : buildScene(`look ${name}\n${body}`, null);
+    assert.deepEqual(sc.issues.filter((i) => i.level === 'error'), [], name);
+  }
+});
+
+test('the type styles are not named body or quote, so a fetch(url, {body: json}) already in a diagram draws as before', () => {
+  // every text style is also a name for words in braces; these are the names most likely to be in code
+  for (const [name, l] of looks()) for (const t of ['fetch(url, {body: json})', '{quote: "x"}', 'POST {BODY: Order}'])
+    assert.deepEqual(splitRuns(l, t), [{ t }], `${name}: ${t}`);});
+
+test('every text style of a look is a brace name, the new type styles and a team look\'s own h2 too', () => {
+  const run = (l: ReturnType<typeof defaultLook>, t: string) => splitRuns(l, t).some((r) => r.p);
+  for (const [n, l] of looks()) for (const [s, st] of l.styles) if (st.kind === 'text')
+    for (const k of [s, s.toUpperCase()]) assert.ok(run(l, `{${k}: x}`), `${n} {${k}: x}`);
+  assert.ok(run(parseLook('style h2 text size=20\n'), 'a {h2: Payments} gateway'));
+  // a doubled brace keeps the braces, for a text that means them
+  assert.deepEqual(splitRuns(defaultLook(), '{{h2: x}'), [{ t: '{h2: x}', esc: true }]);
+});
+
+test("the skill's version check asks for a fastdraw that is on npm, by a word the guide has", () => {
+  const skill0 = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
+  // newer than 0.9 while package.json is 0.9.0 asks for a fastdraw no one can install; 0.9 reads as 0.9.0
+  const need = skill0.match(/needs a FastDraw newer than (\d+(?:\.\d+)+)\./)![1].split('.').map(Number);
+  const have = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version.split('.').map(Number);
+  const older = (a: number[], b: number[]) => { for (let k = 0; k < 3; k++) if ((a[k] ?? 0) !== (b[k] ?? 0)) return (a[k] ?? 0) < (b[k] ?? 0); return false; };
+  assert.ok(older(need, have), `newer than ${need.join('.')}, package ${have.join('.')}`);
+  const skill = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
+  const word = skill.match(/if `fastdraw guide` does not mention `([^`]+)`/)?.[1];
+  assert.ok(word, 'the skill names a word');
+  assert.ok(readFileSync(new URL('../guide/guide.md', import.meta.url), 'utf8').includes(word), word);
 });
 
 test('look <name> uses a bundled look; an unknown name or missing file is an error naming the choices', () => {

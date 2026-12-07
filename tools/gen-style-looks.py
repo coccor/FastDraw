@@ -2,6 +2,8 @@
 # listing) moved to github.com/coccor/fastdraw-looks, with their generator. Shade shares every style name with
 # the built-in look; it gives its colours, fonts and the lines that differ, the rest is common.
 #   python3 tools/gen-style-looks.py && node tools/bundle-looks.mjs
+# Out of date: looks/shade.look has been edited by hand since (security, leader, code, badge, the dark line,
+# h2 to pullquote), and running this would drop those lines. Edit looks/shade.look directly.
 import os
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'looks')
 CYL = 'path="M0,0.1 C0,-0.035 1,-0.035 1,0.1 L1,0.9 C1,1.035 0,1.035 0,0.9 Z M0,0.1 C0,0.235 1,0.235 1,0.1 C1,0.235 0,0.235 0,0.1"'
