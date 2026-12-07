@@ -1,0 +1,19 @@
+canvas 640x560
+text "Order processing" at 40,40 style=kicker
+text "How an order reaches the warehouse" at 40,76 style=h1
+text "One plain sentence saying what the diagram shows" at 40,104 style=dek
+text "Checkout" at 40,150 style=h2
+text "Payment service" at 40,182 style=h3
+text "Retries" at 40,208 style=h4
+text "A payment that fails is retried three times, a minute apart. After the third failure the order is cancelled and the customer gets an email." at 40,230 width=360 style=body
+text "Every order is paid for before it is packed." at 40,310 width=420 style=quote
+text "Note: an aside with a leader to what it is about" at 40,360 style=note
+text "LEGEND" at 40,400 style=eyebrow
+text "A legend entry or caption" at 40,420 style=caption
+text "POST /orders :8080" at 40,444 style=small
+text "charge_card()" at 40,468 style=code
+c: node "Card" at 440,140 180x170
+  | style=h3 "Payment service"
+  | style=h4 "Retries"
+  | style=body "Three times, a minute apart, then the order is cancelled."
+  | style=code "charge_card()"

@@ -34,6 +34,18 @@ test('every look defines the same styles, so switching looks never drops one to 
   for (const s of all) assert.equal(new Set(looks().map(([, l]) => l.styles.get(s)!.kind)).size, 1, s);
 });
 
+test('every look has the common type styles, headings getting smaller from h1 to h4', () => {
+  const body = 't: text "Title" at 40,40 style=h1\ntext "Section" at 40,80 style=h2\ntext "Group" at 40,110 style=h3\n' +
+    'text "List" at 40,130 style=h4\ntext "A sentence that wraps." at 40,150 width=200 style=body\ntext "Quoted." at 40,200 style=quote\n';
+  for (const [name, l] of looks()) {
+    for (const s of ['h2', 'h3', 'h4', 'body', 'quote']) assert.equal(l.styles.get(s)?.kind, 'text', `${name} ${s}`);
+    const size = (s: string) => Number(l.styles.get(s)!.props.size);
+    assert.ok(size('h1') > size('h2') && size('h2') > size('h3') && size('h3') > size('h4'), name);
+    const sc = name === 'built-in' ? buildScene(body, null) : buildScene(`look ${name}\n${body}`, null);
+    assert.deepEqual(sc.issues.filter((i) => i.level === 'error'), [], name);
+  }
+});
+
 test('look <name> uses a bundled look; an unknown name or missing file is an error naming the choices', () => {
   const body = 'a: sticky "Idea" at 40,40\nb: node "B" at 240,40\na -> b';
   for (const n of BUNDLED_LOOK_NAMES) {
