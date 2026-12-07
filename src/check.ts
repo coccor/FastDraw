@@ -124,17 +124,18 @@ export function check(sc: Scene): Issue[] {
     }
   };
   for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
-  // **words with no closing ** draws its stars as written: likely a slip (a bold that was never closed). A mark ends
-  // at its line, so each line is looked at on its own; code such as f(**kwargs) is left alone
+  // **words with no closing ** draws its stars as written: likely a slip. A mark ends at its line and does not reach
+  // past code or other marked words, so each line is looked at on its own; code such as f(**kwargs) and (a)**(b) is
+  // left alone, and **( or **[ counts only at the start of a line or after a space
   for (const el of [...sc.texts, ...sc.shapes]) {
     const texts = [el.text, el.p.sub, ...('rows' in el && el.rows ? el.rows.flatMap((r) => r.cells) : [])].flatMap((t) => t?.split('\n') ?? []);
     for (const t of texts) {
       if (!t.includes('**')) continue;
       // stars written with a backslash are meant as stars
-      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}(\[][^*]{0,24})/gu)]))
-        .find((x) => !/^\*\*[\p{Alphabetic}\p{N}_]+[),\]}]/u.test(x[1]));
+      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})|(?:^|\s)(\*\*[(\[][^*]{0,24})/gu)]))
+        .map((x) => x[1] ?? x[2]).find((x) => !/^\*\*[\p{Alphabetic}\p{N}_]+[),\]}]/u.test(x));
       if (!m) continue;
-      hint(el.line, `"**" in ${el.id} opens bold that is never closed on its line, so the stars are drawn as written ("${m[1]}"): put "**" after the words too, on the same line, or put code in backticks`);
+      hint(el.line, `"**" in ${el.id} opens bold that no "**" closes, so the stars are drawn as written ("${m}"): put "**" right after the words, on the same line and before any code or other marked words (marks do not nest); write bold around brackets inside them, (**beta**), and put code such as f(**kwargs) in backticks`);
       break;
     }
   }

@@ -47,8 +47,8 @@ function propsOf(look: Look, name: string): Props | null {
 // it, no space just after) and closes after one (no space or slash just before it, no letter or digit just after);
 // a star with punctuation on both sides does neither. A closing mark pairs with the nearest opening mark of its kind
 // since the last span, as in CommonMark. So 0..*, src/*.ts, a * b, 2*3*4, COUNT(*) and f(**kwargs) stay as they
-// are. A backslash before * or ` draws it as written and is itself dropped, wherever it is, so an escape means the
-// same on every wrapped line; in a .fdraw string it is written twice ("\\*"). Positions count code points, so the
+// are. Outside code a backslash before * or ` draws it as written and is itself dropped, so an escape means the
+// same on every wrapped line; in a .fdraw string it is written twice ("\\*"). Inside code all is drawn as written. Positions count code points, so the
 // Rust renderer, which counts chars, finds the same marks.
 export type MdSpan = { open: number; close: number; n: number; code: boolean }; // n: the mark's length; close: where the closing mark starts
 
@@ -66,7 +66,8 @@ export function mdSpans(c: string[], from = 0, to = c.length): MdSpan[] {
   const code: MdSpan[] = [];
   let tick = -1;
   for (let i = from; i < to; i++) {
-    if (escaped(i)) { i++; continue; }
+    // inside code a backslash is a backslash, as in CommonMark: `C:\Apps\` closes
+    if (tick < 0 && escaped(i)) { i++; continue; }
     if (c[i] !== '`') continue;
     if (tick < 0) { tick = i; continue; }
     // an empty pair (``) is drawn as written
@@ -76,22 +77,22 @@ export function mdSpans(c: string[], from = 0, to = c.length): MdSpan[] {
   const out: MdSpan[] = [];
   let a = from;
   for (const span of [...code, undefined]) {
-    stars(c, a, span ? span.open : to, out);
+    stars(c, a, span ? span.open : to, from, to, out);
     if (span) { out.push(span); a = span.close + 1; }
   }
   return out;
 }
 
-// The star spans of c[from, to), which has no code in it, added to out. A code span's edge is the end of the words,
-// as a brace's is.
-function stars(c: string[], from: number, to: number, out: MdSpan[]) {
+// The star spans of c[from, to), which has no code in it, added to out. A star next to a code span sees the backtick
+// beside it, so *.txt (*`.log`) stays as written; lo and hi bound the whole stretch.
+function stars(c: string[], from: number, to: number, lo: number, hi: number, out: MdSpan[]) {
   const opened = new Map<number, number>(); // a star's length -> where the last one that can open is
   for (let i = from; i < to;) {
     if (c[i] === '\\' && i + 1 < to && (c[i + 1] === '*' || c[i + 1] === '`')) { i += 2; continue; }
     if (c[i] !== '*') { i++; continue; }
     let k = i;
     while (k < to && c[k] === '*') k++;
-    const n = k - i, before = i > from ? c[i - 1] : undefined, after = k < to ? c[k] : undefined;
+    const n = k - i, before = i > lo ? c[i - 1] : undefined, after = k < hi ? c[k] : undefined;
     // between two punctuation marks a star stays a star: COUNT(*), .*/, app-[0-9]*.log
     const both = isPunct(before) && isPunct(after);
     const open = n <= 3 && !both && !isWordChar(before) && after !== undefined && !isSpace(after);

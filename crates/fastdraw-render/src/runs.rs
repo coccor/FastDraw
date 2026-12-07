@@ -95,8 +95,8 @@ fn props_of(look: &Look, name: &str) -> Option<Props> {
 // Marks work in the plain words of a text and inside a run's braces, never across a brace or a line, and they do not
 // nest. Code comes first; then a star that can close pairs with the nearest opening star of its length since the last
 // span. A star opens before a word and closes after one; a star with punctuation on both sides does neither. So
-// 0..*, src/*.ts, a * b, 2*3*4, COUNT(*) and f(**kwargs) stay as they are. A backslash before * or ` draws it as
-// written and is itself dropped, wherever it is. Positions count chars, as the TypeScript counts code points.
+// 0..*, src/*.ts, a * b, 2*3*4, COUNT(*) and f(**kwargs) stay as they are. Outside code a backslash before * or `
+// draws it as written and is itself dropped; inside code all is drawn as written. Positions count chars, as the TypeScript counts code points.
 
 /// A marked span: where its opening mark starts, where its closing mark starts, the mark's length, and whether it is code.
 #[derive(Debug, Clone, Copy)]
@@ -130,7 +130,8 @@ pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
     let mut tick: Option<usize> = None;
     let mut i = from;
     while i < to {
-        if escaped(c, i, to) {
+        // inside code a backslash is a backslash
+        if tick.is_none() && escaped(c, i, to) {
             i += 2;
             continue;
         }
@@ -156,17 +157,18 @@ pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
     let mut out = Vec::new();
     let mut a = from;
     for span in code {
-        stars(c, a, span.open, &mut out);
+        stars(c, (a, span.open), (from, to), &mut out);
         out.push(span);
         a = span.close + 1;
     }
-    stars(c, a, to, &mut out);
+    stars(c, (a, to), (from, to), &mut out);
     out
 }
 
 // The star spans of c[from, to), which has no code in it, added to out: a star that can close pairs with the last
 // opening star of its length since the last span, and every earlier opening star is forgotten (stars).
-fn stars(c: &[char], from: usize, to: usize, out: &mut Vec<MdSpan>) {
+// A star next to a code span sees the backtick beside it; (lo, hi) bound the whole stretch.
+fn stars(c: &[char], (from, to): (usize, usize), (lo, hi): (usize, usize), out: &mut Vec<MdSpan>) {
     let mut opened: HashMap<usize, usize> = HashMap::new();
     let mut i = from;
     while i < to {
@@ -183,8 +185,8 @@ fn stars(c: &[char], from: usize, to: usize, out: &mut Vec<MdSpan>) {
             k += 1;
         }
         let n = k - i;
-        let before = if i > from { Some(c[i - 1]) } else { None };
-        let after = if k < to { Some(c[k]) } else { None };
+        let before = if i > lo { Some(c[i - 1]) } else { None };
+        let after = if k < hi { Some(c[k]) } else { None };
         // between two punctuation marks a star stays a star: COUNT(*), .*/, app-[0-9]*.log
         let both = is_punct(before) && is_punct(after);
         let open = n <= 3 && !both && !is_word_char(before) && after.is_some() && !is_space(after);

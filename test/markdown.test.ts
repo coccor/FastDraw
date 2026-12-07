@@ -34,6 +34,9 @@ test('Markdown: stars that are not around words stay as written', () => {
   // code comes first: stars inside it are drawn as written, and a lone backtick leaves the stars alone
   assert.deepEqual(runs('`a *b* c` and *d*'), ['a *b* c font=mono', ' and ', 'd italic=1']);
   assert.deepEqual(runs('a ` b *c*'), ['a ` b ', 'c italic=1']);
+  // inside code a backslash is a backslash, so code may end in one; a star beside code sees the backtick
+  assert.deepEqual(runs('Install to `C:\\Apps\\` and `\\*`'), ['Install to ', 'C:\\Apps\\ font=mono', ' and ', '\\* font=mono']);
+  assert.deepEqual(runs('Use *.txt (*`.log`)'), ['Use *.txt (*', '.log font=mono', ')']);
 });
 
 test('Markdown: a backslash keeps a star or backtick as written', () => {
@@ -102,8 +105,10 @@ test('Markdown is drawn in boxes, second lines, card rows and table cells', () =
 });
 
 test('check: a ** that never closes is a hint; written with a backslash, it is not', () => {
-  const hints = (src: string) => check(buildScene(src, null)).filter((i) => /never closed/.test(i.msg)).map((i) => i.msg);
-  assert.match(hints('t: text "The **Web app sends" at 40,40')[0]!, /"\*\*" in t opens bold that is never closed on its line, so the stars are drawn as written \("\*\*Web app sends"\)/);
+  const hints = (src: string) => check(buildScene(src, null)).filter((i) => /opens bold/.test(i.msg)).map((i) => i.msg);
+  assert.match(hints('t: text "The **Web app sends" at 40,40')[0]!, /"\*\*" in t opens bold that no "\*\*" closes, so the stars are drawn as written \("\*\*Web app sends"\)/);
+  // stars between punctuation cannot open: no hint
+  assert.deepEqual(hints('t: text "(a+b)**(n-1) and x[**[k]]" at 40,40'), []);
   assert.equal(hints('a: node "**Orders" at 40,40\n  | "fine"').length, 1);
   assert.deepEqual(hints('t: text "The **Web app** sends, \\\\**kept\\\\** and src/**/*.ts" at 40,40'), []);
   // code is left alone, and a mark ends at its line
