@@ -52,6 +52,12 @@ test('the type styles are not named body or quote, so a fetch(url, {body: json})
   for (const [name, l] of looks()) for (const t of ['fetch(url, {body: json})', '{quote: "x"}', 'POST {BODY: Order}'])
     assert.deepEqual(splitRuns(l, t), [{ t }], `${name}: ${t}`);});
 
+test('every text style of a look is a brace name, the new type styles and a team look\'s own h2 too', () => {
+  const run = (l: ReturnType<typeof defaultLook>, t: string) => splitRuns(l, t).some((r) => r.p);
+  for (const t of ['{h2: x}', '{H2: x}', '{paragraph: x}', '{pullquote: x}']) assert.ok(run(defaultLook(), t), t);
+  assert.ok(run(parseLook('style h2 text size=20\n'), 'a {h2: Payments} gateway'));
+});
+
 test("the skill's version check asks for a fastdraw that is on npm, by a word the guide has", () => {
   const skill0 = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
   // newer than 0.9 while package.json is 0.9.0 asks for a fastdraw no one can install; 0.9 reads as 0.9.0
