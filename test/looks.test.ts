@@ -47,13 +47,13 @@ test('every look has the common type styles, headings getting smaller from h1 to
   }
 });
 
-test('the type styles have names that do not occur in code, so braces already written in a diagram draw as before', () => {
-  // every text style is also a name for words in braces: {body: json} in a fetch call must stay as written
+test('the type styles are not named body or quote, so a fetch(url, {body: json}) already in a diagram draws as before', () => {
+  // every text style is also a name for words in braces; these are the names most likely to be in code
   for (const [name, l] of looks()) for (const t of ['fetch(url, {body: json})', '{quote: "x"}', 'POST {BODY: Order}'])
     assert.deepEqual(splitRuns(l, t), [{ t }], `${name}: ${t}`);
 });
 
-test("the skill's version check names a word only a current guide has", () => {
+test("the skill's version check names a word the guide has", () => {
   const skill = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
   const word = skill.match(/if `fastdraw guide` does not mention `([^`]+)`/)?.[1];
   assert.ok(word, 'the skill names a word');
