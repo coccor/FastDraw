@@ -63,12 +63,8 @@ pub fn run_props(look: &Look, name: &str) -> Option<Props> {
     })
 }
 
-/// The styles for a whole text, new in 0.10, are no run names: a brace with one written before draws as it did (runs.ts).
-pub const WHOLE_TEXT_STYLES: [&str; 5] = ["h2", "h3", "h4", "paragraph", "pullquote"];
-
 fn props_of(look: &Look, name: &str) -> Option<Props> {
-    if !WHOLE_TEXT_STYLES.contains(&name)
-        && let Some(st) = look.styles.get(name)
+    if let Some(st) = look.styles.get(name)
         && st.kind == Kind::Text
     {
         // a text style is a whole look of its own: what it leaves out is the plain text's, not the words around it

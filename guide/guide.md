@@ -350,7 +350,7 @@ Shapes whose style is marked "drawn behind everything" (zones) come first, then 
 
 ### Title
 
-A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. Headings further down are `h2` (a section), `h3` (a group, column or card) and `h4` (the smallest, over a list); running text is `paragraph` and a pull quote `pullquote`. A look of your own or from GitHub, and the built-in look of a fastdraw 0.9 or older, may lack these: `fastdraw sizes <look>` shows its styles, and a heading is then `h1` with `size=`, a paragraph a `text` with no style, a pull quote `note`. These five are for whole texts, so braces do not take them.
+A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. Headings further down are `h2` (a section), `h3` (a group, column or card) and `h4` (the smallest, over a list); running text is `paragraph` and a pull quote `pullquote`. A look of your own or from GitHub, and the built-in look of a fastdraw 0.9 or older, may lack these: `fastdraw sizes <look>` shows its styles, and a heading is then `h1` with `size=`, a paragraph a `text` with no style, a pull quote `note`.
 
 ### Plain lines
 
