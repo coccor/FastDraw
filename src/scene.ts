@@ -21,11 +21,14 @@ export type Side = 'top' | 'bottom' | 'left' | 'right';
 export type LegendItem = { style: string; kind: Kind; label: string; x: number; baseline: number; sample: number; props?: Props };
 // One row of a table box. y and h are filled in by the layout; a 'rule' row is a dividing line with no height.
 // On a chart a row is one series: id is its kind (bars, line, area, dots), cells[0] its name, vals its numbers.
-export type Row = { id?: string; kind: 'row' | 'head' | 'rule'; cells: string[]; vals: string[]; p: Props; y: number; h: number };
+// On a card, lines holds a row's text when it wraps (more than one line), lh the height of one line, and mark the
+// number a list=num row shows ("3.").
+export type Row = { id?: string; kind: 'row' | 'head' | 'rule'; cells: string[]; vals: string[]; p: Props; y: number; h: number; lines?: string[]; lh?: number; mark?: string };
 export type Col = { x: number; w: number };
 export type Shape = Box & {
   id: string; line: number; style: string; p: Props; shape: string; text?: string; back: boolean; legend?: LegendItem[];
   rows?: Row[]; cols?: Col[]; headH?: number;
+  autoH?: boolean; // written WxAuto: a card whose height follows its rows
   poly?: Pt[]; // shape=polygon: its corners on the canvas
 };
 // lines: a text box's lines (width=), each written line broken to fit; a plain text draws its own lines
@@ -378,22 +381,56 @@ export function rowStyle(look: Look, r: Row): Props {
   const st = r.p.style ? look.styles.get(r.p.style) : undefined;
   return { font: 'sans', size: '10', weight: '500', color: 'ink', ...(st?.kind === 'text' ? st.props : {}), ...r.p };
 }
+// A list row (list=num, list=dot) starts its text this far in, after its number or bullet; its wrapped lines start
+// there too. The number's room fits "00." in the row's type, so 9. and 10. line up on their dots.
+export function listGutter(look: Look, r: Row): number {
+  if (r.p.list !== 'num' && r.p.list !== 'dot') return 0;
+  const rp = rowStyle(look, r), size = num(rp.size, 10);
+  return r.p.list === 'dot' ? Math.round(size * 1.2) : Math.ceil(measureText(look, '00.', size, rp.font ?? 'sans', num(rp.weight, 500), num(rp.spacing, 0)) + 6);
+}
+// How wide a row's text and value are drawn: its runs as drawn, else measured in the look's font. The value is regular weight.
+export function rowMeasure(look: Look, r: Row): { text: (t: string) => number; value: (t: string) => number } {
+  const rp = rowStyle(look, r), size = num(rp.size, 10), font = rp.font ?? 'sans', weight = num(rp.weight, 500), spacing = num(rp.spacing, 0);
+  const m = (wt: number) => (t: string) => (needsRuns(look, t) ? runsWidth(look, t, { font, size, weight: wt, color: 'ink', spacing }) : measureText(look, t, size, font, wt, spacing));
+  return { text: m(weight), value: m(400) };
+}
+// A card row's text as drawn: upper case with caps=1.
+export const rowText = (look: Look, r: Row): string => (rowStyle(look, r).caps === '1' ? (r.cells[0] ?? '').toUpperCase() : r.cells[0] ?? '');
 export function layoutCard(sh: Shape, rows: Row[], look: Look, err: (m: string) => void): void {
   const p = sh.p, tsize = num(p['title.size'], 12);
   const block = sh.text || p.sub ? textBlockOf(sh.text, p, tsize) : 0;
-  let y = cardTop(sh) + (block ? block + 6 : 2);
+  let y = cardTop(sh) + (block ? block + 6 : 2), n = 0;
   const seen = new Set<string>();
   for (const r of rows) {
     const rst = r.p.style ? look.styles.get(r.p.style) : undefined;
     if (r.p.style && rst?.kind !== 'text') err(`style=${r.p.style} in a row of ${sh.id}: a row takes a text style of the look (${textStyleNames(look)})`);
     // a chip style sizes itself to a few words, not to a row: it goes inside the row's text
     else if (rst?.props.chip && rst.props.chip !== 'none') err(`style=${r.p.style} in a row of ${sh.id} is a chip; put it in the text instead: | "{${r.p.style}: ${r.cells[0] ?? '9'}}"`);
+    if (r.p.list !== undefined && r.p.list !== 'num' && r.p.list !== 'dot') err(`list=${r.p.list} in a row of ${sh.id}: a row is a numbered item (list=num) or a bullet (list=dot)`);
+    if (r.p.n !== undefined && !(Number.isInteger(+r.p.n) && r.p.n.trim() !== '')) err(`n=${r.p.n} in a row of ${sh.id}: the number a list=num row shows, a whole number such as n=5`);
+    // list=num rows count on through the card, across dividers and other rows; n= sets the count
+    if (r.p.list === 'num') { n = r.p.n !== undefined && Number.isInteger(+r.p.n) && r.p.n.trim() !== '' ? +r.p.n : n + 1; r.mark = `${n}.`; }
     // a divider is 6pt with its hairline in the middle; a line of text is 1.4 times its size
-    r.y = y; r.h = r.kind === 'rule' ? num(r.p.h, 6) : num(r.p.h, Math.round(num(rowStyle(look, r).size, 10) * 1.4)); y += r.h;
+    if (r.kind === 'rule') { r.y = y; r.h = num(r.p.h, 6); y += r.h; }
+    else {
+      // a row wider than its room wraps at its spaces, the value (the second text) keeping the first line's right end
+      const lh = Math.round(num(rowStyle(look, r).size, 10) * 1.4), m = rowMeasure(look, r), t = rowText(look, r);
+      const room = sh.w - CARD_PAD * 2 - listGutter(look, r) - (r.cells[1] ? m.value(r.cells[1]) + 8 : 0);
+      const lines = t && m.text(t) > room ? wrapLines(t, Math.max(room, 1), m.text) : [t];
+      if (lines.length > 1) { r.lines = lines; r.lh = lh; }
+      r.y = y; r.h = num(r.p.h, lh * lines.length); y += r.h;
+    }
     if (r.id) { if (seen.has(r.id)) err(`the row id "${r.id}" is used twice in ${sh.id}`); seen.add(r.id); }
     if (r.cells.length > 2) err(`a card row has its text and at most one value on the right: | "text" "value"`);
   }
   sh.rows = rows;
+}
+// How tall a card has to be for its rows: 8pt under the last one, or room for a bottom corner tag and its 8pt margin;
+// a multiple of 4.
+export function cardHeight(look: Look, s: Shape): number {
+  const p = s.p, th = Math.max(12, Math.ceil(num(p['tag.size'], 7) + 4)), foot = p['tag.bl'] || p['tag.br'] ? th + 12 : 8;
+  const last = s.rows![s.rows!.length - 1];
+  return Math.ceil((last.y + last.h + foot - s.y) / 4) * 4;
 }
 // How tall a shape's name and second line are, stacked.
 export function textBlockOf(text: string | undefined, p: Props, titleSize: number): number {
@@ -591,7 +628,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       err(st.line, `unknown style "${kindTok.v}"; available: ${nameList(styleNames().filter((s) => s.kind !== 'line').map((s) => s.name))}`);
       continue;
     }
-    let text: string | undefined, at: Pt | undefined, size: { w: number; h: number } | undefined;
+    let text: string | undefined, at: Pt | undefined, size: { w: number; h: number } | undefined, autoH = false;
     const over: Props = {};
     const rows: Row[] = [];
     for (; i < toks.length; i++) {
@@ -614,8 +651,9 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(toks[++i]?.v ?? '');
         if (!m) err(st.line, 'after "at" write the position as x,y with no space, e.g. at 40,240');
         else at = { x: +m[1], y: +m[2] };
-      } else if (/^\d+(\.\d+)?x\d+(\.\d+)?$/.test(t.v)) {
-        const [w, h] = t.v.split('x').map(Number); size = { w, h };
+      } else if (/^\d+(\.\d+)?x(\d+(\.\d+)?|auto)$/.test(t.v)) {
+        // WxAuto: a card's height follows its rows
+        const [w, h] = t.v.split('x'); size = { w: +w, h: h === 'auto' ? 0 : +h }; autoH = h === 'auto';
       } else err(st.line, `unexpected word "${t.v}"; properties look like key=value and text goes in "quotes"`);
     }
     let base = style.props;
@@ -668,7 +706,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       texts.push({ id: register('text', 't'), line: st.line, style: styleName, p, text: t2, ax: at.x, ay: at.y, ...bx, ...(wrapped ? { lines: wrapped } : {}), ...(turnOf(p) ? { frame: flat } : {}) });
       continue;
     }
-    if (!size && p.size) { const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(p.size); if (m) size = { w: +m[1], h: +m[2] }; }
+    if (!size && p.size) { const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?|auto)$/.exec(p.size); if (m) { size = { w: +m[1], h: m[2] === 'auto' ? 0 : +m[2] }; autoH = m[2] === 'auto'; } }
     const size0 = size;
     size = size ?? { w: 120, h: 48 };
     const sh: Shape = {
@@ -727,7 +765,10 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       // store) gets them in its box all the same, so moving a diagram to another look never stops it drawing.
       if (sh.shape !== 'rect') warn(st.line, `rows (the parts starting with "|") are laid out in the box of ${sh.id}, but this look draws "${styleName}" as a ${sh.shape}; use a box style such as node for a card`);
       layoutCard(sh, rows, look, (m) => err(st.line, m));
+      if (autoH) { sh.h = cardHeight(look, sh); sh.autoH = true; }
     }
+    // a table already takes its height from its rows; nothing else has rows to grow to
+    if (autoH && !sh.autoH && sh.shape !== 'table') { err(st.line, `${size!.w}xauto: an auto height is for a card, a box with rows (| "text") that it grows to fit; give ${sh.id} a height, e.g. ${size!.w}x64`); sh.h = 48; }
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry
       const adhoc = (k: string) => /^(swatch|dot|line|box|ring|dash)\.(.+)$/.exec(k);
@@ -831,7 +872,8 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   const tgt = (e: End): Box & { shape?: string } => {
     const S = shapeById.get(e.id!)!;
     const r = e.row ? rowsById.get(e.id!)?.find((q) => q.id === e.row) : undefined;
-    return r ? { x: S.x, y: r.y, w: S.w, h: r.h } : S;
+    // a wrapped card row is met level with its first line, beside the words it begins with
+    return r ? { x: S.x, y: r.y, w: S.w, h: r.lines ? r.lh! : r.h } : S;
   };
   const sideKey = (e: End) => `${e.id}${e.row ? '.' + e.row : ''}|${e.side}`;
   // the turn (rotate=) of the shape an end is on, about the shape's middle; null when it is not turned

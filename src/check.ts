@@ -1,7 +1,7 @@
 // Geometry and reference checks. Messages are written for an agent to act on.
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
-import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames } from './scene.ts';
+import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight, maxOf } from './scene.ts';
 import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
 import { segHits } from './router.ts';
 import { nearProp } from './props.ts';
@@ -273,19 +273,17 @@ export function check(sc: Scene): Issue[] {
       if (s.h < need) warn(s.line, `the kicker and text of ${s.id} need ${need}pt of height; make it taller`);
     }
     if (isCard(s)) {
-      // each row must fit between the card's sides, its value (the second text) included
+      // a row wraps to fit between the card's sides; only a word (or a styled run) too long for a line of its own
+      // still runs past them, beside the value (the second text) on the first line
       for (const r of s.rows!) {
         if (r.kind === 'rule' || !r.cells[0]) continue;
-        const rp = rowStyle(sc.look, r), size = num(rp.size, 10), font = rp.font ?? 'sans', weight = num(rp.weight, 500), spacing = num(rp.spacing, 0);
-        const base = { font, size, weight, color: 'ink', spacing };
-        const w = (t: string) => (needsRuns(sc.look, t) ? runsWidth(sc.look, t, base) : textWidth(t, size, font, weight, spacing));
-        const tw = w(r.cells[0]) + (r.cells[1] ? w(r.cells[1]) + 8 : 0), room = s.w - CARD_PAD * 2;
-        if (tw > room) warn(s.line, `the row "${plainText(sc.look, r.cells[0])}" (~${Math.round(tw)}pt) does not fit in ${s.id} (${room}pt of room); widen it or shorten the row`);
+        const m = rowMeasure(sc.look, r), gut = listGutter(sc.look, r), vw = r.cells[1] ? m.value(r.cells[1]) + 8 : 0, room = s.w - CARD_PAD * 2;
+        const widest = maxOf((r.lines ?? [rowText(sc.look, r)]).map(m.text));
+        if (widest + gut + vw > room + 0.5) warn(s.line, `the row "${plainText(sc.look, r.cells[0])}" has a word too long to wrap (~${Math.round(widest)}pt) for ${s.id} (${room - gut - vw}pt of room); widen it to ${Math.ceil((widest + gut + vw + CARD_PAD * 2) / 4) * 4} or shorten the word`);
       }
-      // under the last row: 8pt, or room for a bottom corner tag and its 8pt margin
-      const th = Math.max(12, Math.ceil(num(p['tag.size'], 7) + 4)), foot = p['tag.bl'] || p['tag.br'] ? th + 12 : 8;
-      const last = s.rows![s.rows!.length - 1], need = Math.ceil((last.y + last.h + foot - s.y) / 4) * 4;
-      if (s.h < need) warn(s.line, `the rows of ${s.id} need ${need}pt of height; make it ${s.w}x${need}`);
+      if (s.rows!.some((r) => r.p.n !== undefined && r.p.list !== 'num')) hint(s.line, `n= numbers a list=num row; it does nothing on another row of ${s.id}`);
+      const need = cardHeight(sc.look, s);
+      if (!s.autoH && s.h < need) warn(s.line, `the rows of ${s.id} need ${need}pt of height; make it ${s.w}x${need}, or ${s.w}xauto to follow them`);
     }
   }
 
@@ -298,6 +296,8 @@ export function check(sc: Scene): Issue[] {
       ['left edges', a.x, b.x], ['horizontal centres', a.x + a.w / 2, b.x + b.w / 2],
     ];
     for (const [what, va, vb] of pairs) {
+      // an auto-height card's middle follows its rows, so only its top can be lined up by hand
+      if (what === 'vertical centres' && (a.autoH || b.autoH)) continue;
       const d = Math.abs(va - vb);
       if (d > 0 && d <= 3 && !seen.has(a.id + b.id)) {
         seen.add(a.id + b.id);

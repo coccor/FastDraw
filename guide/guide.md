@@ -181,7 +181,7 @@ users: table "users" at 40,100
 
 ### Cards
 
-Rows under an ordinary box (not a table, a chart, a legend or an icon) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. They are laid out in the box's rectangle, so give a card a box style such as `node`; on a style the look draws as a diamond or a drum, `check` warns. A row takes a text style, not a chip style: write a badge inside the row's text (`| "{badge: 9} Rejected"`). A card shows what a component does, step by step: the procedures a job calls and the status each one sets.
+Rows under an ordinary box (not a table, a chart, a legend or an icon) make a card: the kicker, main text and second line sit at the top left and the rows run down under them, 12pt in from each side. They are laid out in the box's rectangle, so give a card a box style such as `node`; on a style the look draws as a diamond or a drum, `check` warns. A row takes a text style, not a chip style: write a badge inside the row's text (`| "{badge: 9} Rejected"`). A card shows what a component does, step by step: the procedures a job calls and the status each one sets. Under a diagram, cards are its summary: the path to follow, numbered; who owns what; how to read the drawing.
 
 ```
 vj: node at 668,236 244x132 kicker="ValidationJob · every 5 min"
@@ -195,9 +195,22 @@ vj: node at 668,236 244x132 kicker="ValidationJob · every 5 min"
 ```
 
 - A row is `| id "text" "value"`: the text at the left, an optional value at the right end in the muted colour. The id is optional; give one to a row a line leaves from or ends on (`vj.rej -> approver`).
-- `style=code`, `style=small` or any text style of the look sets a row's type; without one a row is sans 10. A row is 1.4 times its text size tall.
+- `style=code`, `style=small` or any text style of the look sets a row's type; without one a row is sans 10. A line of a row is 1.4 times its text size tall.
+- A row longer than the card wraps at its spaces, and the value stays at the right of its first line. A `{…}` run never breaks. Only a word too long for a line of its own runs past the side; `check` reports it.
+- `list=num` makes a row a numbered item and `list=dot` a bullet; wrapped lines start under the text, not under the number. Numbers count on through the card, across dividers and other rows; `n=5` sets one. `list.color=accent` colours the number or bullet (muted by default).
 - `| ---` is a hairline between groups of rows, 6pt tall.
-- The box keeps the size you give it; `fastdraw check` says how tall the rows need it to be.
+- Write the size as `Wxauto` (`at 40,600 300xauto`) and the card's height follows its rows, ending 8pt under the last. With a number, the box keeps the size you give it and `check` says how tall the rows need it to be.
+
+A summary card, under the legend:
+
+```
+steps: node "Checkout, step by step" kicker="The path people get wrong" at 40,760 420xauto
+  | list=num list.color=accent "The {bold:Web app} sends checkout to the {bold:API Gateway}, never straight to Cart."
+  | list=num list.color=accent "{bold:Order} saves it in its Postgres and publishes {muted:order placed} to Kafka."
+  | ---
+  | style=code "From here on: Kafka events, not calls"
+  | list=num list.color=accent "{bold:Payment} picks up the event and charges through {bold:Stripe}."
+```
 
 An arrow can end on a row: `orders.user_id -- users.id`. It attaches to the left or right edge of the table, level with that row, on the side facing the other end; `users.id.left` forces a side.
 
@@ -301,7 +314,7 @@ legend at 40,404 focal="The service this is about" store="Holds data" primary="M
 
 - Each `style="what it means"` pair is an entry, in the order written. Use only the styles the diagram uses.
 - It is as wide as the rest of the drawing: from its x to the right edge of everything else. Give `WxH` to set another width (the height is always worked out).
-- `title="Key"` changes the heading; `title=none` removes it.
+- The heading is "Legend". Name it for what it explains when the content gives it a name (`title="Reading the diagram"`, `title="Request states"`); `title=none` removes it.
 - For a mark that is not a style of the look, write `swatch.COLOUR="meaning"` (a small filled square), `dot.COLOUR="meaning"` or `line.COLOUR="meaning"`, where COLOUR is a colour name from the look or a hex colour, optionally with a tint (`swatch.muted/0.2="Flow"`, `swatch.#4a7c59="Stream"`): `legend at 40,400 dot.accent="Shipped" swatch.muted="Planned" line.link="Depends on"`. `box.COLOUR=` and `ring.COLOUR=` draw the square and the dot as outlines, and `dash.COLOUR=` a dashed line.
 - `like.ID="meaning"` draws the entry as the element with that id is drawn, with its colours, dash and arrowhead: `like.repl="Replication"` for a line `repl: a -> b style=primary dash=4,3`, or `like.admin="Admin only"` for a dashed zone. Use it when an element changes its style's look on the statement.
 - Put it 24pt under the lowest element.
@@ -312,6 +325,9 @@ Some parts of a diagram have no style of their own. Draw them this way:
 
 - **A lane, band, column or phase:** a `rect` with `radius=0 layer=back fill=ink/0.03 stroke=none`, or a `zone` with `title.align=left`; its dividers are `--` lines with `style=rule`, its name free text.
 - **A zone caption set into the zone's border:** `title.dy=-8` on the zone, with `title.align=left` for the corner.
+- **A tier or a group (public internet, our platform, third parties):** a `zone` around its boxes, its name in caps as the caption (`title.align=left title.caps=1`), 32pt from its top to the first box inside. Lines cross a zone's border freely.
+- **A part inside another (a service's own database):** a smaller box drawn inside the bigger one, after it in the file; give the bigger one room for both. `check` treats a box wholly inside another as nested, not overlapping.
+- **A paragraph or callout beside the drawing:** a `text` with `width=` and `style=note`, so its words wrap.
 - **A sequence fragment (alt, opt, loop):** a `zone` for the frame, a 40x16 `rect` with `fill=paper title.font=mono title.size=8 title.weight=500` for the operator tab (56 wide for a word of six letters or more, such as `critical`), the guard as `small` text, and a `--` divider with `dash=4,3 layer=back`. Give the lifelines `layer=back` too, so `check` does not report them passing through the tab.
 - **Start and end states:** a 12x12 `ellipse` with `fill=ink`; for the end, a 16x16 ring (`fill=none stroke=ink`) with a 10x10 dot in it, both `overlap=ok`.
 - **Tree and org chart lines:** `parent.bottom@0.5 -- child.top route=ortho`, so the lines share a trunk instead of fanning out.
