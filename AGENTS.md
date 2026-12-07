@@ -117,4 +117,4 @@ Coding agents (Claude Code, Codex and others) that read `fastdraw guide` and wri
 
 ## 2.6 Status
 
-0.8.0 is on npm and the VS Code extension 0.4.0 on the Marketplace and Open VSX. Next: the table name field, then before and after images on PRs (`docs/BACKLOG.md`).
+0.9.0 is on npm and the VS Code extension 0.5.0 on the Marketplace and Open VSX. Next: the table name field, then before and after images on PRs (`docs/BACKLOG.md`).
