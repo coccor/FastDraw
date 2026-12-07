@@ -1,7 +1,7 @@
 // Draws a resolved scene as SVG. The same output feeds PNG export.
 import { color, fontFamily } from './look.ts';
 import type { Look, Props } from './look.ts';
-import { endLabels, textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
+import { endLabels, textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, listGutter, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
 import type { Scene, Shape, Conn, Pt, TextEl } from './scene.ts';
 import { drawChart } from './chart.ts';
 import { isIconUri, iconStandIn } from './iconfiles.ts';
@@ -639,10 +639,16 @@ function drawCard(look: Look, s: Shape, title: ReturnType<typeof textAttrs>): st
       out.push(`<line x1="${x}" y1="${y}" x2="${x2}" y2="${y}" stroke="${col(look, p.rule ?? 'ink/0.12')}" stroke-width="0.8"/>`);
       continue;
     }
-    const rp = rowStyle(look, r), a = textAttrs(look, rp, '', { font: 'sans', size: 10, weight: 500, color: 'ink' });
+    const rp = rowStyle(look, r), a = textAttrs(look, rp, '', { font: 'sans', size: 10, weight: 400, color: 'ink' });
     const base: RunBase = { font: a.font, size: a.size, weight: a.weight, color: rp.color ?? 'ink', spacing: a.spacing, italic: rp.italic === '1' };
     const y = r2(r.y + a.size * 1.05), caps = (t: string) => (rp.caps === '1' ? t.toUpperCase() : t);
-    if (r.cells[0]) out.push(runsSvgOr(look, caps(r.cells[0]), x, y, base, a.a));
+    // a list row: its number or bullet in the gutter, in list.color (muted unless given), the text after it
+    const gx = x + listGutter(look, r), mark = col(look, rp['list.color'] ?? 'muted');
+    if (r.mark) out.push(`<text x="${r2(gx - 6)}" y="${y}" text-anchor="end" ${a.a.replace(/fill="[^"]*"/, () => `fill="${mark}"`)}>${esc(r.mark)}</text>`);
+    else if (rp.list === 'dot') out.push(`<circle cx="${r2(x + a.size * 0.3)}" cy="${r2(y - a.size * 0.33)}" r="${r2(a.size * 0.18)}" fill="${mark}"/>`);
+    // a wrapped row draws its lines one under the other, each lh further down
+    if (r.lines) r.lines.forEach((l, i) => out.push(runsSvgOr(look, l, gx, r2(y + i * r.lh!), base, a.a)));
+    else if (r.cells[0]) out.push(runsSvgOr(look, caps(r.cells[0]), gx, y, base, a.a));
     if (r.cells[1]) {
       const v = { ...base, color: rp['value.color'] ?? 'muted', weight: 400 };
       out.push(needsRuns(look, r.cells[1]) ? runsSvg(look, r.cells[1], x2, y, 'end', v) : `<text x="${x2}" y="${y}" text-anchor="end" ${a.a.replace(/fill="[^"]*"/, () => `fill="${col(look, v.color)}"`).replace(/ font-weight="[^"]*"/, '')}>${esc(r.cells[1])}</text>`);

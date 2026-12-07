@@ -298,6 +298,7 @@ fn shape(x: f64, y: f64, w: f64, h: f64, kind: &str, p: Props, text: Option<&str
         rows: None,
         cols: None,
         head_h: None,
+        auto_h: false,
         poly: None,
     }
 }
@@ -514,6 +515,9 @@ fn layout_table_matches() {
                 p: props(r.get("p")),
                 y: 0.0,
                 h: 0.0,
+                lines: None,
+                lh: None,
+                mark: None,
             })
             .collect();
         let mut issues = Vec::new();

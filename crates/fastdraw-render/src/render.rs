@@ -17,7 +17,7 @@ use crate::router::Pt;
 use crate::runs::{RunBase, needs_runs, plain_text, runs_svg};
 use crate::scene::{
     CARD_PAD, Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TABLE_KICKER, TextEl, card_top,
-    end_labels, is_card, measure_text, row_style, text_block_of, text_width, turn_of,
+    end_labels, is_card, list_gutter, measure_text, row_style, text_block_of, text_width, turn_of,
 };
 use crate::sketch::{can_sketch, ellipse_d, rect_d, sketch_svg};
 
@@ -2198,7 +2198,7 @@ fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
             continue;
         }
         let rp = row_style(look, r);
-        let a = text_attrs(look, &rp, "", &td("sans", 10.0, 500.0, "ink"));
+        let a = text_attrs(look, &rp, "", &td("sans", 10.0, 400.0, "ink"));
         let base = RunBase {
             font: a.font.clone(),
             size: a.size,
@@ -2209,9 +2209,40 @@ fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
         };
         let y = r2(r.y + a.size * 1.05);
         let caps = g(&rp, "caps") == Some("1");
-        if let Some(c0) = r.cells.first().filter(|c| !c.is_empty()) {
+        // a list row: its number or bullet in the gutter, in list.color (muted unless given), the text after it
+        let gx = x + list_gutter(look, r);
+        let mark = col(look, Some(g(&rp, "list.color").unwrap_or("muted")), None);
+        if let Some(m) = &r.mark {
+            let attrs = replace_first(fill_re(), &a.a, &format!("fill=\"{mark}\""));
+            out.push(format!(
+                "<text x=\"{}\" y=\"{}\" text-anchor=\"end\" {attrs}>{}</text>",
+                n(r2(gx - 6.0)),
+                n(y),
+                esc(m)
+            ));
+        } else if g(&rp, "list") == Some("dot") {
+            out.push(format!(
+                "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{mark}\"/>",
+                n(r2(x + a.size * 0.3)),
+                n(r2(y - a.size * 0.33)),
+                n(r2(a.size * 0.18))
+            ));
+        }
+        // a wrapped row draws its lines one under the other, each lh further down
+        if let Some(lines) = &r.lines {
+            for (i, l) in lines.iter().enumerate() {
+                out.push(runs_svg_or(
+                    look,
+                    l,
+                    gx,
+                    r2(y + i as f64 * r.lh.unwrap()),
+                    &base,
+                    &a.a,
+                ));
+            }
+        } else if let Some(c0) = r.cells.first().filter(|c| !c.is_empty()) {
             let c0 = if caps { c0.to_uppercase() } else { c0.clone() };
-            out.push(runs_svg_or(look, &c0, x, y, &base, &a.a));
+            out.push(runs_svg_or(look, &c0, gx, y, &base, &a.a));
         }
         if let Some(c1) = r.cells.get(1).filter(|c| !c.is_empty()) {
             let v = RunBase {

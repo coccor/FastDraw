@@ -65,6 +65,12 @@ test('a patch changes only the lines of the statement it targets', () => {
 test('token edits: position, size, text, props, style, connector ends', () => {
   const toks = () => parseStatements('a: node "A" at 40,40')[0].toks;
   assert.equal(fmtStmt(setSize(toks(), 160, 64)), 'a: node "A" at 40,40 160x64');
+  // a size written as size= is changed where it is, not doubled by a second size word; a row's size= stays
+  const sized = (s: string) => parseStatements(s)[0].toks;
+  assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 size=220xauto\n  | "r" size=9'), 300, 'auto')), 'a: node "A" at 40,40 size=300xauto\n  | "r" size=9');
+  assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 size=220x80'), 220, 'auto')), 'a: node "A" at 40,40 size=220xauto');
+  // with both, the size word is the one that is drawn, so it is the one changed
+  assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 300x100 size=220x80'), 320, 120)), 'a: node "A" at 40,40 320x120 size=220x80');
   assert.equal(fmtStmt(setText(toks(), 'New name')), 'a: node "New name" at 40,40');
   assert.equal(fmtStmt(setProp(toks(), 'fill', '#fff')), 'a: node "A" at 40,40 fill=#fff');
   assert.equal(fmtStmt(setProp(setProp(toks(), 'fill', '#fff'), 'fill', null)), 'a: node "A" at 40,40');
@@ -990,7 +996,85 @@ test('cards: rows under a box are placed for lines to end on, and the checker as
   assert.match(svg, /<text x="272" y="[\d.]+" text-anchor="end" [^>]*fill="#4f5d75"[^>]*>terminal<\/text>/);
   assert.deepEqual(warns(body), []);
   assert.match(warns(body.replace('244x96', '244x72')).join('\n'), /the rows of vj need 80pt of height; make it 244x80/);
-  assert.match(warns(body.replace('244x96', '120x96')).join('\n'), /the row "usp_Request_Reject" \(~\d+pt\) does not fit in vj/);
+  assert.match(warns(body.replace('244x96', '120x96')).join('\n'), /the row "usp_Request_Reject" has a word too long to wrap \(~\d+pt\) for vj \(\d+pt of room\); widen it to \d+/);
+});
+
+test('cards: a row wider than the card wraps at its spaces, and the card grows to it with WxAuto', () => {
+  const long = 'Order saves it in its Postgres and publishes order placed to Kafka. This is the last direct call.';
+  const body = `c: node "Checkout" kicker="the path" at 40,40 240xauto\n  | "${long}"\n  | id2 "Short" "2s"\nx: node "X" at 400,40\nc.id2 -> x\n`;
+  const sc = scene(body), c = sc.shapes.find((s) => s.id === 'c')!, [r1, r2] = c.rows!;
+  assert.ok(r1.lines && r1.lines.length > 1, 'the long row wraps');
+  assert.equal(r1.lines!.join(' '), long, 'no word is lost or split');
+  assert.equal(r1.h, 14 * r1.lines!.length, 'each line is 1.4 times the row size');
+  assert.equal(r2.lines, undefined, 'a row that fits stays one line');
+  assert.equal(c.h, Math.ceil((r2.y + r2.h + 8 - c.y) / 4) * 4, 'auto height ends 8pt under the last row, on the 4pt grid');
+  assert.ok(c.autoH);
+  assert.deepEqual(warns(body), []);
+  const svg = renderSvg(sc);
+  for (const l of r1.lines!) assert.ok(svg.includes(`>${l}</text>`), `line "${l}" is drawn`);
+  // a value keeps the first line's right end, and the text wraps before it
+  const v = scene(`c: node at 40,40 200xauto\n  | "${long}" "value"\n`).shapes[0].rows![0];
+  const plain = scene(`c: node at 40,40 200xauto\n  | "${long}"\n`).shapes[0].rows![0];
+  assert.ok(v.lines!.length >= plain.lines!.length);
+  // an arrow to a wrapped row meets it level with its first line
+  const w = scene(`c: node at 40,40 200xauto\n  | r "${long}"\nx: node "X" at 400,40\nc.r -> x\n`), wr = w.shapes[0].rows![0];
+  assert.equal(w.conns[0].pts[0].y, wr.y + 7);
+  // a fixed height that is too short is still reported, with the auto spelling offered
+  assert.match(warns(body.replace('240xauto', '240x40')).join('\n'), /the rows of c need \d+pt of height; make it 240x\d+, or 240xauto to follow them/);
+  // a styled run never breaks inside its braces
+  const runs = scene(`c: node at 40,40 120xauto\n  | "one two {muted:three four five} six seven eight"\n`).shapes[0].rows![0];
+  assert.ok(runs.lines!.some((l) => l.includes('{muted:three four five}')));
+  // auto height is for cards; a plain box with it is an error that names the fix
+  assert.ok(buildScene('a: node "A" at 40,40 200xauto\n', null).issues.some((i) => i.level === 'error' && /200xauto: an auto height is for a card/.test(i.msg)));
+  assert.equal(scene('a: node at 40,40 size=200xauto\n  | "x"\n').shapes[0].autoH, true, 'size= takes auto too');
+  // a legend and a table already size their height, so auto is no mistake there
+  assert.ok(!buildScene('legend at 40,40 300xauto node="Service"\nt: table "T" at 40,200 200xauto\n  | "a" "b"\n', null).issues.some((i) => i.level === 'error'));
+  // two auto cards side by side line up by their tops; their middles follow their rows and are not hinted
+  assert.ok(!check(scene('a: node at 40,40 200xauto\n  | "x"\nb: node at 260,40 200xauto\n  | "x"\n  | "y"\n  | "z"\n')).some((i) => /vertical centres/.test(i.msg)));
+});
+
+test('cards: list rows number on through the card and hang their wrapped lines under the text', () => {
+  const long = 'Payment picks up the event, charges through Stripe and publishes payment OK on the bus.';
+  const body = `c: node at 40,40 240xauto\n  | list=num "Web app"\n  | list=num "${long}"\n  | ---\n  | style=small "From here on: Kafka events"\n  | list=num "Shipping"\n  | list=num n=9 "Nine"\n  | list=num "Ten"\n  | list=dot list.color=accent "A bullet"\n`;
+  const sc = scene(body), rows = sc.shapes[0].rows!;
+  assert.deepEqual(rows.map((r) => r.mark ?? null), ['1.', '2.', null, null, '3.', '9.', '10.', null]);
+  assert.deepEqual(warns(body), []);
+  const svg = renderSvg(sc);
+  // numbers sit right-aligned in the gutter, so 9. and 10. end at the same x; the text starts after the gutter
+  const ends = [...svg.matchAll(/<text x="([\d.]+)" y="[\d.]+" text-anchor="end" [^>]*>(\d+\.)<\/text>/g)];
+  assert.equal(ends.length, 5);
+  assert.equal(new Set(ends.map((m) => m[1])).size, 1);
+  const gx = (s: string) => +new RegExp(`<text x="([\\d.]+)"[^>]*>${s}</text>`).exec(svg)![1];
+  assert.ok(gx('Web app') > 52 && gx('Web app') === gx('Shipping'), 'list text starts after the gutter');
+  for (const l of rows[1].lines!) assert.equal(gx(l), gx('Web app'), 'wrapped lines hang under the text, not the number');
+  assert.equal(gx('From here on: Kafka events'), 52, 'a plain row keeps the card edge');
+  assert.match(svg, /<circle cx="[\d.]+" cy="[\d.]+" r="1.8" fill="#[0-9a-f]{6}"\/>/, 'a bullet is a small dot');
+  // a wrong list kind or n= is an error; n= on a plain row is a hint
+  assert.ok(buildScene('c: node at 40,40 200xauto\n  | list=star "x"\n', null).issues.some((i) => i.level === 'error' && /list=star in a row of c/.test(i.msg)));
+  assert.ok(buildScene('c: node at 40,40 200xauto\n  | list=num n=two "x"\n', null).issues.some((i) => i.level === 'error' && /n=two in a row of c/.test(i.msg)));
+  assert.ok(check(scene('c: node at 40,40 200xauto\n  | n=3 "x"\n')).some((i) => i.level === 'hint' && /n= numbers a list=num row/.test(i.msg)));
+  // list= and n= draw nothing on a table or chart row, so check says so instead of passing them silently
+  assert.match(warns('t: table "Steps" at 40,40\n  | list=num "Web app" "1"\n').join('\n'), /list=num on a row of t does nothing: numbered and bulleted rows are for a card/);
+  assert.match(warns('t: table "Steps" at 40,40\n  | n=3 "Web app" "1"\n').join('\n'), /n=3 on a row of t does nothing/);
+});
+
+test('cards: a word too long to wrap is measured against the room its own line has', () => {
+  // the long word wraps onto a line of its own, below the value: it has the card's whole room there
+  const ok = 'c: node "Payments" at 40,40 200xauto\n  | "Handled by PaymentConfirmedEventHandler" "99 ms"\n';
+  assert.ok(scene(ok).shapes[0].rows![0].lines!.length > 1);
+  assert.deepEqual(warns(ok), []);
+  // on the first line, beside the value, the same word is too long
+  assert.match(warns('c: node "Payments" at 40,40 200xauto\n  | "PaymentConfirmedEventHandler runs" "99 ms"\n').join('\n'), /has a word too long to wrap/);
+});
+
+test('editing one row of a card rewrites that row only; the others keep their text as written', () => {
+  const src = 'c: node at 40,40 240xauto\n  | list=num list.color=accent "One"\n  | style=code "Two" "2"\n  | r3 list=dot "Three"\n';
+  const rows = scene(src).shapes[0].rows!.map((r) => ({ id: r.id, kind: r.kind, cells: r.cells, vals: r.vals, p: { ...r.p } }));
+  rows[1].p.list = 'num';
+  const out = patchSource(src, new Map([[1, (t) => setRows(t, rows)]])).split('\n');
+  assert.equal(out[1], '  | list=num list.color=accent "One"');
+  assert.match(out[2], /^  \| "Two" "2" (style=code list=num|list=num style=code)$/);
+  assert.equal(out[3], '  | r3 list=dot "Three"');
 });
 
 test('a box takes a kicker over its name, more corner tags, and a value at the right of its name', () => {

@@ -16,6 +16,12 @@ the window the toolbar, the panels and the bars along the bottom leave free (up 
 the zoom, or Shift+1, does the same at any time. The style panel opens over the
 left of the canvas while something is selected; Escape closes it.
 
+A card (a box with `|` rows) lists its rows in the panel. The button before each row makes it a plain row, a
+numbered item or a bullet (`list=num`, `list=dot`). **Fit rows** gives the card the height of its rows
+(`Wxauto` in the file) and **Fixed height** keeps the height it has now. Dragging a fitted card's left or right
+edge keeps it fitted, and its long rows wrap to the new width; making it taller or shorter, by its top, bottom or a
+corner, fixes its height. Changing one row in the panel keeps the other rows' properties in the order they were written.
+
 `fastdraw open diagram.fdraw` is the one-step way in, in any browser: it shares that diagram, and only
 the files it needs (the look file it names, that look's dark look, and their fonts and icons), with the
 editor from a small server on `127.0.0.1` (a random link, answered only for this computer's own name).

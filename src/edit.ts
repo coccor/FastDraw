@@ -4,7 +4,7 @@ import { parseStatements, stripComment, isHashComment } from './parse.ts';
 import type { Tok } from './parse.ts';
 
 const OPS = ['->', '--', '<->'];
-const SIZE = /^\d+(\.\d+)?x\d+(\.\d+)?$/;
+const SIZE = /^\d+(\.\d+)?x(\d+(\.\d+)?|auto)$/; // WxH, or Wxauto on a card
 const n = (v: number) => String(Math.round(v));
 
 function quote(v: string): string {
@@ -21,17 +21,26 @@ const isRowStart = (t: Tok) => t.t === 'word' && (t.v === '|' || t.v === '|=');
 export const fmtStmt = (toks: Tok[]) => toks.map((t, i) => (i === 0 ? '' : isRowStart(t) ? '\n  ' : ' ') + fmtTok(t)).join('');
 
 export type RowSpec = { id?: string; kind: 'row' | 'head' | 'rule'; cells: string[]; vals?: string[]; p?: Record<string, string> };
-// Replace all rows of a table statement.
+// A row's tokens, compared by what they say: its words and texts in order, its properties in any order.
+const rowKey = (g: Tok[]) => JSON.stringify([g.filter((t) => t.t !== 'prop').map((t) => [t.t, t.v]), g.filter((t) => t.t === 'prop').map((t) => `${t.k}=${t.v}`).sort()]);
+// Replace all rows of a table or card statement. A row that comes back unchanged keeps its tokens as written
+// (properties before the text, say), so the diff shows only the rows that changed.
 export function setRows(toks: Tok[], rows: RowSpec[]): Tok[] {
   const i = toks.findIndex(isRowStart);
   const out = i >= 0 ? toks.slice(0, i) : toks;
+  const old: (Tok[] | null)[] = [];
+  if (i >= 0) for (const t of toks.slice(i)) { if (isRowStart(t)) old.push([t]); else old[old.length - 1]!.push(t); }
   for (const r of rows) {
-    out.push({ t: 'word', v: r.kind === 'head' ? '|=' : '|' });
-    if (r.kind === 'rule') { out.push({ t: 'word', v: '---' }); continue; }
-    if (r.id) out.push({ t: 'word', v: r.id });
-    for (const c of r.cells) out.push({ t: 'str', v: c });
-    for (const v of r.vals ?? []) out.push({ t: 'word', v });
-    for (const [k, v] of Object.entries(r.p ?? {})) out.push({ t: 'prop', k, v });
+    const g: Tok[] = [{ t: 'word', v: r.kind === 'head' ? '|=' : '|' }];
+    if (r.kind === 'rule') g.push({ t: 'word', v: '---' });
+    else {
+      if (r.id) g.push({ t: 'word', v: r.id });
+      for (const c of r.cells) g.push({ t: 'str', v: c });
+      for (const v of r.vals ?? []) g.push({ t: 'word', v });
+      for (const [k, v] of Object.entries(r.p ?? {})) g.push({ t: 'prop', k, v });
+    }
+    const key = rowKey(g), k = old.findIndex((o) => o !== null && rowKey(o) === key);
+    if (k >= 0) { out.push(...old[k]!); old[k] = null; } else out.push(...g);
   }
   return out;
 }
@@ -162,10 +171,16 @@ export function setAt(toks: Tok[], x: number, y: number): Tok[] {
   return toks;
 }
 
-export function setSize(toks: Tok[], w: number, h: number): Tok[] {
-  const v = `${n(w)}x${n(h)}`;
+// h 'auto' writes Wxauto: a card whose height follows its rows
+export function setSize(toks: Tok[], w: number, h: number | 'auto'): Tok[] {
+  const v = `${n(w)}x${h === 'auto' ? 'auto' : n(h)}`;
+  // the size word is the size drawn when there is one (buildScene reads size= only without it)
   const i = toks.findIndex((t, k) => t.t === 'word' && SIZE.test(t.v) && k >= bodyStart(toks));
   if (i >= 0) { toks[i] = { t: 'word', v }; return toks; }
+  // else size=WxH is the same size written as a property: change it there (a row's size= is its font size; leave it)
+  const r0 = toks.findIndex(isRowStart), lim = r0 >= 0 ? r0 : toks.length;
+  const p = toks.findIndex((t, k) => k < lim && t.t === 'prop' && t.k === 'size' && SIZE.test(t.v));
+  if (p >= 0) { toks[p] = { ...toks[p], v }; return toks; }
   const a = toks.findIndex((t) => t.t === 'word' && t.v === 'at');
   let at = a >= 0 ? a + 2 : bodyStart(toks) + (toks[bodyStart(toks)]?.t === 'str' ? 1 : 0);
   toks.splice(at, 0, { t: 'word', v });
