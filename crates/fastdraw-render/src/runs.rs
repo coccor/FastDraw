@@ -2,12 +2,14 @@
 //!
 //!   "Rejected {muted:· invalid, with reason}"    the part in braces in the look's muted colour
 //!   "{badge: 9} Rejected"                        a chip: the text style `badge` has chip=, so it draws a box
+//!   "The **Web app** sends *async* `POST /x`"     Markdown: bold, italic and code (mono) runs (md_spans)
 //!
 //! The name before the colon is a text style of the look, a colour of the look (muted and soft are also regular
 //! weight), or bold, mono, sans or serif. One space after the colon is not part of the run. Any other name is not
 //! a run: the braces stay as written. A doubled opening brace writes a run's shape as plain text:
 //! "{{bold: true}" draws {bold: true}. Each run is placed at its measured width, as the TypeScript places it.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -89,47 +91,283 @@ fn props_of(look: &Look, name: &str) -> Option<Props> {
     }
 }
 
-/// The text split into its runs: plain stretches have no p.
-pub fn split_runs(look: &Look, text: &str) -> Vec<Run> {
-    let mut out = Vec::new();
-    let mut last = 0;
-    for m in run_re().captures_iter(text) {
-        let Some(p) = run_props(look, &m[1]) else {
-            continue;
-        };
-        let whole = m.get(0).unwrap();
-        if whole.start() > 0 && text.as_bytes()[whole.start() - 1] == b'{' {
-            // {{name: words}: the doubled brace is the escape, and the run's shape is drawn as written with one brace
-            out.push(Run {
-                t: format!("{}{}", &text[last..whole.start() - 1], whole.as_str()),
-                p: None,
-                esc: true,
-            });
-            last = whole.end();
+// ---- Markdown: **bold**, *italic*, ***bold italic*** and `code` (runs.ts) ----------------------------------------
+// Marks work in the plain words of a text and inside a run's braces, never across a brace or a line, and they do not
+// nest. Code comes first; then a star that can close pairs with the nearest opening star of its length since the last
+// span. A star opens before a word and closes after one; a star with punctuation on both sides does neither. So
+// 0..*, src/*.ts, a * b, 2*3*4, COUNT(*) and f(**kwargs) stay as they are. Outside code a backslash before * or `
+// draws it as written and is itself dropped; inside code all is drawn as written. Positions count chars, as the TypeScript counts code points.
+
+/// A marked span: where its opening mark starts, where its closing mark starts, the mark's length, and whether it is code.
+#[derive(Debug, Clone, Copy)]
+pub struct MdSpan {
+    pub open: usize,
+    pub close: usize,
+    pub n: usize,
+    pub code: bool,
+}
+
+fn is_word_char(c: Option<char>) -> bool {
+    c.is_some_and(char::is_alphanumeric)
+}
+
+fn is_space(c: Option<char>) -> bool {
+    matches!(c, Some(' ' | '\t'))
+}
+
+fn is_punct(c: Option<char>) -> bool {
+    c.is_some() && !is_space(c) && !is_word_char(c)
+}
+
+fn escaped(c: &[char], i: usize, to: usize) -> bool {
+    c[i] == '\\' && i + 1 < to && (c[i + 1] == '*' || c[i + 1] == '`')
+}
+
+/// The marked spans of c[from, to), in order: code first, each backtick closing the one before it, then the stars
+/// between code spans (mdSpans).
+pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
+    let mut code = Vec::new();
+    let mut tick: Option<usize> = None;
+    let mut i = from;
+    while i < to {
+        // inside code a backslash is a backslash
+        if tick.is_none() && escaped(c, i, to) {
+            i += 2;
             continue;
         }
-        if whole.start() > last {
-            out.push(Run {
-                t: text[last..whole.start()].to_string(),
-                p: None,
-                esc: false,
-            });
+        if c[i] == '`' {
+            match tick {
+                None => tick = Some(i),
+                Some(t) => {
+                    // an empty pair (``) is drawn as written
+                    if i != t + 1 {
+                        code.push(MdSpan {
+                            open: t,
+                            close: i,
+                            n: 1,
+                            code: true,
+                        });
+                    }
+                    tick = None;
+                }
+            }
+        }
+        i += 1;
+    }
+    let mut out = Vec::new();
+    let mut a = from;
+    for span in code {
+        stars(c, (a, span.open), (from, to), &mut out);
+        out.push(span);
+        a = span.close + 1;
+    }
+    stars(c, (a, to), (from, to), &mut out);
+    out
+}
+
+// The star spans of c[from, to), which has no code in it, added to out: a star that can close pairs with the last
+// opening star of its length since the last span, and every earlier opening star is forgotten (stars).
+// A star next to a code span sees the backtick beside it; (lo, hi) bound the whole stretch.
+fn stars(c: &[char], (from, to): (usize, usize), (lo, hi): (usize, usize), out: &mut Vec<MdSpan>) {
+    let mut opened: HashMap<usize, usize> = HashMap::new();
+    let mut i = from;
+    while i < to {
+        if escaped(c, i, to) {
+            i += 2;
+            continue;
+        }
+        if c[i] != '*' {
+            i += 1;
+            continue;
+        }
+        let mut k = i;
+        while k < to && c[k] == '*' {
+            k += 1;
+        }
+        let n = k - i;
+        let before = if i > lo { Some(c[i - 1]) } else { None };
+        let after = if k < hi { Some(c[k]) } else { None };
+        // between two punctuation marks a star stays a star: COUNT(*), .*/, app-[0-9]*.log
+        let both = is_punct(before) && is_punct(after);
+        let open = n <= 3 && !both && !is_word_char(before) && after.is_some() && !is_space(after);
+        let close = n <= 3
+            && !both
+            && before.is_some()
+            && !is_space(before)
+            && before != Some('/')
+            && !is_word_char(after);
+        match opened.get(&n).copied() {
+            Some(o) if close => {
+                opened.clear();
+                // an empty pair (****) is drawn as written
+                if i != o + n {
+                    out.push(MdSpan {
+                        open: o,
+                        close: i,
+                        n,
+                        code: false,
+                    });
+                }
+            }
+            _ if open => {
+                opened.insert(n, i);
+            }
+            _ => {}
+        }
+        i = k;
+    }
+}
+
+fn unescape_md(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < c.len() {
+        if escaped(&c, i, c.len()) {
+            i += 1;
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
+}
+
+// A stretch with its Markdown marks made into runs. base: the run's own properties, under the marks' (mdRuns).
+fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
+    if !s.contains(['*', '`']) {
+        return vec![Run {
+            t: s.to_string(),
+            p: base.cloned(),
+            esc: false,
+        }];
+    }
+    let c: Vec<char> = s.chars().collect();
+    let mut out = Vec::new();
+    let plain = |out: &mut Vec<Run>, a: usize, b: usize| {
+        if b <= a {
+            return;
+        }
+        let raw: String = c[a..b].iter().collect();
+        let t = unescape_md(&raw);
+        let esc = base.is_none() && t != raw;
+        out.push(Run {
+            t,
+            p: base.cloned(),
+            esc,
+        });
+    };
+    let mut last = 0;
+    for span in md_spans(&c, 0, c.len()) {
+        plain(&mut out, last, span.open);
+        let inner: String = c[span.open + span.n..span.close].iter().collect();
+        let mut p = base.cloned().unwrap_or_default();
+        let marks: &[(&str, &str)] = if span.code {
+            &[("font", "mono")]
+        } else {
+            match span.n {
+                1 => &[("italic", "1")],
+                2 => &[("weight", "600")],
+                _ => &[("weight", "600"), ("italic", "1")],
+            }
+        };
+        for (k, v) in marks {
+            p.insert(k.to_string(), v.to_string());
         }
         out.push(Run {
-            t: m[2].to_string(),
+            t: if span.code {
+                inner
+            } else {
+                unescape_md(&inner)
+            },
             p: Some(p),
             esc: false,
         });
+        last = span.close + span.n;
+    }
+    plain(&mut out, last, c.len());
+    out
+}
+
+/// The text split into its runs: plain stretches have no p. A brace with a name that is no run stays as written, and
+/// Markdown does not reach into it or across it.
+pub fn split_runs(look: &Look, text: &str) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    let mut last = 0;
+    for m in run_re().captures_iter(text) {
+        let whole = m.get(0).unwrap();
+        let at = whole.start();
+        let p = run_props(look, &m[1]);
+        let plain = |out: &mut Vec<Run>, to: usize| {
+            if to > last {
+                out.extend(md_runs(&text[last..to], None));
+            }
+        };
+        match p {
+            Some(_) if at > 0 && text.as_bytes()[at - 1] == b'{' => {
+                // {{name: words}: the doubled brace is the escape, and the run's shape is drawn as written with one brace
+                plain(&mut out, at - 1);
+                out.push(Run {
+                    t: whole.as_str().to_string(),
+                    p: None,
+                    esc: true,
+                });
+            }
+            Some(p) => {
+                plain(&mut out, at);
+                if chip_of(&p) {
+                    out.push(Run {
+                        t: m[2].to_string(),
+                        p: Some(p),
+                        esc: false,
+                    });
+                } else {
+                    out.extend(md_runs(&m[2], Some(&p)));
+                }
+            }
+            None => {
+                plain(&mut out, at);
+                out.push(Run {
+                    t: whole.as_str().to_string(),
+                    p: None,
+                    esc: false,
+                });
+            }
+        }
         last = whole.end();
     }
-    if last < text.len() {
-        out.push(Run {
-            t: text[last..].to_string(),
+    if text.len() > last {
+        out.extend(md_runs(&text[last..], None));
+    }
+    // plain stretches next to each other are one: the words before an escaped run join it, as they always have
+    let mut merged: Vec<Run> = Vec::new();
+    for r in out {
+        if let Some(prev) = merged.last_mut()
+            && prev.p.is_none()
+            && r.p.is_none()
+            && !prev.esc
+        {
+            prev.t.push_str(&r.t);
+            prev.esc = r.esc;
+            continue;
+        }
+        merged.push(r);
+    }
+    // a text of more runs than any line can show is drawn as written (MAX_RUNS)
+    if merged.len() > MAX_RUNS {
+        return vec![Run {
+            t: text.to_string(),
             p: None,
             esc: false,
-        });
+        }];
     }
-    out
+    merged
+}
+
+/// The most runs one text is drawn with (runs.ts MAX_RUNS).
+pub const MAX_RUNS: usize = 1000;
+
+fn has_marks(text: &str) -> bool {
+    text.contains(['{', '*', '`'])
 }
 
 fn caps_of(p: Option<&Props>) -> bool {
@@ -138,7 +376,7 @@ fn caps_of(p: Option<&Props>) -> bool {
 
 /// The words as a reader sees them: the runs' text without the braces and names.
 pub fn plain_text(look: &Look, text: &str) -> String {
-    if !text.contains('{') {
+    if !has_marks(text) {
         return text.to_string();
     }
     split_runs(look, text)
@@ -313,7 +551,7 @@ pub fn needs_runs(look: &Look, text: &str, own: Option<&Props>) -> bool {
     if own.is_some_and(chip_of) {
         return true;
     }
-    text.contains('{')
+    has_marks(text)
         && split_runs(look, text)
             .iter()
             .any(|r| r.p.is_some() || r.esc)

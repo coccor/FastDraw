@@ -9,7 +9,7 @@ import { leftOutIcon } from './extendedIcons.ts';
 import { isBuiltIn } from './iconStyle.ts';
 import type { Kind } from './look.ts';
 import type { Look, Props, Issue } from './look.ts';
-import { needsRuns, runsWidth } from './runs.ts';
+import { needsRuns, runsWidth, mdSpans, type MdSpan } from './runs.ts';
 import { crosses, routeAround } from './router.ts';
 import { FONT_WIDTHS, WIDTH_CHARS } from './fontWidths.ts';
 
@@ -53,19 +53,57 @@ export function maxOf(xs: Iterable<number>): number {
 export function wrapLines(text: string, w: number, measure: (s: string) => number): string[] {
   const out: string[] = [];
   for (const line of text.split('\n')) {
-    const words = line.replace(/\{[A-Za-z][\w-]*: ?[^{}]*\}/g, (m) => m.replace(/ /g, '\u0000')).split(' ').map((w) => w.replace(/\u0000/g, ' '));
+    // in code points, as mdSpans counts them: a line never breaks inside braces; it may break inside a Markdown
+    // span, which then closes at the end of the line and opens again at the start of the next
+    const c = Array.from(line), cp: number[] = [];
+    for (let u = 0, k = 0; k < c.length; k++) { cp[u] = k; u += c[k].length; }
+    cp[line.length] = c.length;
+    const braces: [number, number][] = [];
+    for (const m of line.matchAll(/\{[A-Za-z][\w-]*: ?[^{}]*\}/g)) braces.push([cp[m.index!], cp[m.index! + m[0].length]]);
+    const spans: MdSpan[] = [];
+    let from = 0;
+    for (const [a, b] of [...braces, [c.length, c.length]]) { for (const span of mdSpans(c, from, a)) spans.push(span); from = b; }
+    // the span whose words reach past pos: the last one opened before it
+    const spanAt = (pos: number) => {
+      let lo = 0, hi = spans.length - 1, f = -1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (spans[mid].open < pos) { f = mid; lo = mid + 1; } else hi = mid - 1; }
+      return f < 0 ? undefined : spans[f];
+    };
+    const mark = (span: MdSpan) => (span.code ? '`' : '*'.repeat(span.n));
+    const words: [number, number][] = [];
+    let start = 0, bi = 0;
+    for (let k = 0; k <= c.length; k++) {
+      if (k < c.length && c[k] !== ' ') continue;
+      while (bi < braces.length && braces[bi][1] <= k) bi++;
+      if (k < c.length && bi < braces.length && braces[bi][0] < k) continue;
+      // a line breaks inside a span only where the mark it closes and opens again would still be read as one: not
+      // right inside its marks, not after a space or tab (an empty word) or a backslash (it would keep the mark as
+      // written), not before a space or tab, and for stars not after a slash (lib/*) or next to another star
+      const span = k < c.length ? spanAt(k) : undefined;
+      if (span && span.open + span.n <= k && k < span.close) {
+        const prev = c[k - 1], after = c[k + 1], blank = (ch: string | undefined) => ch === ' ' || ch === '\t';
+        if (k === span.open + span.n || k + 1 === span.close || blank(prev) || prev === '\\' || blank(after) ||
+          (!span.code && (prev === '/' || prev === '*' || after === '*'))) continue;
+      }
+      words.push([start, k]);
+      start = k + 1;
+    }
+    const seg = (i: number, n: number) => {
+      const s = words[i][0], e = words[i + n - 1][1], a = spanAt(s), b = spanAt(e);
+      return (a && a.open + a.n <= s && s < a.close ? mark(a) : '') + c.slice(s, e).join('') + (b && b.open + b.n < e && e < b.close ? mark(b) : '');
+    };
     // Each line takes its first word and then as many more as fit. A text only grows as words join it, so the
     // count is found by doubling and then halving: the same lines as adding one word at a time, without measuring
     // a long line again for every word (a file is untrusted on the Worker, and one huge line would hang it).
     for (let i = 0; i < words.length;) {
-      const fits = (k: number) => measure(words.slice(i, i + k).join(' ')) <= w;
+      const fits = (k: number) => measure(seg(i, k)) <= w;
       let lo = 1, hi = 0, step = 1;
       while (i + lo < words.length) {
         const k = Math.min(lo + step, words.length - i);
         if (fits(k)) { lo = k; step *= 2; } else { hi = k; break; }
       }
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
-      out.push(words.slice(i, i + lo).join(' '));
+      out.push(seg(i, lo));
       i += lo;
     }
   }

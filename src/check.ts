@@ -2,7 +2,7 @@
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
 import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight } from './scene.ts';
-import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
+import { needsRuns, runsWidth, plainText, runProps, splitRuns, mdSpans } from './runs.ts';
 import { segHits } from './router.ts';
 import { nearProp } from './props.ts';
 import { iconBox, tagLayout, textBlock, legible, solidChip, tagWidth } from './render.ts';
@@ -124,6 +124,31 @@ export function check(sc: Scene): Issue[] {
     }
   };
   for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
+  // **words with no closing ** draws its stars as written: likely a slip. A mark ends at its line and does not reach
+  // past code or other marked words, so each line is looked at on its own; code such as f(**kwargs) and (a)**(b) is
+  // left alone, and **( or **[ counts only at the start of a line or after a space
+  for (const el of [...sc.texts, ...sc.shapes]) {
+    const texts = [el.text, el.p.sub, ...('rows' in el && el.rows ? el.rows.flatMap((r) => r.cells) : [])].flatMap((t) => t?.split('\n') ?? []);
+    for (const t of texts) {
+      if (!t.includes('**')) continue;
+      const runs = splitRuns(sc.look, unescapedStars(t));
+      // **`code`** or **{mono: x}**: the stars touch a run of their own, so they are drawn as written
+      if (runs.some((r, i) => !r.p && ((/(?:^|\s)\*\*$/.test(r.t) && runs[i + 1]?.p) || (/^\*\*(?:$|[\s.,;:!?)])/.test(r.t) && runs[i - 1]?.p)))) {
+        hint(el.line, `"**" next to code or braces in ${el.id} is drawn as written, since marks do not nest: write {bold: \`code\`} for bold code`);
+        continue;
+      }
+      // a run after the first starts after code or braces, not at the line's start: \u0001 stands for what is there
+      const m = runs.flatMap((r, i) => (r.p ? [] : [...((i ? '\u0001' : '') + r.t).matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})|(?:^|\s)(\*\*[(\[][^*]{0,24})/gu)]))
+        .map((x) => x[1] ?? x[2]).find((x) => !/^\*\*[\p{Alphabetic}\p{N}_]+[),\]}]/u.test(x));
+      if (!m) continue;
+      hint(el.line, `"**" in ${el.id} opens bold that no "**" closes, so the stars are drawn as written ("${m}"): put "**" right after the words, on the same line, before any code or other marked words (marks do not nest), and with a space before a backtick (**Note:** \`id\`); write bold around brackets inside them, (**beta**), and put code such as f(**kwargs) in backticks`);
+      break;
+    }
+  }
+  // Markdown marks and braces are drawn as written in a line's label, as in a kicker or a corner tag (below)
+  const marked = (v: string) => /\{[A-Za-z][\w-]*: ?[^{}]*\}/.test(v) || splitRuns(sc.look, v).some((r) => r.p);
+  for (const c of sc.conns) for (const [k, v] of [['label', c.text], ['label.start', c.p['label.start']], ['label.end', c.p['label.end']]] as const)
+    if (v && marked(v)) hint(c.line, `the ${k} "${v}" on ${c.id} is drawn as written, marks and braces and all: styled words work in boxes, text, sub=, value= and rows, not in a line's labels`);
   // a property FastDraw does not read is drawn as nothing; one that is a letter or two from a known key is likely a
   // slip (colour=, titel.size=). The look's own keys and a legend's entries are not properties of the element.
   const LEGEND_KEY = /^(swatch|dot|line|box|ring|dash|like)\./;
@@ -254,9 +279,9 @@ export function check(sc: Scene): Issue[] {
     if (p.value && p['tag.tr'] && s.shape !== 'table') warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
     const capsOf = (t: string | undefined, on: boolean) => (on && t ? t.toUpperCase() : t);
     for (const t of [capsOf(s.text, p['title.caps'] === '1'), p.sub, p.value]) unknownRuns(s.line, s.id, t);
-    // a kicker and the corner tags are drawn as written: braces there are not runs
+    // a kicker and the corner tags are drawn as written: braces and Markdown marks there are not runs
     for (const k of ['kicker', 'tag', 'tag.tr', 'tag.bl', 'tag.br']) {
-      if (p[k] && /\{[A-Za-z][\w-]*: ?[^{}]*\}/.test(p[k])) hint(s.line, `${k}="${p[k]}" on ${s.id} is drawn as written, braces and all: styled runs work in the text, sub=, value= and rows, not in ${k}=`);
+      if (p[k] && marked(p[k])) hint(s.line, `${k}="${p[k]}" on ${s.id} is drawn as written, braces and marks and all: styled runs work in the text, sub=, value= and rows, not in ${k}=`);
     }
     for (const r of s.rows ?? []) r.cells.forEach((c, k) => unknownRuns(s.line, s.id, capsOf(c, k === 0 && isCard(s) && rowStyle(sc.look, r).caps === '1')));
     // a kicker runs from the left padding (after the tag, when there is one) and must end before the right padding or
@@ -407,4 +432,17 @@ export function check(sc: Scene): Issue[] {
   for (const i of out) i.msg = i.msg.replace(/(^|[\s("])_[stc](\d+)\b/g, '$1the unnamed element on line $2');
   const rank = { error: 0, warn: 1, hint: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level] || a.line - b.line);
+}
+
+// The line with each star or backtick written with a backslash made blank, so it is not taken for a mark; inside code
+// a backslash is a backslash, as the renderer draws it, so code is left as it is
+function unescapedStars(t: string): string {
+  const c = Array.from(t), code = mdSpans(c).filter((s) => s.code);
+  let k = 0;
+  for (let i = 0; i < c.length; i++) {
+    while (k < code.length && code[k]!.close < i) k++;
+    if (k < code.length && i >= code[k]!.open) continue;
+    if (c[i] === '\\' && (c[i + 1] === '*' || c[i + 1] === '`')) { c[i] = ' '; c[++i] = ' '; }
+  }
+  return c.join('');
 }
