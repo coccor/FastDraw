@@ -14,6 +14,9 @@ own: node "Who owns which data" at 360,40 size=220xauto tag.br="v2"
   | "averyveryveryverylongwordthatcannotwrapatallinthiscard"
 x: node "X" at 640,40
 steps.r2 -> x
+// an empty value ("") is no value: the row has the whole width, 4pt more than its text needs
+empty: node "Empty value" at 640,420 152xauto
+  | "An empty value is no value" ""
 legend at 40,400 300xauto node="Service" title="Reading the diagram"
 bad1: node "Plain" at 640,200 160xauto
 bad2: node at 640,300 160xauto

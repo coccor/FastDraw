@@ -639,7 +639,7 @@ function drawCard(look: Look, s: Shape, title: ReturnType<typeof textAttrs>): st
       out.push(`<line x1="${x}" y1="${y}" x2="${x2}" y2="${y}" stroke="${col(look, p.rule ?? 'ink/0.12')}" stroke-width="0.8"/>`);
       continue;
     }
-    const rp = rowStyle(look, r), a = textAttrs(look, rp, '', { font: 'sans', size: 10, weight: 500, color: 'ink' });
+    const rp = rowStyle(look, r), a = textAttrs(look, rp, '', { font: 'sans', size: 10, weight: 400, color: 'ink' });
     const base: RunBase = { font: a.font, size: a.size, weight: a.weight, color: rp.color ?? 'ink', spacing: a.spacing, italic: rp.italic === '1' };
     const y = r2(r.y + a.size * 1.05), caps = (t: string) => (rp.caps === '1' ? t.toUpperCase() : t);
     // a list row: its number or bullet in the gutter, in list.color (muted unless given), the text after it

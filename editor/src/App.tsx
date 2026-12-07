@@ -996,7 +996,8 @@ export function App() {
     const r = rows.findIndex((row) => row.kind !== 'rule' && at.y >= row.y && at.y < row.y + row.h);
     if (r < 0 || at.x < s.x || at.x > s.x + s.w) return null;
     // a card row is its text, and its value (the second text) when it has one and the point is in the right half
-    if (isCard(s)) return `cell:${r}:${rows[r].cells.length > 1 && at.x > s.x + s.w / 2 ? 1 : 0}`;
+    // of the row's first line, the only line the value sits on; the lines a long row wraps onto are all its text
+    if (isCard(s)) return `cell:${r}:${rows[r].cells.length > 1 && at.x > s.x + s.w / 2 && at.y < rows[r].y + (rows[r].lh ?? rows[r].h) ? 1 : 0}`;
     if (!cols.length) return null;
     const gap = gapOf(s), spans = cols.length > 1 && rows[r].cells.length === 1 && rows[r].kind !== 'head';
     let c = 0;

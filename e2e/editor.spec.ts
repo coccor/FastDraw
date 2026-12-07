@@ -730,6 +730,20 @@ test('cards: a row button makes it numbered or a bullet, a side drag keeps the h
   expect(errors).toEqual([]);
 });
 
+test('cards: a double-click on the right of a wrapped row\'s second line edits its text; the value sits on the first line only', async ({ page }) => {
+  const errors = noPageErrors(page);
+  const long = 'The web app sends checkout to the gateway, never straight to the cart service.';
+  await paste(page, `c: node "Steps" at 200,120 200xauto\n  | "${long}" "4"\n`);
+  await expect(page.locator('.problems')).toHaveText('No problems');
+  await clearOfPanel(page);
+  const lines = page.locator('svg.canvas text').filter({ hasNotText: /^(Steps|4)$/ });
+  const b = (await lines.nth(1).boundingBox())!;
+  await doubleClick(page, { x: b.x + b.width - 4, y: b.y + b.height / 2 });
+  await expect(page.locator('.textedit')).toHaveValue(long);
+  await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});
+
 test('with no gap between table columns, the end of the widest first cell is still that cell', async ({ page }) => {
   await paste(page, 'canvas 600x300\nt: table "t" at 40,40 cell.gap=0\n  | "email" "text"\n  | "id" "uuid"\n');
   const b = (await page.locator('svg.canvas text', { hasText: /^email$/ }).first().boundingBox())!;

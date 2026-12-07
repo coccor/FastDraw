@@ -69,6 +69,8 @@ test('token edits: position, size, text, props, style, connector ends', () => {
   const sized = (s: string) => parseStatements(s)[0].toks;
   assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 size=220xauto\n  | "r" size=9'), 300, 'auto')), 'a: node "A" at 40,40 size=300xauto\n  | "r" size=9');
   assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 size=220x80'), 220, 'auto')), 'a: node "A" at 40,40 size=220xauto');
+  // with both, the size word is the one that is drawn, so it is the one changed
+  assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 300x100 size=220x80'), 320, 120)), 'a: node "A" at 40,40 320x120 size=220x80');
   assert.equal(fmtStmt(setText(toks(), 'New name')), 'a: node "New name" at 40,40');
   assert.equal(fmtStmt(setProp(toks(), 'fill', '#fff')), 'a: node "A" at 40,40 fill=#fff');
   assert.equal(fmtStmt(setProp(setProp(toks(), 'fill', '#fff'), 'fill', null)), 'a: node "A" at 40,40');
@@ -1051,6 +1053,28 @@ test('cards: list rows number on through the card and hang their wrapped lines u
   assert.ok(buildScene('c: node at 40,40 200xauto\n  | list=star "x"\n', null).issues.some((i) => i.level === 'error' && /list=star in a row of c/.test(i.msg)));
   assert.ok(buildScene('c: node at 40,40 200xauto\n  | list=num n=two "x"\n', null).issues.some((i) => i.level === 'error' && /n=two in a row of c/.test(i.msg)));
   assert.ok(check(scene('c: node at 40,40 200xauto\n  | n=3 "x"\n')).some((i) => i.level === 'hint' && /n= numbers a list=num row/.test(i.msg)));
+  // list= and n= draw nothing on a table or chart row, so check says so instead of passing them silently
+  assert.match(warns('t: table "Steps" at 40,40\n  | list=num "Web app" "1"\n').join('\n'), /list=num on a row of t does nothing: numbered and bulleted rows are for a card/);
+  assert.match(warns('t: table "Steps" at 40,40\n  | n=3 "Web app" "1"\n').join('\n'), /n=3 on a row of t does nothing/);
+});
+
+test('cards: a word too long to wrap is measured against the room its own line has', () => {
+  // the long word wraps onto a line of its own, below the value: it has the card's whole room there
+  const ok = 'c: node "Payments" at 40,40 200xauto\n  | "Handled by PaymentConfirmedEventHandler" "99 ms"\n';
+  assert.ok(scene(ok).shapes[0].rows![0].lines!.length > 1);
+  assert.deepEqual(warns(ok), []);
+  // on the first line, beside the value, the same word is too long
+  assert.match(warns('c: node "Payments" at 40,40 200xauto\n  | "PaymentConfirmedEventHandler runs" "99 ms"\n').join('\n'), /has a word too long to wrap/);
+});
+
+test('editing one row of a card rewrites that row only; the others keep their text as written', () => {
+  const src = 'c: node at 40,40 240xauto\n  | list=num list.color=accent "One"\n  | style=code "Two" "2"\n  | r3 list=dot "Three"\n';
+  const rows = scene(src).shapes[0].rows!.map((r) => ({ id: r.id, kind: r.kind, cells: r.cells, vals: r.vals, p: { ...r.p } }));
+  rows[1].p.list = 'num';
+  const out = patchSource(src, new Map([[1, (t) => setRows(t, rows)]])).split('\n');
+  assert.equal(out[1], '  | list=num list.color=accent "One"');
+  assert.match(out[2], /^  \| "Two" "2" (style=code list=num|list=num style=code)$/);
+  assert.equal(out[3], '  | r3 list=dot "Three"');
 });
 
 test('a box takes a kicker over its name, more corner tags, and a value at the right of its name', () => {

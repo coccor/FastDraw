@@ -1,7 +1,7 @@
 // Geometry and reference checks. Messages are written for an agent to act on.
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
-import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight, maxOf } from './scene.ts';
+import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight } from './scene.ts';
 import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
 import { segHits } from './router.ts';
 import { nearProp } from './props.ts';
@@ -272,14 +272,21 @@ export function check(sc: Scene): Issue[] {
       const need = Math.ceil((20 + textBlock(s, num(p['title.size'], 12)) + 12) / 4) * 4;
       if (s.h < need) warn(s.line, `the kicker and text of ${s.id} need ${need}pt of height; make it taller`);
     }
+    // numbered and bulleted rows are a card's; a table or chart row draws no number or bullet, so say so
+    if (!isCard(s)) for (const r of s.rows ?? []) {
+      if (r.p.list !== undefined) warn(s.line, `list=${r.p.list} on a row of ${s.id} does nothing: numbered and bulleted rows are for a card, a node with | rows`);
+      else if (r.p.n !== undefined) warn(s.line, `n=${r.p.n} on a row of ${s.id} does nothing: it numbers a list=num row in a card`);
+    }
     if (isCard(s)) {
       // a row wraps to fit between the card's sides; only a word (or a styled run) too long for a line of its own
       // still runs past them, beside the value (the second text) on the first line
       for (const r of s.rows!) {
         if (r.kind === 'rule' || !r.cells[0]) continue;
         const m = rowMeasure(sc.look, r), gut = listGutter(sc.look, r), vw = r.cells[1] ? m.value(r.cells[1]) + 8 : 0, room = s.w - CARD_PAD * 2;
-        const widest = maxOf((r.lines ?? [rowText(sc.look, r)]).map(m.text));
-        if (widest + gut + vw > room + 0.5) warn(s.line, `the row "${plainText(sc.look, r.cells[0])}" has a word too long to wrap (~${Math.round(widest)}pt) for ${s.id} (${room - gut - vw}pt of room); widen it to ${Math.ceil((widest + gut + vw + CARD_PAD * 2) / 4) * 4} or shorten the word`);
+        // only the first line sits beside the value; the lines under it have the card's whole room
+        const lines = (r.lines ?? [rowText(sc.look, r)]).map((l, k) => ({ w: m.text(l), beside: k === 0 ? vw : 0 }));
+        const worst = lines.reduce((a, b) => (b.w + b.beside > a.w + a.beside ? b : a));
+        if (worst.w + gut + worst.beside > room + 0.5) warn(s.line, `the row "${plainText(sc.look, r.cells[0])}" has a word too long to wrap (~${Math.round(worst.w)}pt) for ${s.id} (${room - gut - worst.beside}pt of room); widen it to ${Math.ceil((worst.w + gut + worst.beside + CARD_PAD * 2) / 4) * 4} or shorten the word`);
       }
       if (s.rows!.some((r) => r.p.n !== undefined && r.p.list !== 'num')) hint(s.line, `n= numbers a list=num row; it does nothing on another row of ${s.id}`);
       const need = cardHeight(sc.look, s);

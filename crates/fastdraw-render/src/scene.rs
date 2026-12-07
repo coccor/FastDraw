@@ -1118,7 +1118,7 @@ pub fn row_style(look: &Look, r: &Row) -> Props {
     let mut p: Props = [
         ("font", "sans"),
         ("size", "10"),
-        ("weight", "500"),
+        ("weight", "400"),
         ("color", "ink"),
     ]
     .iter()
@@ -1179,7 +1179,7 @@ pub fn list_gutter(look: &Look, r: &Row) -> f64 {
             "00.",
             size,
             g("font").unwrap_or("sans"),
-            num(g("weight"), 500.0),
+            num(g("weight"), 400.0),
             num(g("spacing"), 0.0),
         ) + 6.0)
             .ceil()
@@ -1199,7 +1199,7 @@ pub fn row_measure(look: &Look, r: &Row, t: &str, value: bool) -> f64 {
     let weight = if value {
         400.0
     } else {
-        num(g("weight"), 500.0)
+        num(g("weight"), 400.0)
     };
     if needs_runs(look, t, None) {
         let base = RunBase {
@@ -1325,6 +1325,7 @@ pub fn layout_card(
             let value = r
                 .cells
                 .get(1)
+                .filter(|v| !v.is_empty()) // an empty value ("") is no value, as in the TypeScript
                 .map_or(0.0, |v| row_measure(look, r, v, true) + 8.0);
             let room = sh.w - CARD_PAD * 2.0 - list_gutter(look, r) - value;
             let lines = if !t.is_empty() && row_measure(look, r, &t, false) > room {

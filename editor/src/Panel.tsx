@@ -321,7 +321,7 @@ function RowsEditor({ rows, chart, card, autoH, onAuto, onChange }: { rows: Row[
         <div className="rowline" key={i + r.kind + show(r)}>
           {card && r.kind === 'row' && (() => {
             const k = Math.max(0, LISTS.findIndex(([v]) => v === r.p?.list)), [, label, Icon] = LISTS[k], [nv, nlabel] = LISTS[(k + 1) % LISTS.length];
-            const p = { ...r.p }; if (nv) p.list = nv; else delete p.list;
+            const p = { ...r.p }; if (nv) p.list = nv; else delete p.list; if (nv !== 'num') delete p.n; // n= numbers only a list=num row
             return <button className="rowx rowlist" title={`${label}; click for: ${nlabel}`} aria-label={`Row ${i + 1}: ${label}`} onClick={() => onChange(specs.map((q, j) => (j === i ? { ...q, p } : q)))}><Icon size={13} /></button>;
           })()}
           <RowInput value={show(r)} head={r.kind === 'head'} label={`Row ${i + 1}`} onCommit={(v) => commit(i, v)} />

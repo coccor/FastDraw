@@ -379,18 +379,18 @@ export const textStyleNames = (look: Look): string => nameList([...look.styles.v
 export const nameList = (names: string[]): string => names.slice(0, 40).join(', ') + (names.length > 40 ? `, and ${names.length - 40} more` : '');
 export function rowStyle(look: Look, r: Row): Props {
   const st = r.p.style ? look.styles.get(r.p.style) : undefined;
-  return { font: 'sans', size: '10', weight: '500', color: 'ink', ...(st?.kind === 'text' ? st.props : {}), ...r.p };
+  return { font: 'sans', size: '10', weight: '400', color: 'ink', ...(st?.kind === 'text' ? st.props : {}), ...r.p };
 }
 // A list row (list=num, list=dot) starts its text this far in, after its number or bullet; its wrapped lines start
 // there too. The number's room fits "00." in the row's type, so 9. and 10. line up on their dots.
 export function listGutter(look: Look, r: Row): number {
   if (r.p.list !== 'num' && r.p.list !== 'dot') return 0;
   const rp = rowStyle(look, r), size = num(rp.size, 10);
-  return r.p.list === 'dot' ? Math.round(size * 1.2) : Math.ceil(measureText(look, '00.', size, rp.font ?? 'sans', num(rp.weight, 500), num(rp.spacing, 0)) + 6);
+  return r.p.list === 'dot' ? Math.round(size * 1.2) : Math.ceil(measureText(look, '00.', size, rp.font ?? 'sans', num(rp.weight, 400), num(rp.spacing, 0)) + 6);
 }
 // How wide a row's text and value are drawn: its runs as drawn, else measured in the look's font. The value is regular weight.
 export function rowMeasure(look: Look, r: Row): { text: (t: string) => number; value: (t: string) => number } {
-  const rp = rowStyle(look, r), size = num(rp.size, 10), font = rp.font ?? 'sans', weight = num(rp.weight, 500), spacing = num(rp.spacing, 0);
+  const rp = rowStyle(look, r), size = num(rp.size, 10), font = rp.font ?? 'sans', weight = num(rp.weight, 400), spacing = num(rp.spacing, 0);
   const m = (wt: number) => (t: string) => (needsRuns(look, t) ? runsWidth(look, t, { font, size, weight: wt, color: 'ink', spacing }) : measureText(look, t, size, font, wt, spacing));
   return { text: m(weight), value: m(400) };
 }

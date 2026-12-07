@@ -2198,7 +2198,7 @@ fn draw_card(look: &Look, s: &Shape, title: &TextAttrs) -> Vec<String> {
             continue;
         }
         let rp = row_style(look, r);
-        let a = text_attrs(look, &rp, "", &td("sans", 10.0, 500.0, "ink"));
+        let a = text_attrs(look, &rp, "", &td("sans", 10.0, 400.0, "ink"));
         let base = RunBase {
             font: a.font.clone(),
             size: a.size,

@@ -72,7 +72,7 @@ The full gate runs at the end of phases 3 and 4 and in CI on every push; the ind
 ## Acceptance criteria
 
 1. A card written `at x,y 300xauto` with wrapping and list rows renders with no `check` warning, its height ending 8pt under its last row, identically in TypeScript and Rust.
-2. Every existing `.fdraw` renders byte-identical, except files that already had a row-width warning; those are listed in the PR.
+2. Every existing `.fdraw` renders byte-identical, except files that already had a row-width warning; those are listed in the PR. *Changed 2026-12-07, after the evaluation:* the owner had card rows drawn at weight 400 instead of 500 ("the text weight in the cards looks too big"), in every card, so existing diagrams with card rows draw lighter; the wrapping, list and auto-height code still changes no existing drawing on its own (checked before the weight change).
 3. In the evaluation, at least three of the four runs include summary cards with a numbered path and at least one bullet list, a legend heading other than "Legend" where the content gives it one, and zones for tiers on the platform prompt; all four pass `fastdraw check` with no warnings.
 4. Side by side with diagram-design's output on the same prompts, the FastDraw images carry the same explanations (the checkout steps, who owns which data, how to read the diagram), judged by the owner.
 5. The editor opens a diagram with auto cards, edits a list row, resizes as A6 says, and saves minimal text edits.
