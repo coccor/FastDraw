@@ -23,7 +23,7 @@ test('Markdown: **bold**, *italic*, ***both*** and `code` are runs', () => {
 });
 
 test('Markdown: stars that are not around words stay as written', () => {
-  for (const t of ['SELECT COUNT(*) FROM orders WHERE COUNT(*) > 1', '^/api/.*/orders/.*$', 'src/*.ts (*.d.ts excluded)', 'C:\\logs\\*.log', '0..* and 1..*', 'src/*.ts, lib/*.js', '*.ts and *.js', 'a * b * c', '2*3*4', 'def f(*args, **kwargs)', '*/5 * * * *', 'order.* topics', 'src/**/*.ts', 'user_id', '**unclosed bold', '`` and ****', 'one ` tick']) {
+  for (const t of ['(a)*(b) + (c)*(d)', 'SELECT COUNT(*) FROM orders WHERE COUNT(*) > 1', '^/api/.*/orders/.*$', 'src/*.ts (*.d.ts excluded)', 'C:\\logs\\*.log', '0..* and 1..*', 'src/*.ts, lib/*.js', '*.ts and *.js', 'a * b * c', '2*3*4', 'def f(*args, **kwargs)', '*/5 * * * *', 'order.* topics', 'src/**/*.ts', 'user_id', '**unclosed bold', '`` and ****', 'one ` tick']) {
     assert.deepEqual(splitRuns(look, t), [{ t }], t);
     assert.equal(needsRuns(look, t), false, t);
   }
@@ -33,6 +33,8 @@ test('Markdown: a backslash keeps a star or backtick as written', () => {
   // the text as the file gives it, once the string's own escapes are read: "\\*not\\*" in the file
   assert.deepEqual(splitRuns(look, '\\*not italic\\* and \\`not code\\`'), [{ t: '*not italic* and `not code`', esc: true }]);
   assert.equal(needsRuns(look, '\\*x\\*'), true);
+  // a star between punctuation still closes after a bracket and opens before one
+  assert.deepEqual(splitRuns(look, 'Ships **(beta)**, then *(async)*.'), [{ t: 'Ships ' }, { t: '(beta)', p: { weight: '600' } }, { t: ', then ' }, { t: '(async)', p: { italic: '1' } }, { t: '.' }]);
   // a backslash whose mark would not have paired is a backslash: a Windows path keeps it
   assert.deepEqual(splitRuns(look, 'C:\\logs\\*.log and *notes*'), [{ t: 'C:\\logs\\*.log and ' }, { t: 'notes', p: { italic: '1' } }]);
   const svg = renderSvg(buildScene('text "a \\\\*b\\\\* c" at 40,40', null));
@@ -57,10 +59,13 @@ test('Markdown: a wrapped line may break inside a span; the span closes and open
   // a closing star after a slash closes nothing (lib/*), so a span does not break after a slash
   assert.deepEqual(wrapLines('*see src/ for details*', 60, m), ['*see*', '*src/ for*', '*details*']);
   // nor after a space (two spaces make an empty word), before a space, or next to a star or a backslash
-  for (const [t, w] of [['*one  two three four*', 30], ['**src/* is excluded here**', 60], ['*Paid first.  Shipped later.*', 80], ['`a \\ b c d`', 24]] as const) {
+  for (const [t, w] of [['*one  two three four*', 30], ['**src/* is excluded here**', 60], ['*Paid first.  Shipped later.*', 80], ['`a \\ b c d`', 24], ['*one\t two three four*', 30], ['Run `make ` then `test` before pushing', 40], ['Run ` make` then `test` before', 40]] as const) {
     const lines = wrapLines(t, w, m);
     for (const l of lines) assert.ok(splitRuns(look, l).every((r) => r.p || !/[*`]/.test(r.t)), `${t} -> ${JSON.stringify(lines)}`);
   }
+  // nor inside an escaped pair, whose halves would each keep their backslash
+  const esc = wrapLines('Write \\*not italic\\* to keep stars', 70, m);
+  assert.ok(esc.includes('\\*not italic\\*'), JSON.stringify(esc));
   // each wrapped line draws its words in the span's style, with no stars left over
   const svg = renderSvg(buildScene('text "A *slanted sentence that wraps over several lines of the box*" at 40,40 width=120', null));
   assert.doesNotMatch(svg, /\*/);

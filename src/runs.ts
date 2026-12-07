@@ -46,7 +46,7 @@ function propsOf(look: Look, name: string): Props | null {
 // nest: the words between two marks are drawn as written. A star opens before a word (no letter or digit just before
 // it, no space just after) and closes after one (no space or slash just before it, no letter or digit just after);
 // a star with punctuation on both sides does neither. So 0..*, src/*.ts, lib/*.js, a * b, 2*3*4, COUNT(*) and
-// *args, **kwargs stay as they are. A backslash before * or ` keeps it as written, and is itself dropped only where
+// f(**kwargs) stay as they are. A backslash before * or ` keeps it as written, and is itself dropped only where
 // that mark would otherwise have paired: "\*not italic\*" draws *not italic*, C:\logs\*.log keeps its backslash. In
 // a .fdraw string that backslash is written twice ("\\*"). Positions count code points, so the Rust renderer, which
 // counts chars, finds the same marks.
@@ -71,10 +71,13 @@ function mdToks(c: string[], from: number, to: number): MdTok[] {
       let k = at + 1;
       if (bs < 0) while (k < to && c[k] === '*') k++;
       const n = k - at, start = bs >= 0 ? bs : at, before = start > from ? c[start - 1] : undefined, after = k < to ? c[k] : undefined;
+      // between two punctuation marks a star stays a star (COUNT(*), .*/), unless it closes after a bracket or opens
+      // before one: **(beta)**, and *(async)*. pair, (a)*(b) does not
       const both = isPunct(before) && isPunct(after);
+      const shut = before !== undefined && ')]}'.includes(before), opening = after !== undefined && '([{'.includes(after);
       toks.push({ at, n, tick: false, bs,
-        open: n <= 3 && !both && !isWordChar(before) && after !== undefined && !isSpace(after),
-        close: n <= 3 && !both && before !== undefined && !isSpace(before) && before !== '/' && !isWordChar(after) });
+        open: n <= 3 && (!both || (opening && !shut)) && !isWordChar(before) && after !== undefined && !isSpace(after),
+        close: n <= 3 && (!both || (shut && !opening)) && before !== undefined && !isSpace(before) && before !== '/' && !isWordChar(after) });
       i = k;
       continue;
     }
@@ -103,6 +106,14 @@ function mdPair(toks: MdTok[]): [MdTok, MdTok][] {
     j = k + 1;
   }
   return out;
+}
+
+// Where c[from, to) has an escaped pair (\*not italic\*), from its first backslash to the end of its last mark: a
+// wrapped line does not break there, since each half on its own would keep its backslash.
+export function mdEscapedPairs(c: string[], from = 0, to = c.length): [number, number][] {
+  const toks = mdToks(c, from, to);
+  if (!toks.some((t) => t.bs >= 0)) return [];
+  return mdPair(toks).filter(([a, b]) => a.bs >= 0 || b.bs >= 0).map(([a, b]) => [a.bs >= 0 ? a.bs : a.at, b.at + b.n]);
 }
 
 // The marked spans of c[from, to), in order, and the backslashes to drop: those whose mark would have paired.

@@ -18,7 +18,7 @@ use crate::look::{
 };
 use crate::parse::{Stmt, TokKind, parse_statements};
 use crate::router::{Pt, Rect, crosses, route_around};
-use crate::runs::{MdSpan, RunBase, md_spans, needs_runs, runs_width};
+use crate::runs::{MdSpan, RunBase, md_escaped_pairs, md_spans, needs_runs, runs_width};
 
 /// The names `m[2] in DIRS` accepts besides the four sides: the properties of Object.prototype that match
 /// `[A-Za-z_][\w-]*` (`Object.getOwnPropertyNames(Object.prototype)`).
@@ -230,11 +230,16 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
             .map(|m| (ci[m.start()], ci[m.end()]))
             .collect();
         let mut spans: Vec<MdSpan> = Vec::new();
+        let mut escaped: Vec<(usize, usize)> = Vec::new();
         let mut from = 0;
         for &(a, b) in braces.iter().chain(std::iter::once(&(c.len(), c.len()))) {
             spans.extend(md_spans(&c, from, a));
+            escaped.extend(md_escaped_pairs(&c, from, a));
             from = b;
         }
+        // no break inside braces or an escaped pair: both are in order and do not overlap
+        let mut glued: Vec<(usize, usize)> = braces.iter().copied().chain(escaped).collect();
+        glued.sort_by_key(|r| r.0);
         // the span whose words reach past pos: the last one opened before it
         let span_at = |pos: usize| -> Option<MdSpan> {
             let f = spans.partition_point(|sp| sp.open < pos);
@@ -253,15 +258,15 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
             if k < c.len() && c[k] != ' ' {
                 continue;
             }
-            while bi < braces.len() && braces[bi].1 <= k {
+            while bi < glued.len() && glued[bi].1 <= k {
                 bi += 1;
             }
-            if k < c.len() && bi < braces.len() && braces[bi].0 < k {
+            if k < c.len() && bi < glued.len() && glued[bi].0 < k {
                 continue;
             }
             // a line breaks inside a span only where the mark it closes and opens again would still be read as one: not
-            // after a space (an empty word) or a backslash (it would keep the mark as written), not before a space, and
-            // for stars not after a slash (lib/*) and not next to another star (the marks would join)
+            // right inside its marks, not after a space or tab or a backslash, not before a space or tab, and for stars
+            // not after a slash (lib/*) or next to another star
             if k < c.len()
                 && let Some(span) = span_at(k)
                 && span.open + span.n <= k
@@ -269,9 +274,12 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
             {
                 let prev = if k > 0 { Some(c[k - 1]) } else { None };
                 let after = c.get(k + 1).copied();
-                if prev == Some(' ')
+                let blank = |ch: Option<char>| matches!(ch, Some(' ' | '\t'));
+                if k == span.open + span.n
+                    || k + 1 == span.close
+                    || blank(prev)
                     || prev == Some('\\')
-                    || after == Some(' ')
+                    || blank(after)
                     || (!span.code
                         && (prev == Some('/') || prev == Some('*') || after == Some('*')))
                 {

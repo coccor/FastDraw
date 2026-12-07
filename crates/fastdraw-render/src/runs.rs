@@ -164,18 +164,21 @@ fn md_toks(c: &[char], from: usize, to: usize) -> Vec<MdTok> {
                 None
             };
             let after = if k < to { Some(c[k]) } else { None };
+            // between two punctuation marks a star stays a star, unless it closes after a bracket or opens before one
             let both = is_punct(before) && is_punct(after);
+            let shut = matches!(before, Some(')' | ']' | '}'));
+            let opening = matches!(after, Some('(' | '[' | '{'));
             toks.push(MdTok {
                 at,
                 n,
                 tick: false,
                 open: n <= 3
-                    && !both
+                    && (!both || (opening && !shut))
                     && !is_word_char(before)
                     && after.is_some()
                     && !is_space(after),
                 close: n <= 3
-                    && !both
+                    && (!both || (shut && !opening))
                     && before.is_some()
                     && !is_space(before)
                     && before != Some('/')
@@ -217,6 +220,21 @@ fn md_pair(toks: &[&MdTok]) -> Vec<(usize, usize)> {
         j = k + 1;
     }
     out
+}
+
+/// Where c[from, to) has an escaped pair, from its first backslash to the end of its last mark: a wrapped line does
+/// not break there (mdEscapedPairs).
+pub fn md_escaped_pairs(c: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
+    let toks = md_toks(c, from, to);
+    if !toks.iter().any(|t| t.bs.is_some()) {
+        return Vec::new();
+    }
+    let all: Vec<&MdTok> = toks.iter().collect();
+    md_pair(&all)
+        .into_iter()
+        .filter(|&(a, b)| all[a].bs.is_some() || all[b].bs.is_some())
+        .map(|(a, b)| (all[a].bs.unwrap_or(all[a].at), all[b].at + all[b].n))
+        .collect()
 }
 
 /// The marked spans of c[from, to), in order (mdSpans).

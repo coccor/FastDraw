@@ -9,7 +9,7 @@ import { leftOutIcon } from './extendedIcons.ts';
 import { isBuiltIn } from './iconStyle.ts';
 import type { Kind } from './look.ts';
 import type { Look, Props, Issue } from './look.ts';
-import { needsRuns, runsWidth, mdSpans, type MdSpan } from './runs.ts';
+import { needsRuns, runsWidth, mdSpans, mdEscapedPairs, type MdSpan } from './runs.ts';
 import { crosses, routeAround } from './router.ts';
 import { FONT_WIDTHS, WIDTH_CHARS } from './fontWidths.ts';
 
@@ -60,9 +60,15 @@ export function wrapLines(text: string, w: number, measure: (s: string) => numbe
     cp[line.length] = c.length;
     const braces: [number, number][] = [];
     for (const m of line.matchAll(/\{[A-Za-z][\w-]*: ?[^{}]*\}/g)) braces.push([cp[m.index!], cp[m.index! + m[0].length]]);
-    const spans: MdSpan[] = [];
+    const spans: MdSpan[] = [], escaped: [number, number][] = [];
     let from = 0;
-    for (const [a, b] of [...braces, [c.length, c.length]]) { for (const span of mdSpans(c, from, a)) spans.push(span); from = b; }
+    for (const [a, b] of [...braces, [c.length, c.length]]) {
+      for (const span of mdSpans(c, from, a)) spans.push(span);
+      for (const r of mdEscapedPairs(c, from, a)) escaped.push(r);
+      from = b;
+    }
+    // no break inside braces or an escaped pair: both are in order and do not overlap
+    const glued = [...braces, ...escaped].sort((x, y) => x[0] - y[0]);
     // the span whose words reach past pos: the last one opened before it
     const spanAt = (pos: number) => {
       let lo = 0, hi = spans.length - 1, f = -1;
@@ -74,15 +80,16 @@ export function wrapLines(text: string, w: number, measure: (s: string) => numbe
     let start = 0, bi = 0;
     for (let k = 0; k <= c.length; k++) {
       if (k < c.length && c[k] !== ' ') continue;
-      while (bi < braces.length && braces[bi][1] <= k) bi++;
-      if (k < c.length && bi < braces.length && braces[bi][0] < k) continue;
+      while (bi < glued.length && glued[bi][1] <= k) bi++;
+      if (k < c.length && bi < glued.length && glued[bi][0] < k) continue;
       // a line breaks inside a span only where the mark it closes and opens again would still be read as one: not
-      // after a space (an empty word) or a backslash (it would keep the mark as written), not before a space, and for
-      // stars not after a slash (lib/*) and not next to another star (the marks would join)
+      // right inside its marks, not after a space or tab (an empty word) or a backslash (it would keep the mark as
+      // written), not before a space or tab, and for stars not after a slash (lib/*) or next to another star
       const span = k < c.length ? spanAt(k) : undefined;
       if (span && span.open + span.n <= k && k < span.close) {
-        const prev = c[k - 1], after = c[k + 1];
-        if (prev === ' ' || prev === '\\' || after === ' ' || (!span.code && (prev === '/' || prev === '*' || after === '*'))) continue;
+        const prev = c[k - 1], after = c[k + 1], blank = (ch: string | undefined) => ch === ' ' || ch === '\t';
+        if (k === span.open + span.n || k + 1 === span.close || blank(prev) || prev === '\\' || blank(after) ||
+          (!span.code && (prev === '/' || prev === '*' || after === '*'))) continue;
       }
       words.push([start, k]);
       start = k + 1;
