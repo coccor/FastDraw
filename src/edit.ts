@@ -4,7 +4,7 @@ import { parseStatements, stripComment, isHashComment } from './parse.ts';
 import type { Tok } from './parse.ts';
 
 const OPS = ['->', '--', '<->'];
-const SIZE = /^\d+(\.\d+)?x\d+(\.\d+)?$/;
+const SIZE = /^\d+(\.\d+)?x(\d+(\.\d+)?|auto)$/; // WxH, or Wxauto on a card
 const n = (v: number) => String(Math.round(v));
 
 function quote(v: string): string {
@@ -162,8 +162,13 @@ export function setAt(toks: Tok[], x: number, y: number): Tok[] {
   return toks;
 }
 
-export function setSize(toks: Tok[], w: number, h: number): Tok[] {
-  const v = `${n(w)}x${n(h)}`;
+// h 'auto' writes Wxauto: a card whose height follows its rows
+export function setSize(toks: Tok[], w: number, h: number | 'auto'): Tok[] {
+  const v = `${n(w)}x${h === 'auto' ? 'auto' : n(h)}`;
+  // size=WxH is the same size written as a property: change it there (a row's size= is its font size; leave it)
+  const r0 = toks.findIndex(isRowStart), lim = r0 >= 0 ? r0 : toks.length;
+  const p = toks.findIndex((t, k) => k < lim && t.t === 'prop' && t.k === 'size' && SIZE.test(t.v));
+  if (p >= 0) { toks[p] = { ...toks[p], v }; return toks; }
   const i = toks.findIndex((t, k) => t.t === 'word' && SIZE.test(t.v) && k >= bodyStart(toks));
   if (i >= 0) { toks[i] = { t: 'word', v }; return toks; }
   const a = toks.findIndex((t) => t.t === 'word' && t.v === 'at');

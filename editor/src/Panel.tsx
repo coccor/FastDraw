@@ -2,10 +2,10 @@ import React from 'react';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical,
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Copy, Trash2, TextAlignStart, TextAlignCenter, TextAlignEnd,
-  ChevronDown, ChevronRight, RotateCcw, RotateCw, X,
+  ChevronDown, ChevronRight, RotateCcw, RotateCw, X, List, ListOrdered, Pilcrow,
 } from 'lucide-react';
 import { color, fontFamily } from '../../src/look.ts';
-import { MARKERS, turnOf } from '../../src/scene.ts';
+import { MARKERS, turnOf, isCard } from '../../src/scene.ts';
 import type { Scene, Row, Shape } from '../../src/scene.ts';
 import type { RowSpec } from '../../src/edit.ts';
 import { splitCells } from '../../src/edit.ts';
@@ -34,6 +34,8 @@ export type PanelActions = {
   setCanvas: (bg?: Record<string, string | null>) => void;
   resetRoute: () => void;
   setRows: (rows: RowSpec[]) => void;
+  // a card's height: fitted to its rows (Wxauto) or fixed
+  setCardAuto: (auto: boolean) => void;
   setRoute: (route: string) => void;
   // turns the selected shapes and texts to an angle, each about its own middle
   rotate: (deg: number) => void;
@@ -297,7 +299,9 @@ function LegendEditor({ sc, el, colours, setProp }: { sc: Scene; el: Shape; colo
 
 // The rows of a table, one input each, with a button that removes it. Cells are separated by "|"; "---" is a
 // dividing line; an empty row is removed too. A header row (`|=`, like "Indexes") is shown in bold.
-function RowsEditor({ rows, chart, onChange }: { rows: Row[]; chart: boolean; onChange: (rows: RowSpec[]) => void }) {
+// A card row is plain text, a numbered item (list=num) or a bullet (list=dot); its button steps through the three.
+const LISTS = [[undefined, 'Plain row', Pilcrow], ['num', 'Numbered item', ListOrdered], ['dot', 'Bullet', List]] as const;
+function RowsEditor({ rows, chart, card, autoH, onAuto, onChange }: { rows: Row[]; chart: boolean; card?: boolean; autoH?: boolean; onAuto?: (auto: boolean) => void; onChange: (rows: RowSpec[]) => void }) {
   const specs: RowSpec[] = rows.map((r) => ({ id: r.id, kind: r.kind, cells: r.cells, vals: r.vals, p: r.p }));
   // a chart row is a series: its name, then its numbers
   const show = (r: RowSpec) => (r.kind === 'rule' ? '---' : chart ? [r.cells[0] ?? '', ...(r.vals ?? [])].join(' | ') : r.cells.join(' | '));
@@ -315,6 +319,11 @@ function RowsEditor({ rows, chart, onChange }: { rows: Row[]; chart: boolean; on
       <h4>{chart ? 'Series' : 'Rows'}</h4>
       {specs.map((r, i) => (
         <div className="rowline" key={i + r.kind + show(r)}>
+          {card && r.kind === 'row' && (() => {
+            const k = Math.max(0, LISTS.findIndex(([v]) => v === r.p?.list)), [, label, Icon] = LISTS[k], [nv, nlabel] = LISTS[(k + 1) % LISTS.length];
+            const p = { ...r.p }; if (nv) p.list = nv; else delete p.list;
+            return <button className="rowx rowlist" title={`${label}; click for: ${nlabel}`} aria-label={`Row ${i + 1}: ${label}`} onClick={() => onChange(specs.map((q, j) => (j === i ? { ...q, p } : q)))}><Icon size={13} /></button>;
+          })()}
           <RowInput value={show(r)} head={r.kind === 'head'} label={`Row ${i + 1}`} onCommit={(v) => commit(i, v)} />
           <button className="rowx" title={`Remove row ${i + 1}`} aria-label={`Remove row ${i + 1}`} onClick={() => onChange(specs.filter((_, k) => k !== i))}><X size={13} /></button>
         </div>
@@ -331,7 +340,13 @@ function RowsEditor({ rows, chart, onChange }: { rows: Row[]; chart: boolean; on
         <button title="Add a header row at the bottom, like Indexes" onClick={() => onChange([...specs, { kind: 'head', cells: ['Header'] }])} aria-label="Add header">+ Header</button>
         <button title="Add a dividing line at the bottom" onClick={() => onChange([...specs, { kind: 'rule', cells: [] }])} aria-label="Add divider">+ Divider</button>
       </div>}
-      <p className="muted small">{chart ? 'Name, then the numbers, separated by |.' : 'Separate columns with |. Header rows are in bold.'}</p>
+      {card && onAuto && (
+        <div className="seg" role="group" aria-label="Card height">
+          <button className={autoH ? 'on' : ''} title="The card's height follows its rows" onClick={() => !autoH && onAuto(true)}>Fit rows</button>
+          <button className={autoH ? '' : 'on'} title="The card keeps the height it has now" onClick={() => autoH && onAuto(false)}>Fixed height</button>
+        </div>
+      )}
+      <p className="muted small">{chart ? 'Name, then the numbers, separated by |.' : card ? 'Separate the text and a value with |. Long rows wrap.' : 'Separate columns with |. Header rows are in bold.'}</p>
     </section>
   );
 }
@@ -547,7 +562,7 @@ export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: stri
             </Row>
           )}
           {legend && first.kind === 'shape' && <LegendEditor sc={sc} el={first.el} colours={names} setProp={act.setProp} />}
-          {rows && first.kind === 'shape' && <RowsEditor rows={rows} chart={first.el.shape === 'chart'} onChange={act.setRows} />}
+          {rows && first.kind === 'shape' && <RowsEditor rows={rows} chart={first.el.shape === 'chart'} card={isCard(first.el)} autoH={first.el.autoH} onAuto={act.setCardAuto} onChange={act.setRows} />}
         </Group>
       )}
 

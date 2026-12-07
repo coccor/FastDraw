@@ -690,6 +690,46 @@ test('a card row is edited in place by a double-click: its text, its value, and 
   expect(errors).toEqual([]);
 });
 
+test('cards: a row button makes it numbered or a bullet, a side drag keeps the height fitted to the rows, and the panel switches it', async ({ page }) => {
+  const errors = noPageErrors(page);
+  const long = 'The web app sends checkout to the gateway, never straight to the cart service.';
+  await paste(page, `c: node "Steps" at 200,120 240xauto\n  | "${long}"\n  | "Order publishes order placed"\n`);
+  await expect(page.locator('.problems')).toHaveText('No problems');
+  await page.mouse.click(...Object.values(await corner(page, 'c')) as [number, number]);
+  // the row's button steps plain, numbered, bullet, plain
+  await page.getByRole('button', { name: 'Row 1: Plain row' }).click();
+  expect(await source(page)).toContain(`  | "${long}" list=num\n`);
+  await page.getByRole('button', { name: 'Row 1: Numbered item' }).click();
+  expect(await source(page)).toContain(`  | "${long}" list=dot\n`);
+  await page.getByRole('button', { name: 'Row 1: Bullet' }).click();
+  expect(await source(page)).toContain(`  | "${long}"\n`);
+  const height = page.locator('.panel [role="group"][aria-label="Card height"] button.on');
+  await expect(height).toHaveText('Fit rows');
+  const mid = async (c: string) => { const b = (await page.locator(`[data-handle="${c}"]:not([data-strip])`).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  // widening keeps the height fitted to the rows; making it taller fixes the height
+  await drag(page, await mid('e'), 60, 0);
+  expect(lineOf(await source(page), 'c')).toMatch(/^c: node "Steps" at 200,120 \d+xauto$/);
+  expect(lineOf(await source(page), 'c')).not.toContain('240xauto');
+  await drag(page, await mid('s'), 0, 40);
+  expect(lineOf(await source(page), 'c')).toMatch(/^c: node "Steps" at 200,120 \d+x\d+$/);
+  await expect(height).toHaveText('Fixed height');
+  await page.getByRole('button', { name: 'Fit rows' }).click();
+  expect(lineOf(await source(page), 'c')).toMatch(/^c: node "Steps" at 200,120 \d+xauto$/);
+  await page.getByRole('button', { name: 'Fixed height' }).click();
+  expect(lineOf(await source(page), 'c')).toMatch(/^c: node "Steps" at 200,120 \d+x\d+$/);
+  await page.getByRole('button', { name: 'Fit rows' }).click();
+  // narrowing it wraps the long row onto more lines; double-clicking its second line edits the whole row
+  await drag(page, await mid('e'), -120, 0);
+  await clearOfPanel(page);
+  const second = page.locator('svg.canvas text').filter({ hasNotText: /^Steps$/ }).nth(1);
+  const b = (await second.boundingBox())!;
+  await doubleClick(page, { x: b.x + 10, y: b.y + b.height / 2 });
+  await expect(page.locator('.textedit')).toHaveValue(long);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.problems')).toHaveText('No problems');
+  expect(errors).toEqual([]);
+});
+
 test('with no gap between table columns, the end of the widest first cell is still that cell', async ({ page }) => {
   await paste(page, 'canvas 600x300\nt: table "t" at 40,40 cell.gap=0\n  | "email" "text"\n  | "id" "uuid"\n');
   const b = (await page.locator('svg.canvas text', { hasText: /^email$/ }).first().boundingBox())!;

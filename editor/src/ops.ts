@@ -105,7 +105,7 @@ export function moveElements(src: string, sc: Scene, ids: string[], dx: number, 
   for (const s of sc.shapes) if (moved.has(s.id)) patches.set(s.line, (t) => {
     // a legend with no size spans the canvas less its offset on both sides, so moving it sideways
     // would change its width: write down the width it has now, and it keeps it wherever it goes
-    const freeze = s.shape === 'legend' && dx !== 0 && !t.some((k) => k.t === 'word' && /^\d+(\.\d+)?x\d+(\.\d+)?$/.test(k.v));
+    const freeze = s.shape === 'legend' && dx !== 0 && !t.some((k) => k.t === 'word' && /^\d+(\.\d+)?x(\d+(\.\d+)?|auto)$/.test(k.v));
     const at = setAt(t, s.x + dx, s.y + dy);
     return freeze ? setSize(at, s.w, s.h) : at;
   });
@@ -142,8 +142,15 @@ export function moveElements(src: string, sc: Scene, ids: string[], dx: number, 
   return patchSource(src, patches);
 }
 
+// A card that fits its rows (Wxauto) keeps doing so when only its width changes; giving it a height pins it.
 export function resizeShape(src: string, s: Shape, b: Box): string {
-  return patchSource(src, new Map([[s.line, (t) => setSize(setAt(t, b.x, b.y), Math.max(4, b.w), Math.max(4, b.h))]]));
+  const h = s.autoH && Math.round(b.h) === Math.round(s.h) ? 'auto' : Math.max(4, b.h);
+  return patchSource(src, new Map([[s.line, (t) => setSize(setAt(t, b.x, b.y), Math.max(4, b.w), h)]]));
+}
+
+// A card's height: fitted to its rows (Wxauto), or fixed at the height it has now.
+export function setCardAuto(src: string, s: Shape, auto: boolean): string {
+  return patchSource(src, new Map([[s.line, (t) => setSize(t, s.w, auto ? 'auto' : s.h)]]));
 }
 
 export function editText(src: string, e: El, text: string): string {

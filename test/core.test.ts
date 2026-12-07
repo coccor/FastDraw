@@ -65,6 +65,10 @@ test('a patch changes only the lines of the statement it targets', () => {
 test('token edits: position, size, text, props, style, connector ends', () => {
   const toks = () => parseStatements('a: node "A" at 40,40')[0].toks;
   assert.equal(fmtStmt(setSize(toks(), 160, 64)), 'a: node "A" at 40,40 160x64');
+  // a size written as size= is changed where it is, not doubled by a second size word; a row's size= stays
+  const sized = (s: string) => parseStatements(s)[0].toks;
+  assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 size=220xauto\n  | "r" size=9'), 300, 'auto')), 'a: node "A" at 40,40 size=300xauto\n  | "r" size=9');
+  assert.equal(fmtStmt(setSize(sized('a: node "A" at 40,40 size=220x80'), 220, 'auto')), 'a: node "A" at 40,40 size=220xauto');
   assert.equal(fmtStmt(setText(toks(), 'New name')), 'a: node "New name" at 40,40');
   assert.equal(fmtStmt(setProp(toks(), 'fill', '#fff')), 'a: node "A" at 40,40 fill=#fff');
   assert.equal(fmtStmt(setProp(setProp(toks(), 'fill', '#fff'), 'fill', null)), 'a: node "A" at 40,40');
