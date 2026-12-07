@@ -7,6 +7,7 @@ import { parseStatements } from '../src/parse.ts';
 import { buildScene } from '../src/scene.ts';
 import { renderSvg } from '../src/render.ts';
 import { check } from '../src/check.ts';
+import { splitRuns } from '../src/runs.ts';
 import { parseLook, color } from '../src/look.ts';
 // @ts-expect-error a plain JS tool
 import { generate } from '../tools/bundle-looks.mjs';
@@ -36,14 +37,27 @@ test('every look defines the same styles, so switching looks never drops one to 
 
 test('every look has the common type styles, headings getting smaller from h1 to h4', () => {
   const body = 't: text "Title" at 40,40 style=h1\ntext "Section" at 40,80 style=h2\ntext "Group" at 40,110 style=h3\n' +
-    'text "List" at 40,130 style=h4\ntext "A sentence that wraps." at 40,150 width=200 style=body\ntext "Quoted." at 40,200 style=quote\n';
+    'text "List" at 40,130 style=h4\ntext "A sentence that wraps." at 40,150 width=200 style=paragraph\ntext "Quoted." at 40,200 style=pullquote\n';
   for (const [name, l] of looks()) {
-    for (const s of ['h2', 'h3', 'h4', 'body', 'quote']) assert.equal(l.styles.get(s)?.kind, 'text', `${name} ${s}`);
+    for (const s of ['h2', 'h3', 'h4', 'paragraph', 'pullquote']) assert.equal(l.styles.get(s)?.kind, 'text', `${name} ${s}`);
     const size = (s: string) => Number(l.styles.get(s)!.props.size);
     assert.ok(size('h1') > size('h2') && size('h2') > size('h3') && size('h3') > size('h4'), name);
     const sc = name === 'built-in' ? buildScene(body, null) : buildScene(`look ${name}\n${body}`, null);
     assert.deepEqual(sc.issues.filter((i) => i.level === 'error'), [], name);
   }
+});
+
+test('the type styles have names that do not occur in code, so braces already written in a diagram draw as before', () => {
+  // every text style is also a name for words in braces: {body: json} in a fetch call must stay as written
+  for (const [name, l] of looks()) for (const t of ['fetch(url, {body: json})', '{quote: "x"}', 'POST {BODY: Order}'])
+    assert.deepEqual(splitRuns(l, t), [{ t }], `${name}: ${t}`);
+});
+
+test("the skill's version check names a word only a current guide has", () => {
+  const skill = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
+  const word = skill.match(/if `fastdraw guide` does not mention `([^`]+)`/)?.[1];
+  assert.ok(word, 'the skill names a word');
+  assert.ok(readFileSync(new URL('../guide/guide.md', import.meta.url), 'utf8').includes(word), word);
 });
 
 test('look <name> uses a bundled look; an unknown name or missing file is an error naming the choices', () => {
