@@ -20,7 +20,7 @@ t: table "Users" at 600,320 280x120
 text "Kept: SELECT COUNT(*) FROM t WHERE COUNT(*) > 1, ^/api/.*/orders/.*$, C:\\logs\\*.log and *notes*" at 40,460 style=small
 text "*Paid first.  Shipped later, two spaces apart.*  **src/* is excluded here and there**" at 40,484 width=200
 text "**Order\nService**" at 400,484
-text "Ships **(beta)**, then *(async)*. (a)*(b) + (c)*(d). Run `make ` then `test` first. Write \\*not italic\\* to keep stars" at 40,530 width=220
+text "Ships (**beta**), app-[0-9]*.log, (a)*(b). Run `make ` then `test` first. Write \\*not italic\\* to keep stars. *Files named \\*draft\\* are skipped.* Runs on *nix hosts, logs to C:\\logs\\*.log" at 40,530 width=220
 c: node "C" at 600,484 120x48
 c -> t "**reads**"
 legend at 40,560

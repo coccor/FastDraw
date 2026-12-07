@@ -94,8 +94,8 @@ fn props_of(look: &Look, name: &str) -> Option<Props> {
 // ---- Markdown: **bold**, *italic*, ***bold italic*** and `code` (runs.ts) ----------------------------------------
 // Marks work in the plain words of a text and inside a run's braces, never across a brace or a line, and they do not
 // nest. A star opens before a word and closes after one; a star with punctuation on both sides does neither. So
-// 0..*, src/*.ts, lib/*.js, a * b, 2*3*4, COUNT(*) and *args stay as they are. A backslash before * or ` keeps it as
-// written, and is dropped only where that mark would otherwise have paired. Positions count chars, as the
+// 0..*, src/*.ts, lib/*.js, a * b, 2*3*4, COUNT(*), f(**kwargs) and **(beta)**, stay as they are. A backslash before
+// * or ` keeps it as written, and is dropped only where that mark would otherwise have paired. Positions count chars, as the
 // TypeScript counts code points.
 
 /// A marked span: where its opening mark starts, where its closing mark starts, the mark's length, and whether it is code.
@@ -164,21 +164,19 @@ fn md_toks(c: &[char], from: usize, to: usize) -> Vec<MdTok> {
                 None
             };
             let after = if k < to { Some(c[k]) } else { None };
-            // between two punctuation marks a star stays a star, unless it closes after a bracket or opens before one
+            // between two punctuation marks a star stays a star: COUNT(*), .*/, app-[0-9]*.log
             let both = is_punct(before) && is_punct(after);
-            let shut = matches!(before, Some(')' | ']' | '}'));
-            let opening = matches!(after, Some('(' | '[' | '{'));
             toks.push(MdTok {
                 at,
                 n,
                 tick: false,
                 open: n <= 3
-                    && (!both || (opening && !shut))
+                    && !both
                     && !is_word_char(before)
                     && after.is_some()
                     && !is_space(after),
                 close: n <= 3
-                    && (!both || (shut && !opening))
+                    && !both
                     && before.is_some()
                     && !is_space(before)
                     && before != Some('/')
@@ -226,15 +224,43 @@ fn md_pair(toks: &[&MdTok]) -> Vec<(usize, usize)> {
 /// not break there (mdEscapedPairs).
 pub fn md_escaped_pairs(c: &[char], from: usize, to: usize) -> Vec<(usize, usize)> {
     let toks = md_toks(c, from, to);
-    if !toks.iter().any(|t| t.bs.is_some()) {
-        return Vec::new();
-    }
-    let all: Vec<&MdTok> = toks.iter().collect();
-    md_pair(&all)
+    md_escapes(&toks)
+        .0
         .into_iter()
-        .filter(|&(a, b)| all[a].bs.is_some() || all[b].bs.is_some())
-        .map(|(a, b)| (all[a].bs.unwrap_or(all[a].at), all[b].at + all[b].n))
+        .map(|(a, b)| (a.bs.unwrap_or(a.at), b.at + b.n))
         .collect()
+}
+
+// The escaped marks paired with each other, and the backslashes to drop: both of each such pair, and a lone escaped
+// mark's where it would have paired with a mark that is not escaped (mdEscapes).
+#[allow(clippy::type_complexity)]
+fn md_escapes(toks: &[MdTok]) -> (Vec<(&MdTok, &MdTok)>, HashSet<usize>) {
+    let esc: Vec<&MdTok> = toks.iter().filter(|t| t.bs.is_some()).collect();
+    let mut drops = HashSet::new();
+    if esc.is_empty() {
+        return (Vec::new(), drops);
+    }
+    let pairs: Vec<(&MdTok, &MdTok)> = md_pair(&esc)
+        .into_iter()
+        .map(|(a, b)| (esc[a], esc[b]))
+        .collect();
+    let mut paired = HashSet::new();
+    for (a, b) in &pairs {
+        paired.insert(a.at);
+        paired.insert(b.at);
+        drops.extend(a.bs);
+        drops.extend(b.bs);
+    }
+    let rest: Vec<&MdTok> = toks
+        .iter()
+        .filter(|t| t.bs.is_none() || !paired.contains(&t.at))
+        .collect();
+    for (a, b) in md_pair(&rest) {
+        for t in [rest[a], rest[b]] {
+            drops.extend(t.bs);
+        }
+    }
+    (pairs, drops)
 }
 
 /// The marked spans of c[from, to), in order (mdSpans).
@@ -255,18 +281,7 @@ fn md_marks(c: &[char], from: usize, to: usize) -> (Vec<MdSpan>, HashSet<usize>)
             code: unescaped[a].tick,
         })
         .collect();
-    let mut drops = HashSet::new();
-    if toks.iter().any(|t| t.bs.is_some()) {
-        let all: Vec<&MdTok> = toks.iter().collect();
-        for (a, b) in md_pair(&all) {
-            for t in [all[a], all[b]] {
-                if let Some(bs) = t.bs {
-                    drops.insert(bs);
-                }
-            }
-        }
-    }
-    (spans, drops)
+    (spans, md_escapes(&toks).1)
 }
 
 // A stretch with its Markdown marks made into runs. base: the run's own properties, under the marks' (mdRuns).
