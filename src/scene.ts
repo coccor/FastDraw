@@ -62,7 +62,7 @@ export function wrapLines(text: string, w: number, measure: (s: string) => numbe
     for (const m of line.matchAll(/\{[A-Za-z][\w-]*: ?[^{}]*\}/g)) braces.push([cp[m.index!], cp[m.index! + m[0].length]]);
     const spans: MdSpan[] = [];
     let from = 0;
-    for (const [a, b] of [...braces, [c.length, c.length]]) { spans.push(...mdSpans(c, from, a)); from = b; }
+    for (const [a, b] of [...braces, [c.length, c.length]]) { for (const span of mdSpans(c, from, a)) spans.push(span); from = b; }
     // the span whose words reach past pos: the last one opened before it
     const spanAt = (pos: number) => {
       let lo = 0, hi = spans.length - 1, f = -1;
@@ -76,9 +76,14 @@ export function wrapLines(text: string, w: number, measure: (s: string) => numbe
       if (k < c.length && c[k] !== ' ') continue;
       while (bi < braces.length && braces[bi][1] <= k) bi++;
       if (k < c.length && bi < braces.length && braces[bi][0] < k) continue;
-      // a closing star after a slash is no closing mark (lib/*), so the line does not break after a slash in a span
+      // a line breaks inside a span only where the mark it closes and opens again would still be read as one: not
+      // after a space (an empty word) or a backslash (it would keep the mark as written), not before a space, and for
+      // stars not after a slash (lib/*) and not next to another star (the marks would join)
       const span = k < c.length ? spanAt(k) : undefined;
-      if (span && !span.code && k < span.close && c[k - 1] === '/') continue;
+      if (span && span.open + span.n <= k && k < span.close) {
+        const prev = c[k - 1], after = c[k + 1];
+        if (prev === ' ' || prev === '\\' || after === ' ' || (!span.code && (prev === '/' || prev === '*' || after === '*'))) continue;
+      }
       words.push([start, k]);
       start = k + 1;
     }

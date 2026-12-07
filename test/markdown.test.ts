@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { defaultLook } from '../src/look.ts';
 import { splitRuns, plainText, needsRuns } from '../src/runs.ts';
 import { buildScene, wrapLines } from '../src/scene.ts';
@@ -22,7 +23,7 @@ test('Markdown: **bold**, *italic*, ***both*** and `code` are runs', () => {
 });
 
 test('Markdown: stars that are not around words stay as written', () => {
-  for (const t of ['0..* and 1..*', 'src/*.ts, lib/*.js', '*.ts and *.js', 'a * b * c', '2*3*4', 'def f(*args, **kwargs)', '*/5 * * * *', 'order.* topics', 'src/**/*.ts', 'user_id', '**unclosed bold', '`` and ****', 'one ` tick']) {
+  for (const t of ['SELECT COUNT(*) FROM orders WHERE COUNT(*) > 1', '^/api/.*/orders/.*$', 'src/*.ts (*.d.ts excluded)', 'C:\\logs\\*.log', '0..* and 1..*', 'src/*.ts, lib/*.js', '*.ts and *.js', 'a * b * c', '2*3*4', 'def f(*args, **kwargs)', '*/5 * * * *', 'order.* topics', 'src/**/*.ts', 'user_id', '**unclosed bold', '`` and ****', 'one ` tick']) {
     assert.deepEqual(splitRuns(look, t), [{ t }], t);
     assert.equal(needsRuns(look, t), false, t);
   }
@@ -32,6 +33,8 @@ test('Markdown: a backslash keeps a star or backtick as written', () => {
   // the text as the file gives it, once the string's own escapes are read: "\\*not\\*" in the file
   assert.deepEqual(splitRuns(look, '\\*not italic\\* and \\`not code\\`'), [{ t: '*not italic* and `not code`', esc: true }]);
   assert.equal(needsRuns(look, '\\*x\\*'), true);
+  // a backslash whose mark would not have paired is a backslash: a Windows path keeps it
+  assert.deepEqual(splitRuns(look, 'C:\\logs\\*.log and *notes*'), [{ t: 'C:\\logs\\*.log and ' }, { t: 'notes', p: { italic: '1' } }]);
   const svg = renderSvg(buildScene('text "a \\\\*b\\\\* c" at 40,40', null));
   assert.match(svg, />a \*b\* c</);
 });
@@ -53,6 +56,11 @@ test('Markdown: a wrapped line may break inside a span; the span closes and open
     ['A payment that', '*fails is retried*', '*three times* and', '**the order is**', '**cancelled** for', '`good and all`.']);
   // a closing star after a slash closes nothing (lib/*), so a span does not break after a slash
   assert.deepEqual(wrapLines('*see src/ for details*', 60, m), ['*see*', '*src/ for*', '*details*']);
+  // nor after a space (two spaces make an empty word), before a space, or next to a star or a backslash
+  for (const [t, w] of [['*one  two three four*', 30], ['**src/* is excluded here**', 60], ['*Paid first.  Shipped later.*', 80], ['`a \\ b c d`', 24]] as const) {
+    const lines = wrapLines(t, w, m);
+    for (const l of lines) assert.ok(splitRuns(look, l).every((r) => r.p || !/[*`]/.test(r.t)), `${t} -> ${JSON.stringify(lines)}`);
+  }
   // each wrapped line draws its words in the span's style, with no stars left over
   const svg = renderSvg(buildScene('text "A *slanted sentence that wraps over several lines of the box*" at 40,40 width=120', null));
   assert.doesNotMatch(svg, /\*/);
@@ -76,9 +84,28 @@ test('Markdown is drawn in boxes, second lines, card rows and table cells', () =
 
 test('check: a ** that never closes is a hint; written with a backslash, it is not', () => {
   const hints = (src: string) => check(buildScene(src, null)).filter((i) => /never closed/.test(i.msg)).map((i) => i.msg);
-  assert.match(hints('t: text "The **Web app sends" at 40,40')[0]!, /"\*\*" in t opens bold that is never closed, so the stars are drawn as written \("\*\*Web app sends"\)/);
+  assert.match(hints('t: text "The **Web app sends" at 40,40')[0]!, /"\*\*" in t opens bold that is never closed on its line, so the stars are drawn as written \("\*\*Web app sends"\)/);
   assert.equal(hints('a: node "**Orders" at 40,40\n  | "fine"').length, 1);
   assert.deepEqual(hints('t: text "The **Web app** sends, \\\\**kept\\\\** and src/**/*.ts" at 40,40'), []);
+  // code is left alone, and a mark ends at its line
+  assert.deepEqual(hints('t: table "Cls" at 40,40 200x60\n  | "__init__(self, **kwargs)" "def f(*args, **kw)"'), []);
+  assert.equal(hints('a: node "**Order\\nService**" at 40,40').length, 1);
+});
+
+test('check: marks in a line label, a kicker or a tag are drawn as written, and check says so', () => {
+  const msgs = check(buildScene('a: node "A" at 40,40 kicker="*new*"\nb: node "B" at 300,40\na -> b "**reads**"', null)).map((i) => i.msg);
+  assert.ok(msgs.some((m) => /kicker="\*new\*" on a is drawn as written/.test(m)), msgs.join('\n'));
+  assert.ok(msgs.some((m) => /the label "\*\*reads\*\*" on .* is drawn as written/.test(m)), msgs.join('\n'));
+});
+
+test('a text of more runs than any line can show is drawn as written, and a megabyte of closed marks draws quickly', () => {
+  const t = '*a*.'.repeat(250_000);
+  const t0 = performance.now();
+  assert.deepEqual(splitRuns(look, t), [{ t }]);
+  assert.match(renderSvg(buildScene(`text "${t.slice(0, 4 * 1001)}" at 0,0`, null)), /\*a\*\.\*a\*/);
+  assert.equal(splitRuns(look, '*a*.'.repeat(1000)).length, 1); // 2000 runs: past the cap
+  assert.equal(splitRuns(look, '*a*.'.repeat(400)).length, 800); // under it, every mark is a run
+  assert.ok(performance.now() - t0 < 20_000);
 });
 
 test('Markdown on a huge line of marks that never close takes no longer than plain text', () => {
@@ -94,4 +121,11 @@ test('Markdown on a huge line of marks that never close takes no longer than pla
   const tm = time(marks), tp = time(plain);
   // pairing marks one by one against every later mark would take minutes here; one pass takes about as long as plain text
   assert.ok(tm < tp * 4 + 200, `${Math.round(tm)} ms with marks, ${Math.round(tp)} ms without`);
+});
+
+test('the skill tells a fastdraw without Markdown by a phrase only the guide with Markdown has', () => {
+  const skill = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
+  const phrase = skill.match(/does not say "([^"]+)", draws the marks as written/)?.[1];
+  assert.ok(phrase, 'the skill names a phrase');
+  assert.ok(readFileSync(new URL('../guide/guide.md', import.meta.url), 'utf8').includes(phrase), phrase);
 });

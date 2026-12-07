@@ -259,15 +259,24 @@ pub fn wrap_lines(text: &str, w: f64, measure: impl Fn(&str) -> f64) -> Vec<Stri
             if k < c.len() && bi < braces.len() && braces[bi].0 < k {
                 continue;
             }
-            // a closing star after a slash is no closing mark (lib/*), so the line does not break after a slash in a span
+            // a line breaks inside a span only where the mark it closes and opens again would still be read as one: not
+            // after a space (an empty word) or a backslash (it would keep the mark as written), not before a space, and
+            // for stars not after a slash (lib/*) and not next to another star (the marks would join)
             if k < c.len()
-                && let Some(sp) = span_at(k)
-                && !sp.code
-                && k < sp.close
-                && k > 0
-                && c[k - 1] == '/'
+                && let Some(span) = span_at(k)
+                && span.open + span.n <= k
+                && k < span.close
             {
-                continue;
+                let prev = if k > 0 { Some(c[k - 1]) } else { None };
+                let after = c.get(k + 1).copied();
+                if prev == Some(' ')
+                    || prev == Some('\\')
+                    || after == Some(' ')
+                    || (!span.code
+                        && (prev == Some('/') || prev == Some('*') || after == Some('*')))
+                {
+                    continue;
+                }
             }
             words.push((start, k));
             start = k + 1;

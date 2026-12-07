@@ -124,18 +124,24 @@ export function check(sc: Scene): Issue[] {
     }
   };
   for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
-  // **words with no closing ** draws its stars as written: likely a slip (a bold that was never closed)
+  // **words with no closing ** draws its stars as written: likely a slip (a bold that was never closed). A mark ends
+  // at its line, so each line is looked at on its own; code such as f(**kwargs) is left alone
   for (const el of [...sc.texts, ...sc.shapes]) {
-    const texts = [el.text, el.p.sub, ...('rows' in el && el.rows ? el.rows.flatMap((r) => r.cells) : [])];
+    const texts = [el.text, el.p.sub, ...('rows' in el && el.rows ? el.rows.flatMap((r) => r.cells) : [])].flatMap((t) => t?.split('\n') ?? []);
     for (const t of texts) {
-      if (!t?.includes('**')) continue;
+      if (!t.includes('**')) continue;
       // stars written with a backslash are meant as stars
-      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})/gu)]))[0];
+      const m = splitRuns(sc.look, t.replace(/\\[*`]/g, '  ')).flatMap((r) => (r.p ? [] : [...r.t.matchAll(/(?:^|[^\p{Alphabetic}\p{N}*])(\*\*[\p{Alphabetic}\p{N}][^*]{0,24})/gu)]))
+        .find((x) => !/^\*\*[\p{Alphabetic}\p{N}_]+[),\]}]/u.test(x[1]));
       if (!m) continue;
-      hint(el.line, `"**" in ${el.id} opens bold that is never closed, so the stars are drawn as written ("${m[1]}"): put "**" after the words too`);
+      hint(el.line, `"**" in ${el.id} opens bold that is never closed on its line, so the stars are drawn as written ("${m[1]}"): put "**" after the words too, on the same line, or put code in backticks`);
       break;
     }
   }
+  // Markdown marks and braces are drawn as written in a line's label, as in a kicker or a corner tag (below)
+  const marked = (v: string) => /\{[A-Za-z][\w-]*: ?[^{}]*\}/.test(v) || splitRuns(sc.look, v).some((r) => r.p);
+  for (const c of sc.conns) for (const [k, v] of [['label', c.text], ['label.start', c.p['label.start']], ['label.end', c.p['label.end']]] as const)
+    if (v && marked(v)) hint(c.line, `the ${k} "${v}" on ${c.id} is drawn as written, marks and braces and all: styled words work in boxes, text, sub=, value= and rows, not in a line's labels`);
   // a property FastDraw does not read is drawn as nothing; one that is a letter or two from a known key is likely a
   // slip (colour=, titel.size=). The look's own keys and a legend's entries are not properties of the element.
   const LEGEND_KEY = /^(swatch|dot|line|box|ring|dash|like)\./;
@@ -266,9 +272,9 @@ export function check(sc: Scene): Issue[] {
     if (p.value && p['tag.tr'] && s.shape !== 'table') warn(s.line, `value= and tag.tr= both sit at the top right of ${s.id}; keep one`);
     const capsOf = (t: string | undefined, on: boolean) => (on && t ? t.toUpperCase() : t);
     for (const t of [capsOf(s.text, p['title.caps'] === '1'), p.sub, p.value]) unknownRuns(s.line, s.id, t);
-    // a kicker and the corner tags are drawn as written: braces there are not runs
+    // a kicker and the corner tags are drawn as written: braces and Markdown marks there are not runs
     for (const k of ['kicker', 'tag', 'tag.tr', 'tag.bl', 'tag.br']) {
-      if (p[k] && /\{[A-Za-z][\w-]*: ?[^{}]*\}/.test(p[k])) hint(s.line, `${k}="${p[k]}" on ${s.id} is drawn as written, braces and all: styled runs work in the text, sub=, value= and rows, not in ${k}=`);
+      if (p[k] && marked(p[k])) hint(s.line, `${k}="${p[k]}" on ${s.id} is drawn as written, braces and marks and all: styled runs work in the text, sub=, value= and rows, not in ${k}=`);
     }
     for (const r of s.rows ?? []) r.cells.forEach((c, k) => unknownRuns(s.line, s.id, capsOf(c, k === 0 && isCard(s) && rowStyle(sc.look, r).caps === '1')));
     // a kicker runs from the left padding (after the tag, when there is one) and must end before the right padding or

@@ -9,7 +9,7 @@
 //! a run: the braces stay as written. A doubled opening brace writes a run's shape as plain text:
 //! "{{bold: true}" draws {bold: true}. Each run is placed at its measured width, as the TypeScript places it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -92,9 +92,11 @@ fn props_of(look: &Look, name: &str) -> Option<Props> {
 }
 
 // ---- Markdown: **bold**, *italic*, ***bold italic*** and `code` (runs.ts) ----------------------------------------
-// Marks work in the plain words of a text and inside a run's braces, never across a brace, and they do not nest. A
-// mark opens before a word and closes after one, so 0..*, src/*.ts, lib/*.js, a * b, 2*3*4 and *args stay as they
-// are. A backslash before * or ` writes it as it is. Positions count chars, as the TypeScript counts code points.
+// Marks work in the plain words of a text and inside a run's braces, never across a brace or a line, and they do not
+// nest. A star opens before a word and closes after one; a star with punctuation on both sides does neither. So
+// 0..*, src/*.ts, lib/*.js, a * b, 2*3*4, COUNT(*) and *args stay as they are. A backslash before * or ` keeps it as
+// written, and is dropped only where that mark would otherwise have paired. Positions count chars, as the
+// TypeScript counts code points.
 
 /// A marked span: where its opening mark starts, where its closing mark starts, the mark's length, and whether it is code.
 #[derive(Debug, Clone, Copy)]
@@ -113,59 +115,83 @@ fn is_space(c: Option<char>) -> bool {
     matches!(c, Some(' ' | '\t'))
 }
 
-/// The marked spans of c[from, to), in order (mdSpans). One pass finds the marks, a second pairs them.
-pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
-    struct Tok {
-        at: usize,
-        n: usize,
-        tick: bool,
-        open: bool,
-        close: bool,
-    }
-    let mut toks: Vec<Tok> = Vec::new();
+fn is_punct(c: Option<char>) -> bool {
+    c.is_some() && !is_space(c) && !is_word_char(c)
+}
+
+/// A mark, and its backslash when it is written with one (mdToks).
+struct MdTok {
+    at: usize,
+    n: usize,
+    tick: bool,
+    open: bool,
+    close: bool,
+    bs: Option<usize>,
+}
+
+// The marks of c[from, to). An escaped mark (\* or \`) is one too, seen as if its backslash were not there.
+fn md_toks(c: &[char], from: usize, to: usize) -> Vec<MdTok> {
+    let mut toks = Vec::new();
     let mut i = from;
     while i < to {
-        let ch = c[i];
-        if ch == '\\' && i + 1 < to && (c[i + 1] == '*' || c[i + 1] == '`') {
-            i += 2;
-            continue;
-        }
-        if ch == '`' {
-            toks.push(Tok {
-                at: i,
+        let bs = (c[i] == '\\' && i + 1 < to && (c[i + 1] == '*' || c[i + 1] == '`')).then_some(i);
+        let at = if bs.is_some() { i + 1 } else { i };
+        if c[at] == '`' {
+            toks.push(MdTok {
+                at,
                 n: 1,
                 tick: true,
                 open: true,
                 close: true,
+                bs,
             });
-            i += 1;
+            i = at + 1;
             continue;
         }
-        if ch == '*' {
-            let mut k = i;
-            while k < to && c[k] == '*' {
-                k += 1;
+        if c[at] == '*' {
+            // an escaped star is one star; the ones after it are a mark of their own
+            let mut k = at + 1;
+            if bs.is_none() {
+                while k < to && c[k] == '*' {
+                    k += 1;
+                }
             }
-            let n = k - i;
-            let before = if i > from { Some(c[i - 1]) } else { None };
+            let n = k - at;
+            let start = bs.unwrap_or(at);
+            let before = if start > from {
+                Some(c[start - 1])
+            } else {
+                None
+            };
             let after = if k < to { Some(c[k]) } else { None };
-            toks.push(Tok {
-                at: i,
+            let both = is_punct(before) && is_punct(after);
+            toks.push(MdTok {
+                at,
                 n,
                 tick: false,
-                open: n <= 3 && !is_word_char(before) && after.is_some() && !is_space(after),
+                open: n <= 3
+                    && !both
+                    && !is_word_char(before)
+                    && after.is_some()
+                    && !is_space(after),
                 close: n <= 3
+                    && !both
                     && before.is_some()
                     && !is_space(before)
                     && before != Some('/')
                     && !is_word_char(after),
+                bs,
             });
             i = k;
             continue;
         }
         i += 1;
     }
-    // next[j]: the first token after j that closes what token j opens
+    toks
+}
+
+// Pairs the marks in order: each opening mark with the first later mark of its kind that can close it (mdPair).
+fn md_pair(toks: &[&MdTok]) -> Vec<(usize, usize)> {
     let mut next = vec![usize::MAX; toks.len()];
     let mut last: HashMap<(bool, usize), usize> = HashMap::new();
     for j in (0..toks.len()).rev() {
@@ -178,7 +204,7 @@ pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
     let mut out = Vec::new();
     let mut j = 0;
     while j < toks.len() {
-        let t = &toks[j];
+        let t = toks[j];
         let k = next[j];
         if !t.open || k == usize::MAX {
             j += 1;
@@ -186,37 +212,48 @@ pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
         }
         // an empty pair (`` or ****) is drawn as written
         if toks[k].at != t.at + t.n {
-            out.push(MdSpan {
-                open: t.at,
-                close: toks[k].at,
-                n: t.n,
-                code: t.tick,
-            });
+            out.push((j, k));
         }
         j = k + 1;
     }
     out
 }
 
-fn unescape_md(s: &str) -> String {
-    let c: Vec<char> = s.chars().collect();
-    let mut out = String::with_capacity(s.len());
-    let mut i = 0;
-    while i < c.len() {
-        if c[i] == '\\' && i + 1 < c.len() && (c[i + 1] == '*' || c[i + 1] == '`') {
-            out.push(c[i + 1]);
-            i += 2;
-        } else {
-            out.push(c[i]);
-            i += 1;
+/// The marked spans of c[from, to), in order (mdSpans).
+pub fn md_spans(c: &[char], from: usize, to: usize) -> Vec<MdSpan> {
+    md_marks(c, from, to).0
+}
+
+// The spans, and the backslashes to drop: those whose mark would have paired (mdMarks).
+fn md_marks(c: &[char], from: usize, to: usize) -> (Vec<MdSpan>, HashSet<usize>) {
+    let toks = md_toks(c, from, to);
+    let unescaped: Vec<&MdTok> = toks.iter().filter(|t| t.bs.is_none()).collect();
+    let spans = md_pair(&unescaped)
+        .into_iter()
+        .map(|(a, b)| MdSpan {
+            open: unescaped[a].at,
+            close: unescaped[b].at,
+            n: unescaped[a].n,
+            code: unescaped[a].tick,
+        })
+        .collect();
+    let mut drops = HashSet::new();
+    if toks.iter().any(|t| t.bs.is_some()) {
+        let all: Vec<&MdTok> = toks.iter().collect();
+        for (a, b) in md_pair(&all) {
+            for t in [all[a], all[b]] {
+                if let Some(bs) = t.bs {
+                    drops.insert(bs);
+                }
+            }
         }
     }
-    out
+    (spans, drops)
 }
 
 // A stretch with its Markdown marks made into runs. base: the run's own properties, under the marks' (mdRuns).
 fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
-    if !s.contains(['*', '`', '\\']) {
+    if !s.contains(['*', '`']) {
         return vec![Run {
             t: s.to_string(),
             p: base.cloned(),
@@ -224,14 +261,20 @@ fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
         }];
     }
     let c: Vec<char> = s.chars().collect();
+    let (spans, drops) = md_marks(&c, 0, c.len());
+    let text = |a: usize, b: usize| -> String {
+        (a..b)
+            .filter(|k| !drops.contains(k))
+            .map(|k| c[k])
+            .collect()
+    };
     let mut out = Vec::new();
     let plain = |out: &mut Vec<Run>, a: usize, b: usize| {
         if b <= a {
             return;
         }
-        let raw: String = c[a..b].iter().collect();
-        let t = unescape_md(&raw);
-        let esc = t != raw && base.is_none();
+        let t = text(a, b);
+        let esc = base.is_none() && t.chars().count() != b - a;
         out.push(Run {
             t,
             p: base.cloned(),
@@ -239,14 +282,13 @@ fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
         });
     };
     let mut last = 0;
-    for sp in md_spans(&c, 0, c.len()) {
-        plain(&mut out, last, sp.open);
-        let inner: String = c[sp.open + sp.n..sp.close].iter().collect();
+    for span in spans {
+        plain(&mut out, last, span.open);
         let mut p = base.cloned().unwrap_or_default();
-        let marks: &[(&str, &str)] = if sp.code {
+        let marks: &[(&str, &str)] = if span.code {
             &[("font", "mono")]
         } else {
-            match sp.n {
+            match span.n {
                 1 => &[("italic", "1")],
                 2 => &[("weight", "600")],
                 _ => &[("weight", "600"), ("italic", "1")],
@@ -256,11 +298,15 @@ fn md_runs(s: &str, base: Option<&Props>) -> Vec<Run> {
             p.insert(k.to_string(), v.to_string());
         }
         out.push(Run {
-            t: if sp.code { inner } else { unescape_md(&inner) },
+            t: if span.code {
+                c[span.open + span.n..span.close].iter().collect()
+            } else {
+                text(span.open + span.n, span.close)
+            },
             p: Some(p),
             esc: false,
         });
-        last = sp.close + sp.n;
+        last = span.close + span.n;
     }
     plain(&mut out, last, c.len());
     out
@@ -330,11 +376,22 @@ pub fn split_runs(look: &Look, text: &str) -> Vec<Run> {
         }
         merged.push(r);
     }
+    // a text of more runs than any line can show is drawn as written (MAX_RUNS)
+    if merged.len() > MAX_RUNS {
+        return vec![Run {
+            t: text.to_string(),
+            p: None,
+            esc: false,
+        }];
+    }
     merged
 }
 
+/// The most runs one text is drawn with (runs.ts MAX_RUNS).
+pub const MAX_RUNS: usize = 1000;
+
 fn has_marks(text: &str) -> bool {
-    text.contains(['{', '*', '`', '\\'])
+    text.contains(['{', '*', '`'])
 }
 
 fn caps_of(p: Option<&Props>) -> bool {
