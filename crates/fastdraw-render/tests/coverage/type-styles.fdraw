@@ -17,3 +17,4 @@ c: node "Card" at 440,140 180x170
   | style=h4 "Retries"
   | style=paragraph "Three times, a minute apart, then the order is cancelled."
   | style=code "charge_card()"
+text "As written: {h2: string}, {H3: x}, {paragraph: 16px}, {pullquote: y}; a run: {h1: big}" at 40,520 style=small

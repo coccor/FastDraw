@@ -28,8 +28,11 @@ export function runProps(look: Look, name: string): Props | null {
   const lower = name.toLowerCase();
   return propsOf(look, name) ?? (name !== lower && name === name.toUpperCase() ? propsOf(look, lower) : null);
 }
+// The styles for a whole text, new in 0.10, are no run names: a brace with one of them written before (a {h2: x} in a
+// table row) is drawn as written, as it was, and a heading or paragraph inside a line has no use. h1 stays one.
+export const WHOLE_TEXT_STYLES = ['h2', 'h3', 'h4', 'paragraph', 'pullquote'];
 function propsOf(look: Look, name: string): Props | null {
-  const st = look.styles.get(name);
+  const st = WHOLE_TEXT_STYLES.includes(name) ? undefined : look.styles.get(name);
   // a text style is a whole look of its own: what it leaves out is the plain text's, not the words around it
   if (st && st.kind === 'text') return { weight: '400', spacing: '0', ...st.props };
   // the look's quiet colours are also regular weight, as diagram-design sets the aside after a bold name

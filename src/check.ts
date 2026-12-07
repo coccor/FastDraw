@@ -1,8 +1,8 @@
 // Geometry and reference checks. Messages are written for an agent to act on.
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
-import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight } from './scene.ts';
-import { needsRuns, runsWidth, plainText, runProps } from './runs.ts';
+import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, nameList, rowMeasure, rowText, listGutter, cardHeight } from './scene.ts';
+import { needsRuns, runsWidth, plainText, runProps, WHOLE_TEXT_STYLES } from './runs.ts';
 import { segHits } from './router.ts';
 import { nearProp } from './props.ts';
 import { iconBox, tagLayout, textBlock, legible, solidChip, tagWidth } from './render.ts';
@@ -119,8 +119,10 @@ export function check(sc: Scene): Issue[] {
     for (const m of (text ?? '').matchAll(/(\{?)\{([A-Za-z][\w-]*): ?[^{}]*\}/g)) {
       if (m[1] || runProps(sc.look, m[2]) || /^\d/.test(m[2])) continue;
       const bg = ['paper', 'card'].includes(m[2].toLowerCase());
-      hint(line, bg ? `{${m[2]}: …} in ${id} is drawn as written, braces and all: ${m[2].toLowerCase()} is the colour of the page or a box, so words in it would vanish; use another colour or text style`
-        : `{${m[2]}: …} in ${id} is drawn as written, braces and all: "${m[2]}" is no text style or colour of the look (its text styles: ${textStyleNames(sc.look)})`);
+      const whole = WHOLE_TEXT_STYLES.includes(m[2].toLowerCase());
+      hint(line, whole ? `{${m[2]}: …} in ${id} is drawn as written, braces and all: ${m[2].toLowerCase()} is a style for a whole text, so give it as style= on a text of its own`
+        : bg ? `{${m[2]}: …} in ${id} is drawn as written, braces and all: ${m[2].toLowerCase()} is the colour of the page or a box, so words in it would vanish; use another colour or text style`
+        : `{${m[2]}: …} in ${id} is drawn as written, braces and all: "${m[2]}" is no text style or colour of the look (the text styles braces take: ${nameList([...sc.look.styles.values()].filter((st) => st.kind === 'text' && !WHOLE_TEXT_STYLES.includes(st.name)).map((st) => st.name))})`);
     }
   };
   for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);

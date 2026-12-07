@@ -47,13 +47,18 @@ test('every look has the common type styles, headings getting smaller from h1 to
   }
 });
 
-test('the type styles are not named body or quote, so a fetch(url, {body: json}) already in a diagram draws as before', () => {
-  // every text style is also a name for words in braces; these are the names most likely to be in code
-  for (const [name, l] of looks()) for (const t of ['fetch(url, {body: json})', '{quote: "x"}', 'POST {BODY: Order}'])
-    assert.deepEqual(splitRuns(l, t), [{ t }], `${name}: ${t}`);
+test('the styles for a whole text are no run names, so a brace with one written before draws as it did', () => {
+  for (const [name, l] of looks()) for (const t of ['fetch(url, {body: json})', '{quote: "x"}', 'POST {BODY: Order}', '{h2: string}', 'Test DB {H2: in-memory}', '{h3: x}', '{h4: x}', 'Type scale {paragraph: 16px}', '{pullquote: x}'])
+    assert.deepEqual(splitRuns(l, t), [{ t }], `${name}: ${t}`);  const msgs = check(buildScene('t: text "Test DB {H2: in-memory}" at 40,40', null)).map((i) => i.msg);
+  assert.ok(msgs.some((m) => /\{H2: …\} in t is drawn as written, braces and all: h2 is a style for a whole text/.test(m)), msgs.join('\n'));
 });
 
-test("the skill's version check names a word the guide has", () => {
+test("the skill's version check asks for a fastdraw that is on npm, by a word the guide has", () => {
+  const skill0 = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
+  const [maj, min] = skill0.match(/needs a FastDraw newer than (\d+)\.(\d+)\./)!.slice(1).map(Number);
+  const [pmaj, pmin] = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version.split('.').map(Number);
+  // newer than 0.9 while package.json is 0.9.0 asks for a fastdraw no one can install
+  assert.ok(maj < pmaj || (maj === pmaj && min < pmin), `newer than ${maj}.${min}, package ${pmaj}.${pmin}`);
   const skill = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
   const word = skill.match(/if `fastdraw guide` does not mention `([^`]+)`/)?.[1];
   assert.ok(word, 'the skill names a word');
