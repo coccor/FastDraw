@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
+  type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
   readerProblem, redact, reviewProblem, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
@@ -111,6 +111,9 @@ test('bench: the report, contact sheet and comparison carry the scores', () => {
   const html = contactSheet('base', [scored()], cases);
   assert.match(html, /<img src="flow\/1\/docs__diagrams__flow.png"/);
   assert.match(html, /data-key="flow#1"/);
+  // Each of the reviewer's verdicts is shown with its critique, to agree or disagree with.
+  assert.match(html, /<b>mechanism<\/b> .*the reviewer says <span class="fail">fail<\/span>\. unlabelled/);
+  assert.equal(html.match(/name="flow#1:\w+" value="disagree"/g)?.length, 4);
   const s = summarize([scored()], cases);
   const cmp = compareMarkdown({ label: 'a', summary: s }, { label: 'b', summary: { ...s, reader: 1 } });
   assert.match(cmp, /\| Reader \| 75% \| 100% \| \+25% \|/);
@@ -207,10 +210,11 @@ test("bench: a session's failure is the machinery's only with evidence, never fr
   assert.deepEqual(sessionFailure(undefined, 'killed', false)?.infra, true);
   assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: "You've hit your usage limit" }, '', false)?.limit, true);
   assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: 'Overloaded', api_error_status: 529 }, '', false)?.infra, true);
-  // No turn or budget limit is set, so any error result is the machinery's; only its error text is read for a limit.
-  const err = sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'connection reset', api_error_status: null }, '', false);
-  assert.equal(err?.infra, true);
+  // An error result with no API status and no limit counts against the skill, with Claude Code's reason.
+  const err = sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'output too long', api_error_status: null, terminal_reason: 'max_output_tokens' }, '', false);
+  assert.equal(err?.infra, false);
   assert.equal(err?.limit, false);
+  assert.match(err!.message, /^error_during_execution, max_output_tokens: output too long/);
   assert.equal(sessionFailure(undefined, '', true), undefined);
 });
 
@@ -228,8 +232,27 @@ test('bench: two runs compare over the case runs both have', () => {
   assert.deepEqual(m.machinery, ['flow#1']);
 });
 
-test('bench: secret values in the environment are blanked out of saved output', () => {
-  const env = { ANTHROPIC_API_KEY: 'sk-ant-123456789', CLAUDE_CODE_OAUTH_TOKEN: 'oat-abcdefgh', HOME: '/home/someone' };
-  assert.equal(redact('ANTHROPIC_API_KEY=sk-ant-123456789 t=oat-abcdefgh home=/home/someone', env),
-    'ANTHROPIC_API_KEY=[ANTHROPIC_API_KEY redacted] t=[CLAUDE_CODE_OAUTH_TOKEN redacted] home=/home/someone');
+test('bench: every value in the environment but paths and locale is blanked out of saved output', () => {
+  const env = {
+    ANTHROPIC_API_KEY: 'sk-ant-123456789', ANTHROPIC_CUSTOM_HEADERS: 'X-Auth: abc123', HTTPS_PROXY: 'http://me:pw@proxy:3128',
+    HOME: '/home/someone', PATH: '/usr/bin',
+  };
+  assert.equal(redact('k=sk-ant-123456789 h=X-Auth: abc123 p=http://me:pw@proxy:3128 home=/home/someone path=/usr/bin', env),
+    'k=[ANTHROPIC_API_KEY] h=[ANTHROPIC_CUSTOM_HEADERS] p=[HTTPS_PROXY] home=/home/someone path=/usr/bin');
+});
+
+test('bench: the side-by-side page pairs the runs by case and mixes the sides', () => {
+  const cases = new Map([['flow', parseCase('flow', CASE)]]);
+  const a = { label: 'before', dir: '../before', results: [scored(), scored({ id: 'gone', infra: true, failed: 'limit' })] };
+  const b = { label: 'after', dir: '../after', results: [scored(), scored({ id: 'gone' }), scored({ id: 'only-after' })] };
+  const html = pairSheet(a, b, cases);
+  // Only cases both runs scored; one image from each run, and the page names the runs only in data attributes.
+  assert.equal(html.match(/<section /g)?.length, 1);
+  assert.match(html, /src="\.\.\/before\/flow\/1\/docs__diagrams__flow.png"/);
+  assert.match(html, /src="\.\.\/after\/flow\/1\/docs__diagrams__flow.png"/);
+  const sides = html.match(/data-left="(\w+)" data-right="(\w+)"/)!;
+  assert.deepEqual(new Set([sides[1], sides[2]]), new Set(['before', 'after']));
+  assert.doesNotMatch(html.replace(/data-(left|right)="\w+"|"\.\.\/\w+\/|\["before","after"\]/g, ''), /before|after/);
+  // The same page every time it is built.
+  assert.equal(pairSheet(a, b, cases), html);
 });

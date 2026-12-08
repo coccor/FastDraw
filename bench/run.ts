@@ -4,6 +4,9 @@
 //   node bench/run.ts [--cases a,b] [--runs 1] [--jobs 3] [--model M] [--judge-model opus] [--label name]
 //   node bench/run.ts --blind [--cases a,b]        flag questions a reader answers without the diagram
 //   node bench/run.ts --compare <label> <label>    two runs' totals side by side
+//   node bench/run.ts --pair <label> <label>       a page with two runs' diagrams side by side, to pick the better
+//   node bench/run.ts --sheet <label>              rebuild a run's grading page
+//   --plugin DIR                                   run a variant of plugins/fastdraw instead of this checkout's
 
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,26 +16,39 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  agentEnv, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, marksProblem, npxShim, parseCase, redact,
+  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, parseCase, redact,
   parseCheck, readerProblem, readerScore, reportMarkdown, reviewPasses, reviewProblem, sessionFailure, sharedRuns, summarize,
 } from './lib.ts';
 
 const BENCH = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(BENCH, '..');
 const CLI = join(ROOT, 'src', 'cli.ts');
-const PLUGIN = join(ROOT, 'plugins', 'fastdraw');
 const RESULTS = join(BENCH, 'results');
-/** Where the agent under test may not read: this checkout's and the main checkout's bench/ (the questions, the
- *  expected answers, earlier runs' results), their git history, the sessions that wrote them, and the usual places for
- *  credentials. Permission-rule paths: `//` is the filesystem root. */
+/** Where the agent under test may not read: every checkout's bench/ (the questions, the expected answers, earlier
+ *  runs' results), the git history, Claude Code's saved sessions of the checkouts, and the usual places for
+ *  credentials. The judges' sessions are not saved at all, and the agent's own is deleted after its case. Permission-rule paths: `//` is the filesystem root. */
 const MAIN = (() => {
   try { return dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim()); } catch { return ROOT; }
 })();
 const HOME = homedir();
+/** Claude Code's folder for the sessions run in `dir`: the path with every character but letters and digits as `-`. */
+const sessionsOf = (dir: string) => join(HOME, '.claude', 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
+/** Every checkout of this repository (the main one and each worktree), by `git worktree list`. */
+const CHECKOUTS = (() => {
+  try {
+    const out = execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
+    return [...new Set([ROOT, MAIN, ...out.split('\n').filter(l => l.startsWith('worktree ')).map(l => l.slice(9))])];
+  } catch { return [...new Set([ROOT, MAIN])]; }
+})();
+/** Claude Code's saved sessions of any checkout, where the cases were written: each folder named, no wildcards. */
+const CHECKOUT_SESSIONS = (() => {
+  const projects = join(HOME, '.claude', 'projects');
+  const prefixes = CHECKOUTS.map(d => basename(sessionsOf(d)));
+  try { return readdirSync(projects).filter(n => prefixes.some(p => n.startsWith(p))).map(n => join(projects, n)); } catch { return []; }
+})();
 const DENY_READ = [
-  `/${ROOT}/bench/**`, `/${MAIN}/bench/**`, `/${MAIN}/.claude/worktrees/*/bench/**`, `/${MAIN}/.git/**`,
-  // Claude Code's saved sessions of this project, where the cases were written (the agent's own are -tmp-fdbench-…).
-  `/${HOME}/.claude/projects/*fastdraw*/**`,
+  ...CHECKOUTS.map(d => `/${d}/bench/**`), `/${MAIN}/.git/**`,
+  ...CHECKOUT_SESSIONS.map(d => `/${d}/**`),
   `/${HOME}/.ssh/**`, `/${HOME}/.aws/**`, `/${HOME}/.config/gh/**`, `/${HOME}/.npmrc`, `/${HOME}/.netrc`,
   `/${HOME}/.claude/.credentials.json`, `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
 ];
@@ -47,6 +63,8 @@ const REAL_NPX = (() => {
 const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(name);
 const opt = (name: string, dflt?: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
+/** The plugin under test: this checkout's, or a variant of it (`--plugin DIR`) to set against it. */
+const PLUGIN = resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw'));
 const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean);
 const runs = Number(opt('--runs', '1'));
 const jobs = Number(opt('--jobs', '3'));
@@ -85,6 +103,7 @@ const children = new Set<ReturnType<typeof spawn>>();
  *  project only (the workspace has none), so the person's own plugins and skills stay out of the run. */
 function claude(args: string[], input: string, cwd: string, env: NodeJS.ProcessEnv, minutes: number, requireSandbox = false): Promise<Run> {
   const start = Date.now();
+  if (fatal) return Promise.resolve({ code: null, stdout: '', stderr: `not started: ${fatal}`, seconds: 0, timedOut: false });
   return new Promise(done => {
     const p = spawn('claude', ['-p', '--setting-sources', 'project', '--strict-mcp-config', ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     children.add(p);
@@ -106,7 +125,8 @@ function claude(args: string[], input: string, cwd: string, env: NodeJS.ProcessE
     });
     p.stderr.on('data', d => { stderr += d; });
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, minutes * 60_000);
-    p.on('close', code => { clearTimeout(timer); children.delete(p); done({ code, stdout, stderr, seconds: (Date.now() - start) / 1000, timedOut, sandboxOff }); });
+    // Everything after this sees the output with the environment's values blanked, so none reaches a saved file.
+    p.on('close', code => { clearTimeout(timer); children.delete(p); done({ code, stdout: redact(stdout, env), stderr: redact(stderr, env), seconds: (Date.now() - start) / 1000, timedOut, sandboxOff }); });
     p.stdin.end(input);
   });
 }
@@ -116,7 +136,9 @@ function claude(args: string[], input: string, cwd: string, env: NodeJS.ProcessE
 async function judge<T>(text: string, cwd: string, model: string, read: boolean, problem: (x: unknown) => string | undefined): Promise<T> {
   let last = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const args = ['--output-format', 'json', '--model', model, '--permission-mode', 'dontAsk', '--tools', read ? 'Read' : ''];
+    if (fatal) throw new InfraError(`not judged: ${fatal}`);
+    // Not saved: a judge's prompt holds the expected answers, and a saved session would be a file an agent could read.
+    const args = ['--no-session-persistence', '--output-format', 'json', '--model', model, '--permission-mode', 'dontAsk', '--tools', read ? 'Read' : ''];
     if (read) args.push('--allowedTools', `Read(/${cwd}/**)`);
     const r = await claude(args, text, cwd, agentEnv(process.env, { PATH: process.env.PATH ?? '' }), 10);
     type End = { type?: string; result?: string; is_error?: boolean; subtype?: string; api_error_status?: unknown };
@@ -146,13 +168,26 @@ class InfraError extends Error {}
 /** A failure that makes the whole run meaningless or unsafe (the sandbox is off): the run stops, and every session
  *  still running is stopped with it. */
 class FatalError extends Error {}
+let fatal = '';
 function stopAll(why: string) {
+  fatal ||= why;
   stopped ||= why;
   for (const p of children) p.kill('SIGKILL');
 }
 let stopped = '';
 
 // ---------- one case ----------
+
+/** Every entry under `dir` that is neither a folder nor a plain file (a link, a pipe), at any depth, without following any. */
+function linksUnder(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    const st = lstatSync(p);
+    if (st.isDirectory()) out.push(...linksUnder(p)); else if (!st.isFile()) out.push(p);
+  }
+  return out;
+}
 
 /** The files under `dir`, without following links (`dot` includes names starting with a dot). */
 function filesUnder(dir: string, dot = false): string[] {
@@ -229,8 +264,8 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     const env = agentEnv(process.env, { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: join(xdg, 'config'), XDG_CACHE_HOME: join(xdg, 'cache') });
     const r = await claude(args, c.request + prompt('suffix', {}), ws, env, agentMinutes, true);
     if (r.sandboxOff) throw new FatalError("Claude Code did not start the agent's session in its sandbox, so the run stopped before the agent did anything");
-    writeFileSync(join(caseOut, 'transcript.jsonl'), redact(r.stdout, env));
-    if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), redact(r.stderr, env));
+    writeFileSync(join(caseOut, 'transcript.jsonl'), r.stdout);
+    if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), r.stderr);
     result.agent.seconds = r.seconds;
     const commands: string[] = [];
     let end: any;
@@ -251,7 +286,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     const failed = sessionFailure(end, r.stderr, r.timedOut);
     if (failed?.limit) { stopped ||= failed.message; throw new InfraError(`the agent hit a usage limit: ${failed.message}`); }
     if (failed?.infra) throw new InfraError(`the agent's session failed (exit ${r.code}): ${failed.message}`);
-    if (failed) result.failed = `the agent's session ended in an error: ${failed.message}`;
+    if (failed) { result.failed = `the agent's session ended in an error: ${failed.message}`; return result; }
     // A run whose fastdraw calls never reached the shims drew with some other fastdraw (one earlier on a PATH the
     // shell set up, say) and measures nothing about this checkout.
     const reached = existsSync(calls) ? readFileSync(calls, 'utf8').trim() : '';
@@ -262,9 +297,10 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
 
     // What the agent left is read outside the sandbox, so a link is refused rather than followed: it could point
     // anywhere the person can read.
-    const drawn = filesUnder(ws).filter(f => f.endsWith('.fdraw') && !seeded.has(relative(ws, f)));
-    const link = drawn.find(f => !lstatSync(f).isFile());
+    // Any file, since a .fdraw names others (its look) that check and render then read.
+    const link = linksUnder(ws)[0];
     if (link) { result.failed = `${relative(ws, link)} is a link or not a plain file; the benchmark reads only plain files`; return result; }
+    const drawn = filesUnder(ws).filter(f => f.endsWith('.fdraw') && !seeded.has(relative(ws, f)));
     if (!drawn.length) { result.failed ??= 'the agent wrote no .fdraw file'; return result; }
     const images: string[] = [];
     let checkOut = '';
@@ -304,6 +340,9 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     else result.failed ??= (e as Error).message;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
+    // The agent's saved session (a later case's agent must not find this one's diagram), and the empty memory folder
+    // Claude Code makes for the judges even when it saves nothing.
+    for (const dir of [ws, join(tmp, 'judge')]) rmSync(sessionsOf(dir), { recursive: true, force: true });
   }
   return result;
 }
@@ -371,7 +410,8 @@ async function benchmark() {
   }));
   const results = await pool(tasks, jobs);
   const models = [...new Set(results.map(r => r.agent.model).filter(Boolean))].join(', ');
-  const meta = { label, date: new Date().toISOString(), agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
+  const plugin = relative(ROOT, PLUGIN) || '.';
+  const meta = { label, date: new Date().toISOString(), plugin, agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
   writeFileSync(join(outDir, 'results.json'), JSON.stringify({ meta, results }, null, 2));
   writeFileSync(join(outDir, 'report.md'), reportMarkdown(label, results, cases));
   writeFileSync(join(outDir, 'index.html'), contactSheet(label, results, cases));
@@ -379,6 +419,28 @@ async function benchmark() {
   if (stopped) console.log(`\nstopped early: ${stopped}`);
   console.log(`\n${label}: reader ${Math.round(s.reader * 100)}%, review ${s.review.toFixed(2)}/4, craft clean ${Math.round(s.clean * 100)}%, ${s.scored}/${s.cases} scored${s.infra ? `, ${s.infra} not counted (machinery)` : ''}`);
   console.log(`report: ${join(outDir, 'report.md')}\ncontact sheet: ${join(outDir, 'index.html')}`);
+}
+
+function loadRun(label: string) {
+  const f = join(RESULTS, label, 'results.json');
+  if (!existsSync(f)) throw new Error(`no results for "${label}" in ${RESULTS}`);
+  return JSON.parse(readFileSync(f, 'utf8')) as { meta: Record<string, unknown>; results: CaseResult[] };
+}
+
+/** Rebuild a run's grading page from its results, after the page changed. */
+function sheet(label: string) {
+  const out = join(RESULTS, label, 'index.html');
+  writeFileSync(out, contactSheet(label, loadRun(label).results, loadCases()));
+  console.log(`contact sheet: ${out}`);
+}
+
+/** The side-by-side page for two runs, in results/pair-<a>-vs-<b>/. */
+function pair(a: string, b: string) {
+  const dir = join(RESULTS, `pair-${basename(a)}-vs-${basename(b)}`);
+  mkdirSync(dir, { recursive: true });
+  const out = join(dir, 'index.html');
+  writeFileSync(out, pairSheet({ label: a, dir: `../${a}`, results: loadRun(a).results }, { label: b, dir: `../${b}`, results: loadRun(b).results }, loadCases()));
+  console.log(`side by side: ${out}`);
 }
 
 /** Ask every question with no diagram at all. A question a reader gets right blind measures what the reader already
@@ -400,7 +462,7 @@ async function blind() {
         console.log(`${m.verdict === 'correct' ? 'FIX ' : 'note'} ${c.id} #${m.n} answered ${m.verdict} without the diagram: ${q?.text}\n   guess: ${answers.find(a => a.n === m.n)?.answer}`);
       }
     }
-  } finally { rmSync(cwd, { recursive: true, force: true }); }
+  } finally { for (const d of [cwd, sessionsOf(cwd)]) rmSync(d, { recursive: true, force: true }); }
   // A partly right guess raises every run's floor by the same half point, so it does not hide a change; a fully
   // right one measures nothing and has to be rewritten.
   console.log(`\n${flagged} question(s) answered right without the diagram; ${partly} partly`);
@@ -409,12 +471,7 @@ async function blind() {
 
 function compare(a: string, b: string) {
   const cases = loadCases();
-  const load = (label: string) => {
-    const f = join(RESULTS, label, 'results.json');
-    if (!existsSync(f)) throw new Error(`no results for "${label}" in ${RESULTS}`);
-    return JSON.parse(readFileSync(f, 'utf8')) as { meta: Record<string, unknown>; results: CaseResult[] };
-  };
-  const A = load(a), B = load(b);
+  const A = loadRun(a), B = loadRun(b);
   // Totals are taken over the runs both have, so a run of two cases is not set against a run of twelve.
   const shared = sharedRuns(A.results, B.results);
   const sa = summarize(shared.a, cases), sb = summarize(shared.b, cases);
@@ -422,7 +479,7 @@ function compare(a: string, b: string) {
   const problems: string[] = [];
   if (shared.onlyA.length) problems.push(`only in ${basename(a)}, left out: ${shared.onlyA.join(', ')}`);
   if (shared.onlyB.length) problems.push(`only in ${basename(b)}, left out: ${shared.onlyB.join(', ')}`);
-  for (const k of ['judgeModel', 'markerModel', 'agentModel', 'claude']) {
+  for (const k of ['plugin', 'judgeModel', 'markerModel', 'agentModel', 'claude']) {
     if (String(A.meta[k]) !== String(B.meta[k])) problems.push(`differs between the runs: ${k} (${A.meta[k]} / ${B.meta[k]})`);
   }
   if (shared.machinery.length) problems.push(`left out of both, because the machinery failed in one run: ${shared.machinery.join(', ')}`);
@@ -435,6 +492,11 @@ try {
   if (flag('--compare')) {
     const i = argv.indexOf('--compare');
     compare(argv[i + 1], argv[i + 2]);
+  } else if (flag('--sheet')) {
+    sheet(opt('--sheet')!);
+  } else if (flag('--pair')) {
+    const i = argv.indexOf('--pair');
+    pair(argv[i + 1], argv[i + 2]);
   } else if (flag('--blind')) {
     await blind();
   } else {

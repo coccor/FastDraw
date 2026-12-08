@@ -1,6 +1,8 @@
 // The diagram benchmark's pure parts: reading a case, pulling JSON out of a model's reply, scoring a run and writing
 // its report and contact sheet. bench/run.ts does everything that touches processes and files.
 
+import { createHash } from 'node:crypto';
+
 export interface Question { n: number; text: string; answer: string }
 export interface Case { id: string; title: string; request: string; questions: Question[] }
 
@@ -232,6 +234,13 @@ const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt
 
 /** The contact sheet: every diagram of the run with its scores, and a good/bad choice and a sentence per diagram.
  *  "Download grades" saves grades.json, which goes to bench/calibration/. */
+const CRITERION_TEXT: Record<Criterion, string> = {
+  claim: 'it makes one point that answers the request',
+  mechanism: 'it shows how it works, not only what the parts are',
+  focus: 'the eye lands on what matters first',
+  economy: 'nothing to remove, nothing missing',
+};
+
 export function contactSheet(label: string, results: CaseResult[], cases: Map<string, Case>): string {
   const cards = results.map(r => {
     const c = cases.get(r.id);
@@ -239,14 +248,27 @@ export function contactSheet(label: string, results: CaseResult[], cases: Map<st
     const imgs = r.files.map(f => `<img src="${esc(r.id)}/${r.run}/${esc(f.replace(/\.fdraw$/, '.png'))}" alt="">`).join('');
     const score = r.failed ? `Not scored: ${esc(r.failed)}` :
       `Reader ${pct(readerScore(r, c?.questions.length ?? 0))} · review ${reviewPasses(r)}/4 · check ${r.check.errors}E ${r.check.warnings}W`;
+    // Each of the reviewer's verdicts, for the person to agree or disagree with: where they differ is what the
+    // reviewer is calibrated on.
+    const verdicts = r.review ? CRITERIA.map(k => {
+      const v = r.review!.criteria?.[k];
+      if (!v) return '';
+      const name = `${key}:${k}`;
+      return `<div class="verdict" data-criterion="${k}" data-pass="${v.pass === true}">
+<p><b>${k}</b> <span class="def">(${CRITERION_TEXT[k]})</span>: the reviewer says <span class="${v.pass === true ? 'pass' : 'fail'}">${v.pass === true ? 'pass' : 'fail'}</span>. ${esc(v.critique ?? '')}</p>
+<div class="grade"><label><input type="radio" name="${esc(name)}" value="agree"> The reviewer is right</label>
+<label><input type="radio" name="${esc(name)}" value="disagree"> The reviewer is wrong</label>
+<input type="text" placeholder="If it is wrong: why" size="70"></div></div>`;
+    }).join('\n') : '';
     return `<section data-key="${esc(key)}" data-files="${esc(r.files.join(','))}">
 <h2>${esc(c?.title ?? r.id)}</h2>
 <p class="req">${esc(c?.request ?? '')}</p>
 <div class="imgs">${imgs || '<p>No diagram.</p>'}</div>
 <p class="score">${score}</p>
-<div class="grade"><label><input type="radio" name="${esc(key)}" value="good"> Good</label>
-<label><input type="radio" name="${esc(key)}" value="bad"> Bad</label>
-<input type="text" placeholder="Why, in one sentence" size="80"></div>
+${r.review?.summary ? `<p class="summary">The reviewer reads it as: ${esc(r.review.summary)}</p>` : ''}
+${verdicts}
+${r.review?.fix ? `<p class="fix">Its most important fix: ${esc(r.review.fix)}</p>` : ''}
+<div class="grade overall"><input type="text" placeholder="Anything the reviewer missed (optional)" size="90"></div>
 </section>`;
   }).join('\n');
   return `<!DOCTYPE html>
@@ -256,26 +278,90 @@ body{font:15px/1.5 system-ui,sans-serif;margin:24px auto;max-width:1200px;paddin
 section{border-top:1px solid #ccc;padding:16px 0 24px}
 h2{margin:0 0 4px;font-size:18px} .req{color:#555;white-space:pre-wrap;margin:0 0 12px}
 .imgs img{max-width:100%;border:1px solid #ddd;margin:0 0 8px;display:block}
-.score{font-family:ui-monospace,monospace;font-size:13px} .grade{display:flex;gap:16px;align-items:center}
+.score{font-family:ui-monospace,monospace;font-size:13px} .summary,.fix{color:#444}
+.def{color:#666} .verdict{margin:8px 0 12px} .verdict p{margin:0 0 4px} .pass{color:#1a7f37;font-weight:600} .fail{color:#c62828;font-weight:600}
+.grade{display:flex;gap:16px;align-items:center}
 button{font:inherit;padding:6px 14px;position:sticky;top:8px}
 </style></head><body>
 <h1>Diagram benchmark: ${esc(label)}</h1>
-<p>Mark each diagram good or bad and say why in one sentence, then download the grades.</p>
+<p>A reviewer (a separate Claude session that saw only the picture and the request) passed or failed each diagram on four criteria. Under each diagram are its verdicts. For each one, say whether the reviewer is right, and why when it is wrong, then download the grades.</p>
 <button id="save">Download grades</button>
 ${cards}
 <script>
 document.getElementById('save').onclick = () => {
   const grades = [...document.querySelectorAll('section')].map(s => ({
     key: s.dataset.key, files: s.dataset.files.split(',').filter(Boolean),
-    grade: s.querySelector('input[type=radio]:checked')?.value ?? null,
-    why: s.querySelector('input[type=text]').value.trim(),
-  })).filter(g => g.grade);
+    verdicts: Object.fromEntries([...s.querySelectorAll('.verdict')].map(v => [v.dataset.criterion, {
+      reviewer: v.dataset.pass === 'true' ? 'pass' : 'fail',
+      person: v.querySelector('input[type=radio]:checked')?.value ?? null,
+      why: v.querySelector('input[type=text]').value.trim(),
+    }])),
+    missed: s.querySelector('.overall input').value.trim(),
+  })).filter(g => g.missed || Object.values(g.verdicts).some(v => v.person));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ run: ${JSON.stringify(label)}, grades }, null, 2)], { type: 'application/json' }));
   a.download = 'grades.json'; a.click();
 };
-</script>
-</body></html>
+</script></body></html>
+`;
+}
+
+/** Two runs' diagrams of each case side by side, for a person to pick the better. Which run is on the left is decided
+ *  per case from a hash of its key, half each way, so the sides are mixed but the page is the same each time it is built; the page does not say
+ *  which run is which, and the downloaded picks name the run of each side. `dirA`/`dirB` are the runs' folders as the
+ *  page reaches them. */
+export function pairSheet(a: { label: string; dir: string; results: CaseResult[] }, b: { label: string; dir: string; results: CaseResult[] }, cases: Map<string, Case>): string {
+  const byKey = new Map(b.results.map(r => [`${r.id}#${r.run}`, r]));
+  // Half the cases (by a hash of their key, so no visible pattern) put b on the left.
+  const keys = a.results.map(r => `${r.id}#${r.run}`).filter(k => byKey.has(k));
+  const hash = (k: string) => createHash('sha256').update(k).digest('hex');
+  const flipped = new Set([...keys].sort((x, y) => hash(x).localeCompare(hash(y))).slice(0, Math.floor(keys.length / 2)));
+  const imgs = (dir: string, r: CaseResult) => r.files.length
+    ? r.files.map(f => `<img src="${esc(dir)}/${esc(r.id)}/${r.run}/${esc(f.replace(/\.fdraw$/, '.png'))}" alt="">`).join('')
+    : '<p>No diagram.</p>';
+  const cards = a.results.filter(r => byKey.has(`${r.id}#${r.run}`) && !r.infra && !byKey.get(`${r.id}#${r.run}`)!.infra).map(ra => {
+    const key = `${ra.id}#${ra.run}`;
+    const rb = byKey.get(key)!;
+    const c = cases.get(ra.id);
+    const [left, right] = flipped.has(key) ? [{ s: b, r: rb }, { s: a, r: ra }] : [{ s: a, r: ra }, { s: b, r: rb }];
+    return `<section data-key="${esc(key)}" data-left="${esc(left.s.label)}" data-right="${esc(right.s.label)}">
+<h2>${esc(c?.title ?? ra.id)}</h2>
+<p class="req">${esc(c?.request ?? '')}</p>
+<div class="pair"><div><h3>Left</h3>${imgs(left.s.dir, left.r)}</div><div><h3>Right</h3>${imgs(right.s.dir, right.r)}</div></div>
+<div class="grade"><label><input type="radio" name="${esc(key)}" value="left"> Left is better</label>
+<label><input type="radio" name="${esc(key)}" value="right"> Right is better</label>
+<label><input type="radio" name="${esc(key)}" value="same"> About the same</label>
+<input type="text" placeholder="Why, in one sentence" size="70"></div>
+</section>`;
+  }).join('\n');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Diagram benchmark: which is better</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:24px auto;max-width:1800px;padding:0 16px;color:#222}
+section{border-top:1px solid #ccc;padding:16px 0 24px}
+h2{margin:0 0 4px;font-size:18px} h3{margin:0 0 4px;font-size:14px;color:#555} .req{color:#555;white-space:pre-wrap;margin:0 0 12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.pair img{max-width:100%;border:1px solid #ddd;margin:0 0 8px;display:block}
+.grade{display:flex;gap:16px;align-items:center;margin-top:8px}
+button{font:inherit;padding:6px 14px;position:sticky;top:8px}
+</style></head><body>
+<h1>Which diagram is better?</h1>
+<p>Each case shows two diagrams drawn for the same request. The sides are mixed from case to case. Pick the one you would rather have, say why, then download the picks.</p>
+<button id="save">Download picks</button>
+${cards}
+<script>
+document.getElementById('save').onclick = () => {
+  const picks = [...document.querySelectorAll('section')].map(s => {
+    const side = s.querySelector('input[type=radio]:checked')?.value ?? null;
+    return { key: s.dataset.key, left: s.dataset.left, right: s.dataset.right, side,
+      better: side === 'left' ? s.dataset.left : side === 'right' ? s.dataset.right : side,
+      why: s.querySelector('input[type=text]').value.trim() };
+  }).filter(p => p.side);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ runs: ${JSON.stringify([a.label, b.label])}, picks }, null, 2)], { type: 'application/json' }));
+  a.download = 'picks.json'; a.click();
+};
+</script></body></html>
 `;
 }
 
@@ -356,23 +442,29 @@ export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): 
   return { ...env, ...set };
 }
 
-/** What ended a session that produced no usable result, from its result event (if any) and its stderr. No turn or
- *  budget limit is set, so an error result is the machinery's (the network, the API, Claude Code), not the skill's;
- *  a usage limit is read only from the error text, never from the model's own reply. */
-export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; api_error_status?: unknown } | undefined, stderr: string, timedOut: boolean):
+/** What ended a session that produced no usable result, from its result event (if any) and its stderr. It is the
+ *  machinery's only with evidence: no result event at all, an API error status, or a usage limit in the error text
+ *  (never in the model's own reply). Any other error result counts against the skill, with Claude Code's reason, so
+ *  a change that makes the agent fail cannot drop its failures from the totals. */
+export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; api_error_status?: unknown; terminal_reason?: unknown } | undefined, stderr: string, timedOut: boolean):
   { infra: boolean; limit: boolean; message: string } | undefined {
   if (timedOut) return undefined;
   if (end && !end.is_error) return undefined;
   const text = `${end?.result ?? ''}\n${stderr}`.trim();
-  return { infra: true, limit: isLimitMessage(text), message: `${end ? end.subtype ?? 'error' : 'no result'}: ${text.slice(-300)}` };
+  const limit = isLimitMessage(text);
+  const status = end?.api_error_status;
+  const infra = !end || limit || (status !== undefined && status !== null);
+  const why = [end ? end.subtype ?? 'error' : 'no result', end?.terminal_reason, status ? `API ${status}` : undefined].filter(Boolean).join(', ');
+  return { infra, limit, message: `${why}: ${text.slice(-300)}` };
 }
 
-/** `text` with the value of every secret-looking variable in `env` (…KEY, …TOKEN, …SECRET) replaced, for what the
- *  run saves: an agent that runs `env` must not leave the person's sign-in in a transcript. */
+/** `text` with the value of every variable in `env` blanked, except the plain ones a person's paths and locale are
+ *  made of: a key, a token, a gateway header or a proxy address with a password in it must not reach a saved file. */
 export function redact(text: string, env: NodeJS.ProcessEnv): string {
+  const plain = /^(HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TERM|TMPDIR|TZ|PATH|XDG_[A-Z_]+)$/;
   let out = text;
   for (const [k, v] of Object.entries(env)) {
-    if (v && v.length >= 8 && /KEY|TOKEN|SECRET|PASSWORD/i.test(k)) out = out.split(v).join(`[${k} redacted]`);
+    if (v && v.length >= 4 && !plain.test(k)) out = out.split(v).join(`[${k}]`);
   }
   return out;
 }
