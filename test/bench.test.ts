@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, writeFileSync, chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  type CaseResult, compareMarkdown, contactSheet, extractJson, parseCase, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  type CaseResult, compareMarkdown, contactSheet, extractJson, npxShim, parseCase, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -108,4 +110,18 @@ test('bench: the report, contact sheet and comparison carry the scores', () => {
   const s = summarize([scored()], cases);
   const cmp = compareMarkdown({ label: 'a', summary: s }, { label: 'b', summary: { ...s, reader: 1 } });
   assert.match(cmp, /\| Reader \| 75% \| 100% \| \+25% \|/);
+});
+
+test('bench: the npx shim sends fastdraw, at any version, to the checkout CLI and everything else to npx', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'npxshim-'));
+  try {
+    const shim = join(dir, 'npx');
+    writeFileSync(shim, npxShim('echo LOCAL', '/bin/echo'));
+    chmodSync(shim, 0o755);
+    const run = (...args: string[]) => execFileSync(shim, args, { encoding: 'utf8' }).trim();
+    assert.equal(run('-y', 'fastdraw', 'check', 'a b.fdraw'), 'LOCAL check a b.fdraw');
+    assert.equal(run('-y', 'fastdraw@latest', 'guide'), 'LOCAL guide');
+    assert.equal(run('fastdraw', 'render', 'x.fdraw'), 'LOCAL render x.fdraw');
+    assert.equal(run('-y', 'prettier', 'x'), '-y prettier x');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

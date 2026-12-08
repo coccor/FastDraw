@@ -218,3 +218,21 @@ export function compareMarkdown(a: { label: string; summary: Summary }, b: { lab
     '',
   ].join('\n');
 }
+
+/** A shell script standing in for `npx`: `npx [-y] fastdraw[@version] …` runs `command …` (this checkout's CLI), and
+ *  anything else goes to the real npx unchanged. */
+export function npxShim(command: string, realNpx: string): string {
+  return [
+    '#!/bin/sh',
+    'n=0',
+    'for a in "$@"; do',
+    '  case "$a" in',
+    '    -y|--yes|-q|--quiet) n=$((n+1)) ;;',
+    `    fastdraw|fastdraw@*) shift $((n+1)); exec ${command} "$@" ;;`,
+    '    *) break ;;',
+    '  esac',
+    'done',
+    `exec "${realNpx}" "$@"`,
+    '',
+  ].join('\n');
+}

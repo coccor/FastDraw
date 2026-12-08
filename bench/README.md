@@ -16,7 +16,7 @@ It needs `claude` (Claude Code) signed in. Each case runs a full agent session a
 
 ## What one case does
 
-1. Copies the case's `files/` into an empty folder outside the repository, so this repository's `AGENTS.md` does not reach the agent, and puts this checkout's CLI on the PATH as `fastdraw`.
+1. Copies the case's `files/` and a copy of the plugin into an empty folder outside the repository, so this repository's `AGENTS.md` does not reach the agent and it cannot change the skill. It puts this checkout's CLI on the PATH as `fastdraw`, with an `npx` in front of the real one that sends `npx -y fastdraw…` there too: the skill tries `npx` first, which would otherwise draw with the CLI published on npm.
 2. Runs `claude -p` there with the request, this checkout's plugin, and only the tools the skill needs. Settings come from the project only, so the person's own plugins and skills stay out; Claude Code's built-in skills and the user-level `CLAUDE.md` still load. Every request ends with `prompts/suffix.md` ("go ahead and draw it, in FastDraw's default look"), because a headless run cannot answer the skill's plan confirmation or style gate.
 3. Runs `fastdraw check` and `fastdraw render` on every new `.fdraw` file.
 4. Scores the PNG with sessions that never see the `.fdraw` file or the agent's reasoning:

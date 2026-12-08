@@ -12,7 +12,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  CRITERIA, compareMarkdown, contactSheet, extractJson, parseCase, parseCheck, readerScore, reportMarkdown, summarize,
+  CRITERIA, compareMarkdown, contactSheet, extractJson, npxShim, parseCase, parseCheck, readerScore, reportMarkdown, summarize,
 } from './lib.ts';
 
 const BENCH = dirname(fileURLToPath(import.meta.url));
@@ -20,6 +20,10 @@ const ROOT = resolve(BENCH, '..');
 const CLI = join(ROOT, 'src', 'cli.ts');
 const PLUGIN = join(ROOT, 'plugins', 'fastdraw');
 const RESULTS = join(BENCH, 'results');
+/** The npx the shim hands everything else to, found before the shim is on the PATH. */
+const REAL_NPX = (() => {
+  try { return execFileSync('sh', ['-c', 'command -v npx'], { encoding: 'utf8' }).trim() || 'npx'; } catch { return 'npx'; }
+})();
 
 // ---------- arguments ----------
 
@@ -122,8 +126,16 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
   if (existsSync(material)) cpSync(material, ws, { recursive: true });
   const seeded = new Set(filesUnder(ws).map(f => relative(ws, f)));
   // `fastdraw` on the PATH is this checkout's CLI, so the run measures this checkout's language, checker and guide.
-  writeFileSync(join(bin, 'fastdraw'), `#!/bin/sh\nexec "${process.execPath}" --disable-warning=ExperimentalWarning "${CLI}" "$@"\n`);
+  // The skill runs `npx -y fastdraw[@latest]` first (its allowed-tools grant that), which would fetch the published
+  // CLI from npm instead: an `npx` in front of the real one sends those to this checkout's CLI too.
+  const node = `"${process.execPath}" --disable-warning=ExperimentalWarning "${CLI}"`;
+  writeFileSync(join(bin, 'fastdraw'), `#!/bin/sh\nexec ${node} "$@"\n`);
+  writeFileSync(join(bin, 'npx'), npxShim(node, REAL_NPX));
   chmodSync(join(bin, 'fastdraw'), 0o755);
+  chmodSync(join(bin, 'npx'), 0o755);
+  // The agent gets a copy of the plugin: it may read and write what it is given, and never this checkout's skill.
+  const plugin = join(tmp, 'plugin');
+  cpSync(PLUGIN, plugin, { recursive: true });
   // git init keeps Claude Code from walking up past the workspace looking for a project.
   execFileSync('git', ['init', '-q'], { cwd: ws });
 
@@ -132,7 +144,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
   try {
     const args = [
       '--output-format', 'stream-json', '--verbose',
-      '--plugin-dir', PLUGIN, '--add-dir', PLUGIN,
+      '--plugin-dir', plugin, '--add-dir', plugin,
       '--permission-mode', 'dontAsk',
       '--allowedTools', 'Bash(fastdraw *)', 'Bash(mkdir *)', 'Bash(ls *)', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill',
     ];
