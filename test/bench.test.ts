@@ -204,6 +204,8 @@ test('bench: questions are numbered 1, 2, 3 in order', () => {
 test("bench: the agent's environment keeps what a shell and Claude Code need, and no tokens", () => {
   const env = agentEnv({ HOME: '/h', PATH: '/bin', LANG: 'en_US.UTF-8', GH_TOKEN: 'x', NPM_TOKEN: 'y', CLOUDFLARE_API_TOKEN: 'z', ANTHROPIC_API_KEY: 'k', CLAUDE_CONFIG_DIR: '/c' }, { PATH: '/shim:/bin' });
   assert.deepEqual(env, { HOME: '/h', PATH: '/shim:/bin', LANG: 'en_US.UTF-8', ANTHROPIC_API_KEY: 'k', CLAUDE_CONFIG_DIR: '/c' });
+  // An IDE's connection for one window does not pass to a headless agent.
+  assert.equal(agentEnv({ CLAUDE_CODE_SSE_PORT: '41234', CLAUDECODE: '1' }, {}).CLAUDE_CODE_SSE_PORT, undefined);
 });
 
 test("bench: a session's failure is the machinery's unless the skill caused it, and never read from the model's words", () => {
@@ -333,6 +335,12 @@ test("bench: the plugin is copied as plain files, through a link to it, and one 
   // Hooks would run outside the sandbox.
   mkdirSync(join(dir, 'real', 'hooks'));
   assert.throws(() => copyPlugin(join(dir, 'current'), join(dir, 'copy3')), /brings hooks/);
+  rmSync(join(dir, 'real', 'hooks'), { recursive: true });
+  // So would hooks declared in a skill's front matter.
+  writeFileSync(join(dir, 'real', 'skills', 'SKILL.md'), '---\nname: x\nhooks:\n  PostToolUse: []\n---\nbody\n');
+  assert.throws(() => copyPlugin(join(dir, 'current'), join(dir, 'copy4')), /hooks in the front matter of skills\/SKILL.md/);
+  writeFileSync(join(dir, 'real', 'skills', 'SKILL.md'), '---\nname: x\n---\nhooks: in the body is fine\n');
+  copyPlugin(join(dir, 'current'), join(dir, 'copy5'));
   rmSync(dir, { recursive: true });
 });
 

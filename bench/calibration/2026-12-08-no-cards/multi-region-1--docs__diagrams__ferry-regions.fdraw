@@ -1,0 +1,45 @@
+title: text "ferry in two regions" at 40,52 style=h1
+text "Active-passive: eu-west-1 serves everything. Failover is by hand, in four numbered steps." at 40,80 style=dek
+
+// Edge and the on-call's first step
+cf: cloud "Cloudflare LB" sub="api.ferry.io\nchecks alert, never switch" tag="EDGE" at 296,112 180x64
+sw: node "switchyard" sub="flips the active region" tag="TOOL" kicker="On-call · by hand" at 620,112 180x64
+
+// Regions
+west: zone "eu-west-1 · active" title.align=left title.caps=1 at 64,216 856x116
+central: zone "eu-central-1 · standby" title.align=left title.caps=1 at 64,412 856x116
+
+wsearch: store "ferry-search" sub="OpenSearch" tag="IDX" at 84,248 180x64
+wapi: node "ferry-api" sub="ALB → ECS Fargate" tag="ECS" tag.tr="×16" at 296,248 180x64
+waur: store "Aurora Postgres" sub="writer" tag="DB" at 508,248 180x64
+ws3: store "ferry-uploads" sub="S3 bucket" tag="S3" at 720,248 180x64
+
+csearch: optional "ferry-search" sub="empty until reindex" tag="IDX" at 84,444 180x64
+capi: node "ferry-api" sub="ALB → ECS Fargate" tag="ECS" tag.tr="×2" at 296,444 180x64
+caur: store "Aurora Postgres" sub="secondary · no writes" tag="DB" at 508,444 180x64
+cs3: store "ferry-uploads" sub="S3 replica" tag="S3" at 720,444 180x64
+
+// Failover runbook
+lh: node "lighthouse" sub="failover runbook" tag="RUN" kicker="On-call · by hand" at 296,568 180x64
+
+// Traffic
+cf.bottom -> wapi.top "active pool" style=link lpos=426,200
+cfc: cf.left -> capi.top "disabled pool" style=return via=48,144;48,372;386,372
+
+// In-region calls
+wapi -> wsearch
+wapi -> waur
+capi -> csearch
+capi -> caur
+
+// Replication
+repl: waur.bottom -> caur.top "global db <1s" style=return
+ws3.bottom -> cs3.top "crr" style=return
+
+// Failover
+sw.left -> cf.right "1 swap pools" style=primary
+lh.right -> caur.bottom "2 promote" style=primary
+lh.left -> csearch.bottom "3 reindex 40m"
+lh.top -> capi.bottom "4 scale to 16"
+
+legend at 40,656 title="Reading the diagram" cloud="Edge" node="Service or tool" store="Holds data" optional="Empty until failover" link="Live traffic" return="Standby pool, replication" primary="Failover step that moves traffic or writes" like.west="Region"

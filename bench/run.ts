@@ -69,7 +69,7 @@ const DENY_READ = [
   `/${HOME}/.claude.json`,
   `/${HOME}/.ssh/**`, `/${HOME}/.aws/**`, `/${HOME}/.config/gh/**`, `/${HOME}/.npmrc`, `/${HOME}/.netrc`,
   `/${HOME}/.git-credentials`, `/${HOME}/.docker/config.json`, `/${HOME}/.kube/**`,
-  `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
+  `/${HOME}/.codex/**`, `/${HOME}/.grok/**`, `/${HOME}/.gnupg/**`,
 ];
 
 /** The npx the shim hands everything else to, found before the shim is on the PATH. */
@@ -92,7 +92,7 @@ const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean)
 /** A whole number option, or the run stops: `--timeout 30m` would otherwise be NaN, which Node reads as 1 ms. */
 const num = (name: string, dflt: string) => {
   const v = opt(name, dflt)!;
-  if (!/^\d+$/.test(v) || Number(v) < 1) { console.error(`${name} takes a whole number, not "${v}"`); process.exit(2); }
+  if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > 10_000) { console.error(`${name} takes a whole number from 1 to 10000, not "${v}"`); process.exit(2); }
   return Number(v);
 };
 const runs = num('--runs', '1');
@@ -284,9 +284,17 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     ];
     if (agentModel) args.push('--model', agentModel);
     const xdg = join(ws, '.xdg');
-    const env = agentEnv(process.env, { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: join(xdg, 'config'), XDG_CACHE_HOME: join(xdg, 'cache') });
+    // The sandbox's temp folder goes under the case's own (Claude Code makes <TMPDIR>/claude-<uid>), so it is removed
+    // with the case and no other agent shares it.
+    const caseTmp = join(tmp, 'tmp');
+    mkdirSync(caseTmp);
+    const env = agentEnv(process.env, { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: join(xdg, 'config'), XDG_CACHE_HOME: join(xdg, 'cache'), TMPDIR: caseTmp, CLAUDE_CODE_TMPDIR: caseTmp });
     const r = await claude(args, c.request + prompt('suffix', {}), ws, env, agentMinutes, true);
     if (r.sandboxOff) throw new FatalError("Claude Code did not start the agent's session in its sandbox, so the run stopped before the agent did anything");
+    // A path in the shared sandbox temp folder means the case's own was not used: the agent could see other runs' files.
+    if (/(^|[^\w./-])\/tmp\/claude-\d+\//.test(r.stdout.split(caseTmp).join(''))) {
+      throw new InfraError("the agent used the shared sandbox temp folder instead of the case's own, so it could see other runs' files");
+    }
     // What is saved has the environment's secrets blanked; what is parsed below is the session's own output.
     writeFileSync(join(caseOut, 'transcript.jsonl'), redact(r.stdout, env));
     if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), redact(r.stderr, env));
@@ -442,6 +450,18 @@ async function benchmark() {
   preflight();
   const cases = loadCases();
   const label = opt('--label') ?? defaultLabel();
+  // One run at a time: two at once would see each other's case folders and sessions, which are created after the
+  // other run's denials were made.
+  const lock = join(RESULTS, '.running');
+  mkdirSync(RESULTS, { recursive: true });
+  if (existsSync(lock)) {
+    const pid = Number(readFileSync(lock, 'utf8'));
+    let alive = false;
+    try { process.kill(pid, 0); alive = true; } catch { /* gone */ }
+    if (alive) throw new FatalError(`another benchmark run (process ${pid}) is going; wait for it, or remove ${lock} if it is not`);
+  }
+  writeFileSync(lock, String(process.pid));
+  process.on('exit', () => { try { if (readFileSync(lock, 'utf8') === String(process.pid)) rmSync(lock); } catch { /* gone */ } });
   const outDir = join(RESULTS, label);
   // A label already used would mix this run's files with the last one's (an old picture shown as this run's).
   if (existsSync(outDir) && readdirSync(outDir).length) throw new FatalError(`results/${label} already holds a run; choose another --label or remove it`);
@@ -452,6 +472,8 @@ async function benchmark() {
   try { pluginReal = copyPlugin(PLUGIN, snapshot); } catch (e) { removeTree(snapDir); throw new FatalError((e as Error).message); }
   const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(snapshot) };
   const tree = treeState(ROOT, LIVE);
+  let head = 'unknown';
+  try { head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* recorded as unknown */ }
   // Run 1 of every case, then run 2 of every case; runApart never runs two of one case at once.
   const tasks = Array.from({ length: runs }, (_, i) => [...cases.values()].map(c => ({ key: c.id, run: () => oneRun(c, i) }))).flat();
   const oneRun = async (c: Case, i: number): Promise<CaseResult> => {
@@ -481,8 +503,10 @@ async function benchmark() {
   // variables (a default model, say) pass through. Hashes, so nothing private is saved.
   const hash = (t: string) => createHash('sha256').update(t).digest('hex').slice(0, 12);
   const userInstructions = hash(CLAUDE_DIRS.map(c => { try { return readFileSync(join(c, 'CLAUDE.md'), 'utf8'); } catch { return ''; } }).join('\0'));
-  const passedEnv = hash(Object.entries(agentEnv(process.env, {})).filter(([k]) => /^(ANTHROPIC|CLAUDE)_/.test(k)).sort().map(([k, v]) => `${k}=${v}`).join('\n'));
-  const head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  // Only variables that change what a session does (the model, the provider, the endpoint, the output limit): a key, a
+  // token or an IDE's port differs between sessions without changing anything measured.
+  const behaviour = /^(ANTHROPIC_(MODEL|DEFAULT_[A-Z]+_MODEL|SMALL_FAST_MODEL|BASE_URL)|CLAUDE_CODE_(USE_[A-Z]+|MAX_OUTPUT_TOKENS|SUBAGENT_MODEL)|MAX_THINKING_TOKENS)$/;
+  const passedEnv = hash(Object.entries(agentEnv(process.env, {})).filter(([k]) => behaviour.test(k)).sort().map(([k, v]) => `${k}=${v}`).join('\n'));
   const meta = { label, date: new Date().toISOString(), plugin, ...(changedDuringRun ? { changedDuringRun } : {}), maxOutputTokens, timeoutMinutes: agentMinutes, userInstructions, passedEnv, head, liveTree: tree ?? 'unknown', agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
   writeFileSync(join(outDir, 'results.json'), JSON.stringify({ meta, results }, null, 2));
   writeFileSync(join(outDir, 'report.md'), reportMarkdown(label, results, cases));

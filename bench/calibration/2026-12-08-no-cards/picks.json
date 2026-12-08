@@ -1,0 +1,104 @@
+{
+  "runs": [
+    "2026-12-08-baseline",
+    "2026-12-08-no-cards"
+  ],
+  "picks": [
+    {
+      "key": "cache-options#1",
+      "left": "2026-12-08-no-cards",
+      "right": "2026-12-08-baseline",
+      "side": "right",
+      "better": "2026-12-08-baseline",
+      "why": "It was pretty close, but I feel like I can follow the flow better in hte right one"
+    },
+    {
+      "key": "checkout-flow#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-08-no-cards",
+      "side": "right",
+      "better": "2026-12-08-no-cards",
+      "why": "In the right one I can figure out what happens right there, on the left side I have to read a lot in the cards bellow."
+    },
+    {
+      "key": "ci-pipeline#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-08-no-cards",
+      "side": "left",
+      "better": "2026-12-08-baseline",
+      "why": "Left one is more straight forward. The gates and artifact cards aren't even needed, I haven't read them."
+    },
+    {
+      "key": "data-model#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-08-no-cards",
+      "side": "same",
+      "better": "same",
+      "why": "No real difference between them, just the possitioning differs"
+    },
+    {
+      "key": "incident-process#1",
+      "left": "2026-12-08-no-cards",
+      "right": "2026-12-08-baseline",
+      "side": "right",
+      "better": "2026-12-08-baseline",
+      "why": "I understand what's happening better in the right one"
+    },
+    {
+      "key": "login-sequence#1",
+      "left": "2026-12-08-no-cards",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-08-no-cards",
+      "why": "The right one has more info, but it doesn't really bring anything useful that I can't figure out from looking at it."
+    },
+    {
+      "key": "migration-plan#1",
+      "left": "2026-12-08-no-cards",
+      "right": "2026-12-08-baseline",
+      "side": "right",
+      "better": "2026-12-08-baseline",
+      "why": "The icons just makes the diagram easy to look at and makes me feel good while the left one has a lot of text that makes me anxious."
+    },
+    {
+      "key": "multi-region#1",
+      "left": "2026-12-08-no-cards",
+      "right": "2026-12-08-baseline",
+      "side": "right",
+      "better": "2026-12-08-baseline",
+      "why": "The right one has a clear distinction between the 2 regions and the bottom cards are useful here"
+    },
+    {
+      "key": "order-states#1",
+      "left": "2026-12-08-no-cards",
+      "right": "2026-12-08-baseline",
+      "side": "same",
+      "better": "same",
+      "why": "I feel like only the difference is to small to pick one."
+    },
+    {
+      "key": "rag-pipeline#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-08-no-cards",
+      "side": "same",
+      "better": "same",
+      "why": "Again, either one is fine, but I lean towards left because it has a bit more information that can become handy"
+    },
+    {
+      "key": "repo-architecture#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-08-no-cards",
+      "side": "right",
+      "better": "2026-12-08-no-cards",
+      "why": "the bottom cards are not necessary here since we can figure that out from just looking at it"
+    },
+    {
+      "key": "webhook-retries#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-08-no-cards",
+      "side": "right",
+      "better": "2026-12-08-no-cards",
+      "why": "very close, just the right one seems cleaner."
+    }
+  ]
+}

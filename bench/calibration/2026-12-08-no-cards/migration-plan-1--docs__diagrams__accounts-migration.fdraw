@@ -1,0 +1,55 @@
+// Moving the accounts table from MySQL (legacy-db) to Postgres (core-db).
+// Source: docs/accounts-migration.md
+
+title: text "Moving accounts from MySQL to Postgres" at 40,52 style=h1
+dek: text "Five phases, each behind a flag in flagpole. accounts-svc is the only reader and writer; the source of truth moves in phase 4." at 40,80 style=dek width=880
+
+// phase columns
+col1: rect at 40,104 160x448 radius=0 layer=back fill=ink/0.03 stroke=none
+col2: rect at 220,104 160x448 radius=0 layer=back fill=ink/0.03 stroke=none
+col3: rect at 400,104 160x448 radius=0 layer=back fill=ink/0.03 stroke=none
+col4: rect at 580,104 160x448 radius=0 layer=back fill=ink/0.03 stroke=none
+col5: rect at 760,104 160x448 radius=0 layer=back fill=ink/0.03 stroke=none
+
+// what accounts-svc does in each phase
+p1: node "Snapshot" kicker="Phase 1" at 48,112 144x160
+  | "reads" "legacy-db"
+  | "writes" "legacy-db"
+  | ---
+  | style=small "**bulkhead** copies the whole table once, from a legacy-db replica."
+p2: node "Change capture" kicker="Phase 2" at 228,112 144x160
+  | "reads" "legacy-db"
+  | "writes" "legacy-db"
+  | ---
+  | style=small "**ripple** replays the binlog from the snapshot's position, a few seconds behind."
+p3: node "Reads move" kicker="Phase 3" at 408,112 144x160
+  | "reads" "core-db"
+  | "writes" "legacy-db"
+  | ---
+  | style=small "By tenant: 10% → 50% → 100%, a week apart. **diffwatch** stops it above 0.02% mismatches."
+p4: node "Writes move" kicker="Phase 4" at 588,112 144x160
+  | "reads" "core-db"
+  | "writes" "core-db"
+  | ---
+  | style=small "**ripple** copies back to legacy-db for 21 days: the flag can flip back, nothing lost."
+p5: node "Cleanup" kicker="Phase 5" at 768,112 144x160
+  | "reads" "core-db"
+  | "writes" "core-db"
+  | ---
+  | style=small "**ripple** stops. The legacy table goes read-only, then is exported."
+
+// the two databases, split where the source of truth changes
+legacy: store "legacy-db" sub="MySQL 5.7 · source of truth" tag="DB" at 48,312 504x56
+legacyOld: optional "legacy-db" sub="kept in sync, then read-only" tag="DB" at 588,312 324x56
+coreCopy: optional "core-db" sub="Postgres 16 · copy, catching up" tag="DB" at 48,480 504x56
+core: focal "core-db" sub="Postgres 16 · source of truth" tag="DB" at 588,480 324x56
+cold: external "cold storage" sub="dropped a month later" at 768,404 144x44
+
+// which way the data is copied
+legacy.bottom@80 -> coreCopy.top@80 "bulkhead, once" lpos=134,428
+legacy.bottom@260 -> coreCopy.top@260 "ripple, binlog" lpos=314,428
+legacy.bottom@440 -> coreCopy.top@440 "ripple, binlog" lpos=494,428
+back: core.top@620 -> legacyOld.bottom@620 "ripple, 21 days" style=primary lpos=678,428
+legacyOld.bottom@840 -> cold.top "export" style=return
+
+legend at 40,576 880x0 title="Reading the diagram" store="Source of truth for accounts" optional="Copy kept in sync" focal="core-db once it owns the writes" arrow="One-way copy" primary="Copy back, so the flag can flip back" return="Export" external="Outside the databases"

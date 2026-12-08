@@ -1,0 +1,41 @@
+// CI pipeline drawn from .github/workflows/release.yml
+
+text "CI pipeline · release.yml" at 40,40 style=eyebrow
+title: text "How a commit reaches production" at 40,76 style=h1
+text "Every push and pull request is verified; only main and release/* branches deploy, staging first." at 40,104 style=dek
+
+// ── Zones ─────────────────────────────────────────────
+verify: zone "Verify · every push and pull request" at 40,136 408x360 title.align=left title.caps=1
+deliver: zone "Deliver · main and release/* only" at 480,360 440x560 title.align=left title.caps=1
+
+// ── Verify ────────────────────────────────────────────
+tidy: step "tidy" sub="npm ci · lint · typecheck" at 152,168 192x56
+pack: step "pack" sub="npm run build" at 64,280 168x64
+prove: step "prove" sub="npm test on node-20,\nnode-22 and bun-1" at 264,280 168x64
+walk: step "walkthrough" sub="Playwright e2e" at 64,408 168x64
+join: ellipse at 342,434 12x12 fill=ink stroke=none
+
+// ── Deliver ───────────────────────────────────────────
+branch: decision "main or\nrelease/*?" at 532,396 176x88
+skip: terminal "No deploy" sub="PRs, other branches" at 752,416 144x48
+canary: step "canary" kicker="env · staging" sub="wrangler deploy" at 524,560 192x72
+probe: step "probe" sub="/healthz · smoke tests" at 524,696 192x64
+ship: focal "ship" kicker="env · production" sub="wrangler deploy" at 524,824 192x72
+
+// ── Flow ──────────────────────────────────────────────
+tidy.bottom@0.5 -> pack.top
+tidy.bottom@0.5 -> prove.top
+pack -> walk "site-dist"
+prove -> join
+walk -> join
+join -> branch "both passed" lpos=398,430
+branch -> canary "yes"
+branch -> skip "no"
+canary -> probe "stg.pelican.dev" label.caps=0
+probe -> ship "approval" style=primary
+
+// ── Annotation ────────────────────────────────────────
+remark: text "One build ships twice: canary and ship deploy the same site-dist artifact that pack built and walkthrough tested." at 64,852 width=360 style=note
+436,848 -> ship.left style=leader
+
+legend at 40,944 title="Reading the diagram" step="Job" decision="Branch rule (if:)" focal="Production deploy" primary="Needs harbormasters' approval" terminal="Run ends" dot.ink="Waits for both jobs"

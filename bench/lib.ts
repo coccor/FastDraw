@@ -450,7 +450,9 @@ export function fastdrawShim(command: string, log: string): string {
 export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): NodeJS.ProcessEnv {
   const keep = /^(HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TERM|TMPDIR|TZ|XDG_RUNTIME_DIR|ANTHROPIC_[A-Z_]+|CLAUDE_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR))$/;
   const env: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(from)) if (keep.test(k) && v !== undefined) env[k] = v;
+  // An IDE's connection for this one window: a headless agent must not attach to the person's editor.
+  const sessionBound = /^(CLAUDE_CODE_SSE_PORT|CLAUDE_CODE_ENTRYPOINT|CLAUDECODE)$/;
+  for (const [k, v] of Object.entries(from)) if (keep.test(k) && !sessionBound.test(k) && v !== undefined) env[k] = v;
   return { ...env, ...set };
 }
 
@@ -536,9 +538,11 @@ export function copyPlugin(src: string, dest: string): string {
   if (links.length) throw new Error(`the plugin holds a link or a file that is not plain (${links[0].slice(real.length + 1)}); the benchmark copies only plain files`);
   // Hooks and MCP servers run as the person, outside the sandbox: a plugin under test may not bring them.
   const manifest = join(real, '.claude-plugin', 'plugin.json');
-  const hooksInManifest = existsSync(manifest) && /"(hooks|mcpServers)"\s*:/.test(readFileSync(manifest, 'utf8'));
-  const extra = ['hooks', '.mcp.json'].find(f => existsSync(join(real, f)));
-  if (extra || hooksInManifest) throw new Error(`the plugin brings ${extra ?? 'hooks or MCP servers in its plugin.json'}, which would run outside the sandbox; the benchmark runs skills only`);
+  const hooksInManifest = existsSync(manifest) && /"(hooks|mcpServers|lspServers)"\s*:/.test(readFileSync(manifest, 'utf8'));
+  const extra = ['hooks', '.mcp.json', '.lsp.json'].find(f => existsSync(join(real, f)))
+    // A skill, agent or command may declare hooks in its front matter.
+    ?? filesUnder(real).filter(f => f.endsWith('.md')).map(f => f.slice(real.length + 1)).find(f => /^---\n[\s\S]*?^hooks:/m.test(readFileSync(join(real, f), 'utf8').split(/\n---\n/)[0] + '\n'));
+  if (extra || hooksInManifest) throw new Error(`the plugin brings ${extra ? (extra.endsWith('.md') ? `hooks in the front matter of ${extra}` : extra) : 'hooks or servers in its plugin.json'}, which would run outside the sandbox; the benchmark runs skills only`);
   cpSync(real, dest, { recursive: true });
   return real;
 }
@@ -565,4 +569,15 @@ export function removeTree(dir: string): boolean {
   try { rmSync(dir, { recursive: true, force: true }); return true; } catch { /* try again with permission */ }
   try { execFileSync('chmod', ['-R', 'u+rwX', dir], { stdio: 'ignore' }); } catch { /* some entries may not change */ }
   try { rmSync(dir, { recursive: true, force: true }); return true; } catch { return false; }
+}
+
+/** The plain files under `dir`, at any depth, without following links. */
+function filesUnder(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    const st = lstatSync(p);
+    if (st.isDirectory()) out.push(...filesUnder(p)); else if (st.isFile()) out.push(p);
+  }
+  return out;
 }

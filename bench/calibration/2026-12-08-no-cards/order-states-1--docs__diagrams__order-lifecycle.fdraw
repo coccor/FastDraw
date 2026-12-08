@@ -1,0 +1,59 @@
+// Order lifecycle, as defined in src/orders/lifecycle.ts (transitions[], final[]).
+
+text "State machine · src/orders/lifecycle.ts" at 40,48 style=eyebrow
+title: text "Order lifecycle" at 40,80 style=h1
+text "Every state change goes through transition(); any move not drawn here is refused." at 40,104 style=dek
+
+// Bands: primary phases, wait / recovery, terminal outcomes
+band_main: zone "Primary phases" at 60,124 216x692 title.align=left title.caps=1
+band_wait: zone "Wait / recovery" at 372,124 216x692 title.align=left title.caps=1
+band_end:  zone "Terminal outcomes" at 684,124 216x692 title.align=left title.caps=1
+
+// Start
+start: ellipse at 162,146 12x12 fill=ink stroke=none
+
+// Primary rail
+draft:    node "Draft" sub="draft" at 80,176 176x64
+awaiting: node "Awaiting payment" sub="awaiting_payment" at 80,288 176x64
+paid:     node "Paid" sub="paid" at 80,400 176x64
+packing:  node "Packing" sub="packing" at 80,512 176x64
+shipped:  node "Shipped" sub="shipped" at 80,624 176x64
+delivered: focal "Delivered" sub="delivered" at 80,736 176x64
+
+// Wait / recovery
+failed:   optional "Payment failed" sub="payment_failed" tag="RETRY" at 392,288 176x64
+returnreq: optional "Return requested" sub="return_requested" tag="WAIT" at 392,736 176x64
+
+// Terminal outcomes (final[])
+cancelled: node "Cancelled" sub="cancelled" tag="END" at 704,176 176x176 fill=ink/0.04 stroke=muted
+writeoff:  node "Written off" sub="written_off · insurance pays" tag="END" at 704,624 176x64 fill=ink/0.04 stroke=muted dash=3,3
+refunded:  node "Refunded" sub="refunded" tag="END" at 704,736 176x64 fill=ink/0.04 stroke=muted
+
+// Main path
+start -> draft
+draft -> awaiting "submit"
+awaiting -> paid "payment_ok"
+paid -> packing "pick"
+packing -> shipped "hand_to_carrier"
+shipped -> delivered "carrier_delivered" style=primary lpos=112,716
+
+// Payment retries
+awaiting.right@0.3 -> failed.left@0.3 "payment_error"
+failed.left@0.7 -> awaiting.right@0.7 "retry_payment" lside=below
+text "[attempts < 4]" at 324,370 style=small anchor=middle color=muted
+failed -> cancelled.left@320 "give_up"
+text "[after attempt 4]" at 636,340 style=small anchor=middle color=muted
+
+// Cancellation
+draft -> cancelled.left@208 "customer_cancel"
+awaiting.top@0.85 -> cancelled.left@264 "customer_cancel"
+packcancel: packing.right@0.3 -> cancelled.bottom@0.5 "customer_cancel"
+text "Cancelled while packing: the payment is voided, not refunded." at 392,556 width=384 style=note
+
+// After shipping
+shipped -> writeoff "carrier_lost"
+delivered -> returnreq "request_return"
+text "[within 45 days]" at 324,790 style=small anchor=middle color=muted
+returnreq -> refunded "return_received"
+
+legend at 40,840 title="Reading the diagram" dot.ink="Order created" node="Phase on the main path" optional="Waiting or recovering" focal="Delivered: a return can still follow" like.cancelled="Final state" like.writeoff="Final state, a loss" primary="Happy path into delivery"

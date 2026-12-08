@@ -1,0 +1,64 @@
+// Bootcamp platform data model, drawn from db/schema.sql
+title: text "Bootcamp platform · data model" at 40,52 style=h1
+dek: text "Learners work in squads; a squad belongs to a cohort; a cohort follows one track of courses." at 40,80 style=dek
+
+// Curriculum row
+tracks: table "tracks" kicker="Entity" title.align=left at 40,112 208x0
+  | id "# id" "bigint"
+  | "name" "text"
+
+courses: table "courses" kicker="Entity" title.align=left at 372,112 208x0
+  | id "# id" "bigint"
+  | "slug" "text · unique"
+  | "title" "text"
+
+modules: table "modules" kicker="Entity" title.align=left at 704,112 208x0
+  | id "# id" "bigint"
+  | "→ course_id" "bigint"
+  | "title" "text"
+  | "position" "int"
+
+// Delivery row
+cohorts: table "cohorts" kicker="Entity" title.align=left at 40,300 208x0
+  | id "# id" "bigint"
+  | "→ track_id" "bigint"
+  | "starts_on" "date"
+
+squads: table "squads" kicker="Entity · the hub" title.align=left at 372,300 208x0 stroke=accent fill=accent/0.04 kicker.color=accent
+  | id "# id" "bigint"
+  | "→ cohort_id" "bigint"
+  | "name" "text"
+
+submissions: table "submissions" kicker="Entity" title.align=left at 704,300 208x0
+  | id "# id" "bigint"
+  | "→ squad_id" "bigint"
+  | "→ module_id" "bigint"
+  | "url" "text"
+  | "grade" "int · 0–100"
+  | "submitted_at" "timestamptz"
+
+// People row
+learners: table "learners" kicker="Entity" title.align=left at 264,480 180x0
+  | id "# id" "bigint"
+  | "email" "text · unique"
+  | "full_name" "text"
+
+mentors: table "mentors" kicker="Entity" title.align=left at 500,480 180x0
+  | id "# id" "bigint"
+  | "full_name" "text"
+
+// One-to-many (foreign keys)
+fk: cohorts.top@144 -- tracks.bottom@144 label.start="N" label.end="1"
+modules.left@168 -- courses.right@168 label.start="N" label.end="1"
+squads.left@360 -- cohorts.right@360 label.start="N" label.end="1"
+submissions.left@380 -- squads.right@380 label.start="N" label.end="1"
+submissions.top@808 -- modules.bottom@808 label.start="N" label.end="1"
+
+// Many-to-many through join tables
+tc: tracks.right@140 -- courses.left@140 "track_courses" label.caps=0 dash=5,4 label.start="N" label.end="M"
+sm: squads.bottom@412 -- learners.top@412 "squad_members" label.caps=0 dash=5,4 label.start="N" label.end="M"
+pr: squads.bottom@540 -- mentors.top@540 "pairings" label.caps=0 dash=5,4 label.start="N" label.end="M"
+
+note: text "Join tables have composite keys; track_courses also keeps each course's position in its track." at 704,520 style=note width=208
+
+legend at 40,620 title="Reading the diagram" like.squads="Hub entity: memberships, mentors and work meet here" like.fk="Foreign key, N to 1" like.tc="Many to many, through the named join table"

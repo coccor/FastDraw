@@ -1,0 +1,42 @@
+// Webhook delivery lifecycle, from docs/webhooks.md
+title: text "How a webhook delivery lives and dies" at 40,52 style=h1
+text "One delivery from the outbox to the customer: up to 4 retries, then the parking lot" at 40,80 style=dek
+
+// Bands
+band.retry: rect at 40,104 880x112 radius=8 layer=back fill=muted/0.04 stroke=ink/0.10
+band.main:  rect at 40,232 880x136 radius=8 layer=back fill=ink/0.02 stroke=ink/0.10
+band.end:   rect at 40,384 880x136 radius=8 layer=back fill=ink/0.03 stroke=ink/0.10
+text "Wait / retry" at 56,124 style=eyebrow
+text "Primary phases" at 56,252 style=eyebrow
+text "When retries run out" at 56,404 style=eyebrow
+
+// Primary rail
+start:     ellipse at 48,302 12x12 fill=ink stroke=none
+queued:    store "Queued" sub="outbox row, same txn\nread by hooks-dispatcher" at 80,272 160x72
+signed:    node "Signed" sub="Ed25519 · keyring\nFerrule-Sig header" at 300,272 160x72
+posted:    node "POSTed" sub="customer endpoint\n15 s timeout" at 520,272 160x72
+delivered: focal "Delivered" sub="2xx answer" at 760,272 160x72
+
+// Recovery
+waiting:   optional "Waiting to retry" sub="2 m · 20 m · 3 h · 18 h\nat most 4 retries" at 520,128 160x72
+
+// Terminal outcomes
+parked:    store "Parked" sub="parking-lot\nseen in hooks-console" tag="END" at 520,424 160x72
+disabled:  node "Endpoint disabled" sub="until customer\nturns it on again" tag="ENDP" at 760,424 160x72 dash=4,3
+
+// Transitions
+start -> queued
+queued -> signed "read"
+signed -> posted "POST"
+posted -> delivered "2xx" style=primary
+posted.top@0.25 -> waiting.bottom@0.25 "fail" lpos=532,256
+waiting.bottom@0.75 -> posted.top@0.75 "retry" lpos=668,256
+posted.bottom -> parked.top "4th retry fails" lpos=656,412
+parked.right -> disabled.left "5 in 24 h"
+replay: parked.left@0.25 -> signed.bottom via=380,442 "replay" style=return
+
+// Callout
+why: text "Nobody is notified: customers find parked deliveries in hooks-console and replay them as new deliveries." at 64,452 style=note width=232
+why.right -> parked.left@0.75 style=leader
+
+legend at 40,544 title="Reading the diagram" store="Durable record" node="Delivery state" focal="Done" optional="Waiting" primary="Happy path" return="Customer replay" like.disabled="Endpoint state"

@@ -1,0 +1,55 @@
+// Faster product reads: Option A (cache) vs Option B (command log + read store).
+// Source: docs/catalog-read-options.md
+
+title: text "Faster product reads: a cache, or a command log?" at 40,52 style=h1
+text "Both aim to bring catalog-api's p95 from 900 ms to under 100 ms. They differ in freshness, scope and effort." at 40,80 style=dek
+
+// ── Option A ─────────────────────────────────────────────
+zoneA: zone "Option A · cache in front of the database" at 40,112 428x440 title.align=left title.caps=1
+a_office:  external "Back office" sub="product edits" tag="EXT" at 60,144 144x56
+a_readers: external "Product readers" sub="GET product" tag="EXT" at 304,144 144x56
+a_api:     node "catalog-api" sub="hotshelf first, catalog-db on a miss" tag="API" at 96,248 320x64
+a_db:      store "catalog-db" sub="Postgres · 900 ms joins" tag="DB" at 60,360 144x64
+a_cache:   focal "hotshelf" sub="Redis · TTL 45 min" tag="KV" tag.tr="NEW" at 304,360 144x64
+a_cron:    optional "Nightly flush" sub="cron · 03:00" tag="JOB" at 304,472 144x64
+
+a_office.bottom -> a_api.top@132 "writes"
+a_readers.bottom -> a_api.top@376 "read" style=link
+a_api.bottom@132 -> a_db.top "miss · write"
+a_api.bottom@376 -> a_cache.top "get · set"
+a_cron.top -> a_cache.bottom "flush all"
+
+a_note: text "Writes skip hotshelf, so a product can be 45 min stale. Misses still cost 900 ms: p95 < 100 ms needs a 95%+ hit rate." at 60,460 width=212 style=note
+132,444 -> a_db.bottom style=leader
+
+// ── Option B ─────────────────────────────────────────────
+zoneB: zone "Option B · commands through a log, two stores" at 492,112 428x440 title.align=left title.caps=1
+b_office:  external "Back office" sub="product edits" tag="EXT" at 512,144 144x56
+b_readers: external "Product readers" sub="GET product" tag="EXT" at 756,144 144x56
+b_api:     node "catalog-api" sub="writes commands, reads shelfview" tag="API" at 548,248 320x64
+b_log:     store "catalog.commands" sub="Kafka topic" tag="LOG" tag.tr="NEW" at 512,360 144x64
+b_view:    focal "shelfview" sub="Elasticsearch docs" tag="DOC" tag.tr="NEW" at 756,360 144x64
+b_proj:    node "shelf-projector" sub="applies each command" tag="SVC" tag.tr="NEW" at 512,472 144x64
+b_db:      store "catalog-db" sub="system of record" tag="DB" at 756,472 144x64
+
+b_office.bottom -> b_api.top@584 "writes"
+b_readers.bottom -> b_api.top@828 "read" style=link
+b_api.bottom@584 -> b_log.top "command"
+b_api.bottom@828 -> b_view.top "reads only"
+b_log.bottom -> b_proj.top "in order"
+b_proj.right@488 -> b_view.left@392 "apply" via=704,488;704,392
+b_proj.right@520 -> b_db.left@520 "apply"
+
+// ── Side by side ─────────────────────────────────────────
+cmp: table "Side by side" at 40,576 title.align=left
+  |= "" "A · hotshelf cache" "B · command log + shelfview"
+  | "Read path" "Redis hit; a miss pays the same 900 ms join" "Always one Elasticsearch document"
+  | "Freshness" "Up to 45 min out of date" "About 1 s after the write"
+  | "Write path" "Unchanged: catalog-api → catalog-db" "Kafka command, applied to both stores"
+  | "New components" "1 · hotshelf (+ nightly flush)" "3 · catalog.commands, shelf-projector, shelfview"
+  | "Effort" "About 1 week" "About 6 weeks"
+  | "Also gives us" "—" "Product search"
+
+decide: text "The deciding question: can a price or stock level be 45 minutes out of date? If yes, A is six times cheaper. If no, only B meets the need." at 724,620 width=196 style=note
+
+legend at 40,812 title="Reading the diagram" focal="New read store" node="Service" store="Database or log" external="Outside caller" optional="Scheduled job" link="Product read" arrow="Write or data flow" leader="Note"

@@ -1,0 +1,48 @@
+// Signing in to Atlas — sequence, from docs/login.md
+// Lifelines at x = 112 · 296 · 480 · 664 · 848. Arrow labels carry the step number from docs/login.md.
+
+title: text "How signing in to Atlas works" at 40,52 style=h1
+text "OIDC with PKCE: the browser only ever holds the hx_ticket cookie; tokens stay in satchel." at 40,80 style=dek
+
+// ---- actors
+br:  external "Browser" sub="atlas-web SPA" tag="UI" at 40,104 144x56
+kc:  cloud "Keyrock" sub="OIDC provider" tag="IDP" at 224,104 144x56
+gh:  node "gatehouse" sub="edge · /oidc/return" tag="EDGE" at 408,104 144x56
+bff: focal "atlas-bff" sub="backend-for-frontend" tag="BFF" at 592,104 144x56
+sat: store "satchel" sub="session store" tag="KV" at 776,104 144x56
+
+// ---- lifelines
+l_br:  br.bottom -- 112,756 style=lifeline layer=back
+l_kc:  kc.bottom -- 296,756 style=lifeline layer=back
+l_gh:  gh.bottom -- 480,756 style=lifeline layer=back
+l_bff: bff.bottom -- 664,756 style=lifeline layer=back
+l_sat: sat.bottom -- 848,756 style=lifeline layer=back
+
+// ---- 1–2 start: atlas-bff makes the PKCE pair
+l_br@204 -> l_bff@204 "1 GET /login" style=link label.caps=0
+l_bff@240 -> l_sat@240 "2 verifier@state" label.caps=0
+l_bff@276 -> l_br@276 "302 /authorize" style=return label.caps=0
+
+// ---- 3–4 at Keyrock
+l_br@312 -> l_kc@312 "challenge, state" style=link label.caps=0
+296,340 -> 296,372 via=332,340;332,372 "3 password + passkey" lpos=404,360 label.caps=0
+l_kc@408 -> l_br@408 "4 302 code" style=return label.caps=0
+l_br@444 -> l_gh@444 "/oidc/return" style=link label.caps=0 lpos=204,434
+
+// ---- 5 gatehouse checks state and hands over
+l_gh@480 -> l_sat@480 "5 state known?" lpos=756,470 label.caps=0
+l_gh@516 -> l_bff@516 "POST /complete" style=link label.caps=0
+
+// ---- 6 code exchange
+l_bff@552 -> l_sat@552 "6 take verifier" label.caps=0
+l_bff@588 -> l_kc@588 "POST /token" style=link label.caps=0 lpos=572,578
+l_kc@624 -> l_bff@624 "access 7m + refresh 9d" style=return lpos=572,614 label.caps=0
+
+// ---- 7 session and cookie
+l_bff@660 -> l_sat@660 "7 save tokens" label.caps=0
+l_bff@696 -> l_gh@696 "session id" style=return label.caps=0
+l_gh@732 -> l_br@732 "hx_ticket + 302" style=primary label.caps=0 lpos=204,722
+
+text "After sign-in, atlas-web calls atlas-bff with the cookie. atlas-bff looks the session up in satchel, attaches the access token and calls atlas-api; when the access token has expired, it first uses the refresh token at Keyrock /token." at 40,788 width=880 style=paragraph
+
+legend at 40,840 title="Reading the diagram" external="Browser" cloud="Identity provider" node="Edge worker" focal="Runs the flow" store="Session store" link="HTTP call" return="Reply / redirect" primary="Signed in"
