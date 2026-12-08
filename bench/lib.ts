@@ -307,19 +307,24 @@ document.getElementById('save').onclick = () => {
 }
 
 /** Two runs' diagrams of each case side by side, for a person to pick the better. Which run is on the left is decided
- *  per case from a hash of its key, half each way, so the sides are mixed but the page is the same each time it is built; the page does not say
- *  which run is which, and the downloaded picks name the run of each side. `dirA`/`dirB` are the runs' folders as the
- *  page reaches them. */
-export function pairSheet(a: { label: string; dir: string; results: CaseResult[] }, b: { label: string; dir: string; results: CaseResult[] }, cases: Map<string, Case>): string {
+ *  per case from a hash of its key and both labels, half each way, so the sides are mixed but the page is the same
+ *  each time it is built. Nothing a person sees names a run: the pictures are copied (`images`, paths relative to the
+ *  results folder and to the page's folder) under names that say only the case and the side, and the downloaded picks
+ *  name the run of each side. */
+export function pairSheet(a: { label: string; results: CaseResult[] }, b: { label: string; results: CaseResult[] }, cases: Map<string, Case>):
+  { html: string; images: { from: string; to: string }[] } {
   const byKey = new Map(b.results.map(r => [`${r.id}#${r.run}`, r]));
-  // Half the cases (by a hash of their key, so no visible pattern) put b on the left.
-  const keys = a.results.map(r => `${r.id}#${r.run}`).filter(k => byKey.has(k));
-  const hash = (k: string) => createHash('sha256').update(k).digest('hex');
+  const both = a.results.filter(r => byKey.has(`${r.id}#${r.run}`) && !r.infra && !byKey.get(`${r.id}#${r.run}`)!.infra);
+  const hash = (k: string) => createHash('sha256').update(`${a.label}\n${b.label}\n${k}`).digest('hex');
+  const keys = both.map(r => `${r.id}#${r.run}`);
   const flipped = new Set([...keys].sort((x, y) => hash(x).localeCompare(hash(y))).slice(0, Math.floor(keys.length / 2)));
-  const imgs = (dir: string, r: CaseResult) => r.files.length
-    ? r.files.map(f => `<img src="${esc(dir)}/${esc(r.id)}/${r.run}/${esc(f.replace(/\.fdraw$/, '.png'))}" alt="">`).join('')
-    : '<p>No diagram.</p>';
-  const cards = a.results.filter(r => byKey.has(`${r.id}#${r.run}`) && !r.infra && !byKey.get(`${r.id}#${r.run}`)!.infra).map(ra => {
+  const images: { from: string; to: string }[] = [];
+  const imgs = (label: string, r: CaseResult, side: string) => r.files.length ? r.files.map((f, i) => {
+    const to = `img/${r.id}-${r.run}-${side}${r.files.length > 1 ? `-${i + 1}` : ''}.png`;
+    images.push({ from: `${label}/${r.id}/${r.run}/${f.replace(/\.fdraw$/, '.png')}`, to });
+    return `<img src="${esc(to)}" alt="">`;
+  }).join('') : '<p>No diagram.</p>';
+  const cards = both.map(ra => {
     const key = `${ra.id}#${ra.run}`;
     const rb = byKey.get(key)!;
     const c = cases.get(ra.id);
@@ -327,14 +332,14 @@ export function pairSheet(a: { label: string; dir: string; results: CaseResult[]
     return `<section data-key="${esc(key)}" data-left="${esc(left.s.label)}" data-right="${esc(right.s.label)}">
 <h2>${esc(c?.title ?? ra.id)}</h2>
 <p class="req">${esc(c?.request ?? '')}</p>
-<div class="pair"><div><h3>Left</h3>${imgs(left.s.dir, left.r)}</div><div><h3>Right</h3>${imgs(right.s.dir, right.r)}</div></div>
+<div class="pair"><div><h3>Left</h3>${imgs(left.s.label, left.r, 'left')}</div><div><h3>Right</h3>${imgs(right.s.label, right.r, 'right')}</div></div>
 <div class="grade"><label><input type="radio" name="${esc(key)}" value="left"> Left is better</label>
 <label><input type="radio" name="${esc(key)}" value="right"> Right is better</label>
 <label><input type="radio" name="${esc(key)}" value="same"> About the same</label>
 <input type="text" placeholder="Why, in one sentence" size="70"></div>
 </section>`;
   }).join('\n');
-  return `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Diagram benchmark: which is better</title>
 <style>
 body{font:15px/1.5 system-ui,sans-serif;margin:24px auto;max-width:1800px;padding:0 16px;color:#222}
@@ -363,6 +368,7 @@ document.getElementById('save').onclick = () => {
 };
 </script></body></html>
 `;
+  return { html, images };
 }
 
 /** The runs both results have (by case and run number), and those only one has. Totals compare only over the first. */
@@ -443,8 +449,8 @@ export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): 
 }
 
 /** What ended a session that produced no usable result, from its result event (if any) and its stderr. It is the
- *  machinery's only with evidence: no result event at all, an API error status, or a usage limit in the error text
- *  (never in the model's own reply). Any other error result counts against the skill, with Claude Code's reason, so
+ *  machinery's only with evidence: no result event at all, an API error status, a network error or a usage limit in
+ *  the error text (never in the model's own reply). Any other error result counts against the skill, with Claude Code's reason, so
  *  a change that makes the agent fail cannot drop its failures from the totals. */
 export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; api_error_status?: unknown; terminal_reason?: unknown } | undefined, stderr: string, timedOut: boolean):
   { infra: boolean; limit: boolean; message: string } | undefined {
@@ -453,18 +459,26 @@ export function sessionFailure(end: { is_error?: boolean; subtype?: string; resu
   const text = `${end?.result ?? ''}\n${stderr}`.trim();
   const limit = isLimitMessage(text);
   const status = end?.api_error_status;
-  const infra = !end || limit || (status !== undefined && status !== null);
+  // A dropped connection (the laptop slept, the network went) ends the session with no HTTP status.
+  const network = /API Error|Connection error|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|socket hang up|network/i.test(text);
+  const infra = !end || limit || network || (status !== undefined && status !== null);
   const why = [end ? end.subtype ?? 'error' : 'no result', end?.terminal_reason, status ? `API ${status}` : undefined].filter(Boolean).join(', ');
   return { infra, limit, message: `${why}: ${text.slice(-300)}` };
 }
 
-/** `text` with the value of every variable in `env` blanked, except the plain ones a person's paths and locale are
- *  made of: a key, a token, a gateway header or a proxy address with a password in it must not reach a saved file. */
+/** `text` with the values of the environment's secrets blanked: any variable named like a key, token, password,
+ *  header or proxy (a proxy address can hold a password), longest value first so one never leaves part of another,
+ *  each also as JSON writes it and line by line. Only for what is saved: output is parsed before this. */
 export function redact(text: string, env: NodeJS.ProcessEnv): string {
-  const plain = /^(HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TERM|TMPDIR|TZ|PATH|XDG_[A-Z_]+)$/;
-  let out = text;
+  const secret = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|HEADER|COOKIE|PROXY|BASE_URL/i;
+  const values: [string, string][] = [];
   for (const [k, v] of Object.entries(env)) {
-    if (v && v.length >= 4 && !plain.test(k)) out = out.split(v).join(`[${k}]`);
+    if (!v || !secret.test(k)) continue;
+    for (const part of [v, JSON.stringify(v).slice(1, -1), ...v.split(/\r?\n/)]) {
+      if (part.trim().length >= 6) values.push([k, part]);
+    }
   }
+  let out = text;
+  for (const [k, v] of values.sort((a, b) => b[1].length - a[1].length)) out = out.split(v).join(`[${k}]`);
   return out;
 }

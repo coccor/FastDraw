@@ -10,10 +10,11 @@
 
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lookFileOf } from '../src/node.ts';
 import {
   type Case, type CaseResult, type Mark, type Review,
   agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, parseCase, redact,
@@ -31,8 +32,11 @@ const MAIN = (() => {
   try { return dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim()); } catch { return ROOT; }
 })();
 const HOME = homedir();
+/** Claude Code's own folder: CLAUDE_CONFIG_DIR when set (the agent gets the same variable), else ~/.claude. */
+const CLAUDE_DIR = resolve(process.env.CLAUDE_CONFIG_DIR ?? join(HOME, '.claude'));
+const PROJECTS = join(CLAUDE_DIR, 'projects');
 /** Claude Code's folder for the sessions run in `dir`: the path with every character but letters and digits as `-`. */
-const sessionsOf = (dir: string) => join(HOME, '.claude', 'projects', dir.replace(/[^A-Za-z0-9]/g, '-'));
+const sessionsOf = (dir: string) => join(PROJECTS, dir.replace(/[^A-Za-z0-9]/g, '-'));
 /** Every checkout of this repository (the main one and each worktree), by `git worktree list`. */
 const CHECKOUTS = (() => {
   try {
@@ -40,17 +44,19 @@ const CHECKOUTS = (() => {
     return [...new Set([ROOT, MAIN, ...out.split('\n').filter(l => l.startsWith('worktree ')).map(l => l.slice(9))])];
   } catch { return [...new Set([ROOT, MAIN])]; }
 })();
-/** Claude Code's saved sessions of any checkout, where the cases were written: each folder named, no wildcards. */
-const CHECKOUT_SESSIONS = (() => {
-  const projects = join(HOME, '.claude', 'projects');
-  const prefixes = CHECKOUTS.map(d => basename(sessionsOf(d)));
-  try { return readdirSync(projects).filter(n => prefixes.some(p => n.startsWith(p))).map(n => join(projects, n)); } catch { return []; }
+/** Saved sessions an agent must not read, each folder named: every checkout's (where the cases were written), and any
+ *  benchmark session left by an earlier run that did not finish (a judge's held the expected answers). */
+const SESSIONS_DENIED = (() => {
+  const prefixes = [...CHECKOUTS.map(d => basename(sessionsOf(d))), '-tmp-fdbench-', basename(sessionsOf(join(tmpdir(), 'fdbench-')))];
+  try { return readdirSync(PROJECTS).filter(n => prefixes.some(p => n.startsWith(p))).map(n => join(PROJECTS, n)); } catch { return []; }
 })();
 const DENY_READ = [
   ...CHECKOUTS.map(d => `/${d}/bench/**`), `/${MAIN}/.git/**`,
-  ...CHECKOUT_SESSIONS.map(d => `/${d}/**`),
+  ...SESSIONS_DENIED.map(d => `/${d}/**`),
+  // Also by pattern, for the Read tool, for clones and removed worktrees that git no longer lists.
+  `/${PROJECTS}/*astdraw*/**`, `/${PROJECTS}/*astDraw*/**`,
   `/${HOME}/.ssh/**`, `/${HOME}/.aws/**`, `/${HOME}/.config/gh/**`, `/${HOME}/.npmrc`, `/${HOME}/.netrc`,
-  `/${HOME}/.claude/.credentials.json`, `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
+  `/${CLAUDE_DIR}/.credentials.json`, `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
 ];
 
 /** The npx the shim hands everything else to, found before the shim is on the PATH. */
@@ -125,8 +131,7 @@ function claude(args: string[], input: string, cwd: string, env: NodeJS.ProcessE
     });
     p.stderr.on('data', d => { stderr += d; });
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, minutes * 60_000);
-    // Everything after this sees the output with the environment's values blanked, so none reaches a saved file.
-    p.on('close', code => { clearTimeout(timer); children.delete(p); done({ code, stdout: redact(stdout, env), stderr: redact(stderr, env), seconds: (Date.now() - start) / 1000, timedOut, sandboxOff }); });
+    p.on('close', code => { clearTimeout(timer); children.delete(p); done({ code, stdout, stderr, seconds: (Date.now() - start) / 1000, timedOut, sandboxOff }); });
     p.stdin.end(input);
   });
 }
@@ -140,7 +145,8 @@ async function judge<T>(text: string, cwd: string, model: string, read: boolean,
     // Not saved: a judge's prompt holds the expected answers, and a saved session would be a file an agent could read.
     const args = ['--no-session-persistence', '--output-format', 'json', '--model', model, '--permission-mode', 'dontAsk', '--tools', read ? 'Read' : ''];
     if (read) args.push('--allowedTools', `Read(/${cwd}/**)`);
-    const r = await claude(args, text, cwd, agentEnv(process.env, { PATH: process.env.PATH ?? '' }), 10);
+    const env = agentEnv(process.env, { PATH: process.env.PATH ?? '' });
+    const r = await claude(args, text, cwd, env, 10);
     type End = { type?: string; result?: string; is_error?: boolean; subtype?: string; api_error_status?: unknown };
     let out: End | undefined;
     try {
@@ -149,15 +155,15 @@ async function judge<T>(text: string, cwd: string, model: string, read: boolean,
       out = Array.isArray(parsed) ? parsed.find(e => e.type === 'result') : parsed;
     } catch { /* no result: sessionFailure says so */ }
     const failed = sessionFailure(out, r.stderr, r.timedOut);
-    if (failed?.limit) { stopped ||= failed.message; throw new InfraError(`a judge hit a usage limit: ${failed.message}`); }
-    if (failed || r.timedOut) { last = failed?.message ?? 'the judge ran out of time'; continue; }
+    if (failed?.limit) { stopped ||= redact(failed.message, env); throw new InfraError(`a judge hit a usage limit: ${redact(failed.message, env)}`); }
+    if (failed || r.timedOut) { last = redact(failed?.message ?? 'the judge ran out of time', env); continue; }
     try {
       last = out?.result ?? r.stdout;
       const value = extractJson<T>(last);
       const wrong = problem(value);
       if (!wrong) return value;
-      last = `${wrong}: ${last}`;
-    } catch { last = last || r.stdout || r.stderr; }
+      last = redact(`${wrong}: ${last}`, env);
+    } catch { last = redact(last || r.stdout || r.stderr, env); }
   }
   // A judge that cannot answer is the machinery failing, not the diagram: the case is left out, not scored zero.
   throw new InfraError(`a judge gave no usable answer: ${last.slice(0, 300)}`);
@@ -233,9 +239,9 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
   chmodSync(join(bin, 'npx'), 0o755);
   // The agent gets a copy of the plugin, so nothing it does reaches this checkout's skill.
   const plugin = join(tmp, 'plugin');
-  cpSync(PLUGIN, plugin, { recursive: true });
+  cpSync(PLUGIN, plugin, { recursive: true, dereference: true });
   // git init keeps Claude Code from walking up past the workspace looking for a project.
-  execFileSync('git', ['init', '-q'], { cwd: ws });
+  execFileSync('git', ['init', '-q', '--template='], { cwd: ws });
 
   const caseOut = join(outDir, c.id, String(run));
   mkdirSync(caseOut, { recursive: true });
@@ -264,8 +270,9 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     const env = agentEnv(process.env, { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: join(xdg, 'config'), XDG_CACHE_HOME: join(xdg, 'cache') });
     const r = await claude(args, c.request + prompt('suffix', {}), ws, env, agentMinutes, true);
     if (r.sandboxOff) throw new FatalError("Claude Code did not start the agent's session in its sandbox, so the run stopped before the agent did anything");
-    writeFileSync(join(caseOut, 'transcript.jsonl'), r.stdout);
-    if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), r.stderr);
+    // What is saved has the environment's secrets blanked; what is parsed below is the session's own output.
+    writeFileSync(join(caseOut, 'transcript.jsonl'), redact(r.stdout, env));
+    if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), redact(r.stderr, env));
     result.agent.seconds = r.seconds;
     const commands: string[] = [];
     let end: any;
@@ -284,9 +291,9 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     }
     if (end) { result.agent.costUsd = end.total_cost_usd ?? 0; result.agent.turns = end.num_turns ?? 0; }
     const failed = sessionFailure(end, r.stderr, r.timedOut);
-    if (failed?.limit) { stopped ||= failed.message; throw new InfraError(`the agent hit a usage limit: ${failed.message}`); }
-    if (failed?.infra) throw new InfraError(`the agent's session failed (exit ${r.code}): ${failed.message}`);
-    if (failed) { result.failed = `the agent's session ended in an error: ${failed.message}`; return result; }
+    if (failed?.limit) { stopped ||= redact(failed.message, env); throw new InfraError(`the agent hit a usage limit: ${redact(failed.message, env)}`); }
+    if (failed?.infra) throw new InfraError(`the agent's session failed (exit ${r.code}): ${redact(failed.message, env)}`);
+    if (failed) { result.failed = `the agent's session ended in an error: ${redact(failed.message, env)}`; return result; }
     // A run whose fastdraw calls never reached the shims drew with some other fastdraw (one earlier on a PATH the
     // shell set up, say) and measures nothing about this checkout.
     const reached = existsSync(calls) ? readFileSync(calls, 'utf8').trim() : '';
@@ -301,6 +308,10 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     const link = linksUnder(ws)[0];
     if (link) { result.failed = `${relative(ws, link)} is a link or not a plain file; the benchmark reads only plain files`; return result; }
     const drawn = filesUnder(ws).filter(f => f.endsWith('.fdraw') && !seeded.has(relative(ws, f)));
+    // A look file is read too, and its path may lead anywhere (an absolute path, a link in the shared temp folder).
+    const home = realpathSync(ws);
+    const outside = drawn.map(f => lookFileOf(f)).find(l => l && existsSync(l) && !realpathSync(l).startsWith(home + '/'));
+    if (outside) { result.failed = `a diagram's look file is outside the workspace (${outside}); the benchmark reads only the workspace`; return result; }
     if (!drawn.length) { result.failed ??= 'the agent wrote no .fdraw file'; return result; }
     const images: string[] = [];
     let checkOut = '';
@@ -366,6 +377,13 @@ async function pool<T>(items: (() => Promise<T>)[], size: number): Promise<T[]> 
 
 const claudeVersion = () => { try { return execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
 
+/** A hash of every file under `dir`, by path and content. */
+function hashFiles(dir: string): string {
+  const h = createHash('sha256');
+  for (const f of filesUnder(dir, true).sort()) { h.update(relative(dir, f)); h.update(readFileSync(f)); }
+  return h.digest('hex').slice(0, 12);
+}
+
 /** A hash of the cases, the judges' prompts and the runner (run.ts and lib.ts: permissions, judges, scoring): two runs with
  *  different fingerprints were not measured the same way. */
 function fingerprint(): string {
@@ -395,7 +413,7 @@ function preflight() {
 async function benchmark() {
   preflight();
   const cases = loadCases();
-  const before = { claude: claudeVersion(), fingerprint: fingerprint() };
+  const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(PLUGIN) };
   const label = opt('--label') ?? defaultLabel();
   const outDir = join(RESULTS, label);
   mkdirSync(outDir, { recursive: true });
@@ -439,7 +457,10 @@ function pair(a: string, b: string) {
   const dir = join(RESULTS, `pair-${basename(a)}-vs-${basename(b)}`);
   mkdirSync(dir, { recursive: true });
   const out = join(dir, 'index.html');
-  writeFileSync(out, pairSheet({ label: a, dir: `../${a}`, results: loadRun(a).results }, { label: b, dir: `../${b}`, results: loadRun(b).results }, loadCases()));
+  // The pictures are copied in under names that say only the side, so opening one in a tab does not show its run.
+  const page = pairSheet({ label: a, results: loadRun(a).results }, { label: b, results: loadRun(b).results }, loadCases());
+  for (const { from, to } of page.images) { mkdirSync(dirname(join(dir, to)), { recursive: true }); copyFileSync(join(RESULTS, from), join(dir, to)); }
+  writeFileSync(out, page.html);
   console.log(`side by side: ${out}`);
 }
 
@@ -479,7 +500,9 @@ function compare(a: string, b: string) {
   const problems: string[] = [];
   if (shared.onlyA.length) problems.push(`only in ${basename(a)}, left out: ${shared.onlyA.join(', ')}`);
   if (shared.onlyB.length) problems.push(`only in ${basename(b)}, left out: ${shared.onlyB.join(', ')}`);
-  for (const k of ['plugin', 'judgeModel', 'markerModel', 'agentModel', 'claude']) {
+  // The skill is what a comparison is for, so a different one is said, not counted as a problem.
+  if (String(A.meta.pluginHash) !== String(B.meta.pluginHash)) console.log(`skill: ${A.meta.plugin} / ${B.meta.plugin} (different)`);
+  for (const k of ['judgeModel', 'markerModel', 'agentModel', 'claude']) {
     if (String(A.meta[k]) !== String(B.meta[k])) problems.push(`differs between the runs: ${k} (${A.meta[k]} / ${B.meta[k]})`);
   }
   if (shared.machinery.length) problems.push(`left out of both, because the machinery failed in one run: ${shared.machinery.join(', ')}`);

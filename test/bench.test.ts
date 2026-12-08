@@ -215,6 +215,8 @@ test("bench: a session's failure is the machinery's only with evidence, never fr
   assert.equal(err?.infra, false);
   assert.equal(err?.limit, false);
   assert.match(err!.message, /^error_during_execution, max_output_tokens: output too long/);
+  // A dropped connection has no HTTP status and is still the machinery's.
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'API Error: Connection error.', api_error_status: null }, '', false)?.infra, true);
   assert.equal(sessionFailure(undefined, '', true), undefined);
 });
 
@@ -239,20 +241,25 @@ test('bench: every value in the environment but paths and locale is blanked out 
   };
   assert.equal(redact('k=sk-ant-123456789 h=X-Auth: abc123 p=http://me:pw@proxy:3128 home=/home/someone path=/usr/bin', env),
     'k=[ANTHROPIC_API_KEY] h=[ANTHROPIC_CUSTOM_HEADERS] p=[HTTPS_PROXY] home=/home/someone path=/usr/bin');
+  // Not a port or a number that also appears in Claude Code's own output; a two-line header as JSON writes it; the
+  // longer of two overlapping values first, so no part of the proxy's password is left.
+  const more = { CLAUDE_CODE_SSE_PORT: '41234', ANTHROPIC_CUSTOM_HEADERS: 'X-A: secret-one\nX-B: secret-two', no_proxy: 'localhost', HTTPS_PROXY: 'http://u:pw@localhost:3128' };
+  assert.equal(redact('{"port":41234,"h":"X-A: secret-one\\nX-B: secret-two"} http://u:pw@localhost:3128', more),
+    '{"port":41234,"h":"[ANTHROPIC_CUSTOM_HEADERS]"} [HTTPS_PROXY]');
 });
 
-test('bench: the side-by-side page pairs the runs by case and mixes the sides', () => {
+test('bench: the side-by-side page pairs the runs by case and names neither run', () => {
   const cases = new Map([['flow', parseCase('flow', CASE)]]);
-  const a = { label: 'before', dir: '../before', results: [scored(), scored({ id: 'gone', infra: true, failed: 'limit' })] };
-  const b = { label: 'after', dir: '../after', results: [scored(), scored({ id: 'gone' }), scored({ id: 'only-after' })] };
-  const html = pairSheet(a, b, cases);
-  // Only cases both runs scored; one image from each run, and the page names the runs only in data attributes.
+  const a = { label: 'before', results: [scored(), scored({ id: 'gone', infra: true, failed: 'limit' })] };
+  const b = { label: 'after', results: [scored(), scored({ id: 'gone' }), scored({ id: 'only-after' })] };
+  const { html, images } = pairSheet(a, b, cases);
+  // Only cases both runs scored; each run's picture is copied under a name that says only the side.
   assert.equal(html.match(/<section /g)?.length, 1);
-  assert.match(html, /src="\.\.\/before\/flow\/1\/docs__diagrams__flow.png"/);
-  assert.match(html, /src="\.\.\/after\/flow\/1\/docs__diagrams__flow.png"/);
+  assert.deepEqual(images.map(i => i.to).sort(), ['img/flow-1-left.png', 'img/flow-1-right.png']);
+  assert.deepEqual(images.map(i => i.from).sort(), ['after/flow/1/docs__diagrams__flow.png', 'before/flow/1/docs__diagrams__flow.png']);
   const sides = html.match(/data-left="(\w+)" data-right="(\w+)"/)!;
   assert.deepEqual(new Set([sides[1], sides[2]]), new Set(['before', 'after']));
-  assert.doesNotMatch(html.replace(/data-(left|right)="\w+"|"\.\.\/\w+\/|\["before","after"\]/g, ''), /before|after/);
+  assert.doesNotMatch(html.replace(/data-(left|right)="\w+"|\["before","after"\]/g, ''), /before|after/);
   // The same page every time it is built.
-  assert.equal(pairSheet(a, b, cases), html);
+  assert.equal(pairSheet(a, b, cases).html, html);
 });
