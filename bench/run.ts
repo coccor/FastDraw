@@ -63,8 +63,12 @@ const DENY_READ = [
   ...CHECKOUTS.map(d => `/${d}/bench/**`), `/${MAIN}/.git/**`,
   ...SESSIONS_DENIED.map(d => `/${d}/**`), ...LEFTOVER_CASES.map(d => `/${d}/**`),
   // Also by pattern, for the Read tool, for clones and removed worktrees that git no longer lists.
-  ...CLAUDE_DIRS.flatMap(c => [`/${c}/projects/*astdraw*/**`, `/${c}/projects/*astDraw*/**`, `/${c}/.credentials.json`]),
+  // Claude Code keeps copies of every file it wrote (the cases, with their answers, among them) and the prompts typed.
+  ...CLAUDE_DIRS.flatMap(c => [`/${c}/projects/*astdraw*/**`, `/${c}/projects/*astDraw*/**`, `/${c}/.credentials.json`,
+    `/${c}/file-history/**`, `/${c}/history.jsonl`, `/${c}/plans/**`, `/${c}/todos/**`]),
+  `/${HOME}/.claude.json`,
   `/${HOME}/.ssh/**`, `/${HOME}/.aws/**`, `/${HOME}/.config/gh/**`, `/${HOME}/.npmrc`, `/${HOME}/.netrc`,
+  `/${HOME}/.git-credentials`, `/${HOME}/.docker/config.json`, `/${HOME}/.kube/**`,
   `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
 ];
 
@@ -85,12 +89,18 @@ let snapshot: string | undefined;
 /** Folders a case could not remove (they hold its diagrams): denied to every agent after it. */
 const unremoved: string[] = [];
 const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean);
-const runs = Number(opt('--runs', '1'));
-const jobs = Number(opt('--jobs', '3'));
+/** A whole number option, or the run stops: `--timeout 30m` would otherwise be NaN, which Node reads as 1 ms. */
+const num = (name: string, dflt: string) => {
+  const v = opt(name, dflt)!;
+  if (!/^\d+$/.test(v) || Number(v) < 1) { console.error(`${name} takes a whole number, not "${v}"`); process.exit(2); }
+  return Number(v);
+};
+const runs = num('--runs', '1');
+const jobs = num('--jobs', '3');
 const agentModel = opt('--model');
 const judgeModel = opt('--judge-model', 'opus')!;
 const markerModel = opt('--marker-model', 'sonnet')!;
-const agentMinutes = Number(opt('--timeout', '30'));
+const agentMinutes = num('--timeout', '30');
 
 // ---------- cases ----------
 
@@ -127,6 +137,7 @@ function claude(args: string[], input: string, cwd: string, env: NodeJS.ProcessE
   if (fatal) return Promise.resolve({ code: null, stdout: '', stderr: `not started: ${fatal}`, seconds: 0, timedOut: false });
   return new Promise(done => {
     const p = spawn('claude', ['-p', '--setting-sources', 'project', '--strict-mcp-config', ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    p.on('error', e => { stderr += `could not start claude: ${e.message}`; });
     children.add(p);
     let stdout = '', stderr = '', timedOut = false, sandboxOff: boolean | undefined;
     p.stdout.on('data', d => {
@@ -238,6 +249,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
   // CLI from npm instead: an `npx` in front of the real one sends those to this checkout's CLI too. Each call is
   // logged inside the workspace (the only place the sandbox lets it write), so the run can tell the calls arrived.
   const calls = join(ws, '.fastdraw-calls');
+  writeFileSync(calls, '');
   writeFileSync(join(bin, 'fastdraw'), fastdrawShim(`"${process.execPath}" --disable-warning=ExperimentalWarning "${CLI}"`, calls));
   writeFileSync(join(bin, 'npx'), npxShim(`"${join(bin, 'fastdraw')}"`, REAL_NPX));
   chmodSync(join(bin, 'fastdraw'), 0o755);
@@ -301,7 +313,10 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     if (failed) { result.failed = `the agent's session ended in an error: ${redact(failed.message, env)}`; return result; }
     // A run whose fastdraw calls never reached the shims drew with some other fastdraw (one earlier on a PATH the
     // shell set up, say) and measures nothing about this checkout.
-    const reached = existsSync(calls) ? readFileSync(calls, 'utf8').trim() : '';
+    // The log is made empty at the start: gone means the agent removed it (a tidy-up), which is its doing; empty after
+    // fastdraw commands means the calls went elsewhere, the machinery's.
+    if (!existsSync(calls)) { result.failed = "the agent removed the benchmark's call log (.fastdraw-calls), so its CLI calls cannot be checked"; return result; }
+    const reached = readFileSync(calls, 'utf8').trim();
     if (fastdrawCommands(commands).length && !reached) {
       throw new InfraError("the agent ran fastdraw, but none of its calls reached this checkout's CLI");
     }
@@ -414,6 +429,8 @@ function defaultLabel(): string {
 
 /** The sandbox needs bubblewrap and socat on Linux; without them the run would not start the agent safely. */
 function preflight() {
+  try { execFileSync('claude', ['--version'], { stdio: 'ignore' }); }
+  catch { throw new FatalError('`claude` (Claude Code) is not on the PATH as a program; the benchmark runs it for every session'); }
   if (process.platform !== 'linux') return;
   for (const tool of ['bwrap', 'socat']) {
     try { execFileSync('sh', ['-c', `command -v ${tool}`], { stdio: 'ignore' }); }
@@ -424,15 +441,17 @@ function preflight() {
 async function benchmark() {
   preflight();
   const cases = loadCases();
+  const label = opt('--label') ?? defaultLabel();
+  const outDir = join(RESULTS, label);
+  // A label already used would mix this run's files with the last one's (an old picture shown as this run's).
+  if (existsSync(outDir) && readdirSync(outDir).length) throw new FatalError(`results/${label} already holds a run; choose another --label or remove it`);
+  mkdirSync(outDir, { recursive: true });
   const snapDir = mkdtempSync(join(tmpdir(), 'fdbench-plugin-'));
   snapshot = join(snapDir, 'plugin');
   let pluginReal: string;
   try { pluginReal = copyPlugin(PLUGIN, snapshot); } catch (e) { removeTree(snapDir); throw new FatalError((e as Error).message); }
   const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(snapshot) };
   const tree = treeState(ROOT, LIVE);
-  const label = opt('--label') ?? defaultLabel();
-  const outDir = join(RESULTS, label);
-  mkdirSync(outDir, { recursive: true });
   // Run 1 of every case, then run 2 of every case; runApart never runs two of one case at once.
   const tasks = Array.from({ length: runs }, (_, i) => [...cases.values()].map(c => ({ key: c.id, run: () => oneRun(c, i) }))).flat();
   const oneRun = async (c: Case, i: number): Promise<CaseResult> => {
@@ -458,7 +477,13 @@ async function benchmark() {
   // The folder that ran, through any link the path went by.
   const plugin = relative(ROOT, pluginReal) || '.';
   const maxOutputTokens = process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS ?? 'default';
-  const meta = { label, date: new Date().toISOString(), plugin, ...(changedDuringRun ? { changedDuringRun } : {}), maxOutputTokens, agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
+  // What else the sessions run under: the user-level CLAUDE.md loads into every session, and Claude and Anthropic
+  // variables (a default model, say) pass through. Hashes, so nothing private is saved.
+  const hash = (t: string) => createHash('sha256').update(t).digest('hex').slice(0, 12);
+  const userInstructions = hash(CLAUDE_DIRS.map(c => { try { return readFileSync(join(c, 'CLAUDE.md'), 'utf8'); } catch { return ''; } }).join('\0'));
+  const passedEnv = hash(Object.entries(agentEnv(process.env, {})).filter(([k]) => /^(ANTHROPIC|CLAUDE)_/.test(k)).sort().map(([k, v]) => `${k}=${v}`).join('\n'));
+  const head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  const meta = { label, date: new Date().toISOString(), plugin, ...(changedDuringRun ? { changedDuringRun } : {}), maxOutputTokens, timeoutMinutes: agentMinutes, userInstructions, passedEnv, head, liveTree: tree ?? 'unknown', agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
   writeFileSync(join(outDir, 'results.json'), JSON.stringify({ meta, results }, null, 2));
   writeFileSync(join(outDir, 'report.md'), reportMarkdown(label, results, cases));
   writeFileSync(join(outDir, 'index.html'), contactSheet(label, results, cases));
@@ -535,7 +560,8 @@ function compare(a: string, b: string) {
     if (m.changedDuringRun) problems.push(`${label}: the CLI, fonts or cases changed during that run, so its cases did not all run the same code`);
   }
   // The agent's output limit decides whether a long reply fails, which counts against the skill.
-  for (const k of ['judgeModel', 'markerModel', 'agentModel', 'claude', 'maxOutputTokens']) {
+  if (String(A.meta.liveTree) !== String(B.meta.liveTree)) console.log(`checkout: ${A.meta.head} / ${B.meta.head} (the CLI, guide, fonts or cases differ)`);
+  for (const k of ['judgeModel', 'markerModel', 'agentModel', 'claude', 'maxOutputTokens', 'timeoutMinutes', 'userInstructions', 'passedEnv']) {
     if (String(A.meta[k]) !== String(B.meta[k])) problems.push(`differs between the runs: ${k} (${A.meta[k]} / ${B.meta[k]})`);
   }
   if (shared.machinery.length) problems.push(`left out of both, because the machinery failed in one run: ${shared.machinery.join(', ')}`);

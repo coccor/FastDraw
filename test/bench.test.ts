@@ -45,7 +45,8 @@ test('bench: a question without an answer line stops the case', () => {
 
 test('bench: every case in bench/cases parses, with its material present', () => {
   const dir = join(import.meta.dirname, '..', 'bench', 'cases');
-  const ids = readdirSync(dir);
+  // A folder with a case.md is a case; anything else (a README, a .DS_Store) is not.
+  const ids = readdirSync(dir).filter(id => existsSync(join(dir, id, 'case.md')));
   assert.ok(ids.length >= 10);
   for (const id of ids) {
     const c = parseCase(id, readFileSync(join(dir, id, 'case.md'), 'utf8'));
@@ -227,6 +228,7 @@ test("bench: a session's failure is the machinery's unless the skill caused it, 
   // The overflow counts against the skill wherever it stands among the errors.
   assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ["Claude's response exceeded the 32000 output token maximum", 'boom'] }, '', false)?.infra, false);
   assert.equal(sessionFailure(undefined, '', true), undefined);
+  assert.equal(sessionFailure(undefined, "You've hit your usage limit", true)?.limit, true);
 });
 
 test('bench: two runs compare over the case runs both have', () => {
@@ -327,6 +329,10 @@ test("bench: the plugin is copied as plain files, through a link to it, and one 
   assert.equal(readFileSync(join(dir, 'copy', 'skills', 'SKILL.md'), 'utf8'), 'v1');
   symlinkSync('/etc', join(dir, 'real', 'skills', 'x'));
   assert.throws(() => copyPlugin(join(dir, 'current'), join(dir, 'copy2')), /holds a link .*skills\/x/);
+  rmSync(join(dir, 'real', 'skills', 'x'));
+  // Hooks would run outside the sandbox.
+  mkdirSync(join(dir, 'real', 'hooks'));
+  assert.throws(() => copyPlugin(join(dir, 'current'), join(dir, 'copy3')), /brings hooks/);
   rmSync(dir, { recursive: true });
 });
 

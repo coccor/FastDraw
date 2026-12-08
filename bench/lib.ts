@@ -4,7 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface Question { n: number; text: string; answer: string }
@@ -459,7 +459,8 @@ export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): 
  *  never from the model's own reply. */
 export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; errors?: unknown; api_error_status?: unknown; terminal_reason?: unknown } | undefined, stderr: string, timedOut: boolean):
   { infra: boolean; limit: boolean; message: string } | undefined {
-  if (timedOut) return undefined;
+  // A session stopped for time counts against the skill, unless it was waiting out a usage limit.
+  if (timedOut) return isLimitMessage(stderr) ? { infra: true, limit: true, message: `timed out at a usage limit: ${stderr.trim().slice(-300)}` } : undefined;
   if (end && !end.is_error) return undefined;
   // An error result may carry its message in `result` or in `errors`, depending on the Claude Code version. A usage
   // limit is read from the last error only: earlier ones may be errors Claude Code recovered from (a retried 429).
@@ -533,6 +534,11 @@ export function copyPlugin(src: string, dest: string): string {
   const real = realpathSync(src);
   const links = linksUnder(real);
   if (links.length) throw new Error(`the plugin holds a link or a file that is not plain (${links[0].slice(real.length + 1)}); the benchmark copies only plain files`);
+  // Hooks and MCP servers run as the person, outside the sandbox: a plugin under test may not bring them.
+  const manifest = join(real, '.claude-plugin', 'plugin.json');
+  const hooksInManifest = existsSync(manifest) && /"(hooks|mcpServers)"\s*:/.test(readFileSync(manifest, 'utf8'));
+  const extra = ['hooks', '.mcp.json'].find(f => existsSync(join(real, f)));
+  if (extra || hooksInManifest) throw new Error(`the plugin brings ${extra ?? 'hooks or MCP servers in its plugin.json'}, which would run outside the sandbox; the benchmark runs skills only`);
   cpSync(real, dest, { recursive: true });
   return real;
 }
