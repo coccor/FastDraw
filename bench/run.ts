@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { lookFileOf } from '../src/node.ts';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, parseCase, redact,
+  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, parseCase, redact, runApart,
   parseCheck, readerProblem, readerScore, reportMarkdown, reviewPasses, reviewProblem, sessionFailure, sharedRuns, summarize,
 } from './lib.ts';
 
@@ -80,7 +80,7 @@ const flag = (name: string) => argv.includes(name);
 const opt = (name: string, dflt?: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
 /** The plugin under test: this checkout's, or a variant of it (`--plugin DIR`) to set against it. */
 const PLUGIN = resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw'));
-/** A copy of the plugin taken when the run starts, links followed: every case runs this one, and it is what is hashed. */
+/** A copy of the plugin taken when the run starts: every case runs this one, and it is what is hashed. */
 let snapshot: string | undefined;
 const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean);
 const runs = Number(opt('--runs', '1'));
@@ -390,12 +390,15 @@ async function pool<T>(items: (() => Promise<T>)[], size: number): Promise<T[]> 
 
 const claudeVersion = () => { try { return execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
 
-/** The state of what a run depends on in this checkout (src/, guide/, plugins/, bench/ but its results): the diff from
- *  HEAD and the untracked files, so a change during a run shows. */
+/** A hash of what the run reads live from this checkout, taken at the start and the end, so a change during it shows. */
 function treeState(): string {
-  const paths = ['src', 'guide', 'plugins', 'bench/run.ts', 'bench/lib.ts', 'bench/prompts', 'bench/cases'];
-  const git = (args: string[]) => { try { return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { return ''; } };
-  return createHash('sha256').update(git(['rev-parse', 'HEAD']) + git(['diff', 'HEAD', '--', ...paths]) + git(['ls-files', '--others', '--exclude-standard', '--', ...paths])).digest('hex');
+  // What a case reads live, as it runs: the CLI and what it draws with, and each case's material. The plugin and the
+  // prompts are taken once at the start, so a change to them does not count.
+  const h = createHash('sha256');
+  for (const p of ['src', 'guide', 'fonts', 'bench/cases', 'package-lock.json'].map(p => join(ROOT, p)).filter(existsSync)) {
+    h.update(lstatSync(p).isDirectory() ? hashFiles(p) : readFileSync(p));
+  }
+  return h.digest('hex');
 }
 
 /** A hash of every file under `dir`, by path and content. */
@@ -434,23 +437,19 @@ function preflight() {
 async function benchmark() {
   preflight();
   const cases = loadCases();
+  // A link in the plugin would put whatever it points to (a credentials folder, say) inside every agent's workspace.
+  const pluginLinks = linksUnder(PLUGIN);
+  if (pluginLinks.length) throw new FatalError(`the plugin holds a link or a file that is not plain (${relative(PLUGIN, pluginLinks[0])}); the benchmark copies only plain files`);
   const snapDir = mkdtempSync(join(tmpdir(), 'fdbench-plugin-'));
   snapshot = join(snapDir, 'plugin');
-  cpSync(PLUGIN, snapshot, { recursive: true, dereference: true });
+  cpSync(PLUGIN, snapshot, { recursive: true });
   const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(snapshot) };
   const tree = treeState();
   const label = opt('--label') ?? defaultLabel();
   const outDir = join(RESULTS, label);
   mkdirSync(outDir, { recursive: true });
-  // Run 1 of every case, then run 2 of every case, and a case's next run waits for its last: two runs of one case never
-  // overlap, so neither agent can find the other's diagram.
-  const last = new Map<string, Promise<unknown>>();
-  const tasks = Array.from({ length: runs }, (_, i) => [...cases.values()].map(c => async (): Promise<CaseResult> => {
-    const prev = last.get(c.id);
-    let finish!: () => void;
-    last.set(c.id, new Promise<void>(r => { finish = r; }));
-    try { await prev; return await oneRun(c, i); } finally { finish(); }
-  })).flat();
+  // Run 1 of every case, then run 2 of every case; runApart never runs two of one case at once.
+  const tasks = Array.from({ length: runs }, (_, i) => [...cases.values()].map(c => ({ key: c.id, run: () => oneRun(c, i) }))).flat();
   const oneRun = async (c: Case, i: number): Promise<CaseResult> => {
     if (stopped) {
       return { id: c.id, run: i + 1, questions: c.questions.length, files: [], check: { errors: 0, warnings: 0, hints: 0 }, failed: 'not run: an earlier case hit a usage limit', infra: true, agent: { seconds: 0, costUsd: 0, turns: 0, usedSkill: false } };
@@ -460,13 +459,14 @@ async function benchmark() {
     console.log(`${c.id} #${i + 1}: ${r.failed ? `${r.infra ? 'not counted' : 'scores zero'} (${r.failed})` : `reader ${Math.round(readerScore(r, c.questions.length) * 100)}%, review ${reviewPasses(r)}/4, check ${r.check.errors}E ${r.check.warnings}W`}`);
     return r;
   };
-  const results = await pool(tasks, jobs).finally(() => rmSync(snapDir, { recursive: true, force: true }));
+  const results = await runApart(tasks, jobs).finally(() => rmSync(snapDir, { recursive: true, force: true }));
   // The CLI and the guide are this checkout's, read live: a change to them during the run is said, and recorded.
   const changedDuringRun = treeState() !== tree;
-  if (changedDuringRun) console.log('\nwarning: src/, guide/, plugins/ or bench/ changed during the run, so later cases may have run other code than earlier ones');
+  if (changedDuringRun) console.log('\nwarning: src/, guide/, fonts/, the cases or package-lock.json changed during the run, so later cases may have run other code than earlier ones');
   const models = [...new Set(results.map(r => r.agent.model).filter(Boolean))].join(', ');
   const plugin = relative(ROOT, PLUGIN) || '.';
-  const meta = { label, date: new Date().toISOString(), plugin, ...(changedDuringRun ? { changedDuringRun } : {}), agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
+  const maxOutputTokens = process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS ?? 'default';
+  const meta = { label, date: new Date().toISOString(), plugin, ...(changedDuringRun ? { changedDuringRun } : {}), maxOutputTokens, agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
   writeFileSync(join(outDir, 'results.json'), JSON.stringify({ meta, results }, null, 2));
   writeFileSync(join(outDir, 'report.md'), reportMarkdown(label, results, cases));
   writeFileSync(join(outDir, 'index.html'), contactSheet(label, results, cases));
@@ -539,7 +539,11 @@ function compare(a: string, b: string) {
   if (shared.onlyB.length) problems.push(`only in ${basename(b)}, left out: ${shared.onlyB.join(', ')}`);
   // The skill is what a comparison is for, so a different one is said, not counted as a problem.
   if (String(A.meta.pluginHash) !== String(B.meta.pluginHash)) console.log(`skill: ${A.meta.plugin} / ${B.meta.plugin} (different)`);
-  for (const k of ['judgeModel', 'markerModel', 'agentModel', 'claude']) {
+  for (const [label, m] of [[a, A.meta], [b, B.meta]] as const) {
+    if (m.changedDuringRun) problems.push(`${label}: the CLI, fonts or cases changed during that run, so its cases did not all run the same code`);
+  }
+  // The agent's output limit decides whether a long reply fails, which counts against the skill.
+  for (const k of ['judgeModel', 'markerModel', 'agentModel', 'claude', 'maxOutputTokens']) {
     if (String(A.meta[k]) !== String(B.meta[k])) problems.push(`differs between the runs: ${k} (${A.meta[k]} / ${B.meta[k]})`);
   }
   if (shared.machinery.length) problems.push(`left out of both, because the machinery failed in one run: ${shared.machinery.join(', ')}`);

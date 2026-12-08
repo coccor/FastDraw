@@ -450,10 +450,9 @@ export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): 
   return { ...env, ...set };
 }
 
-/** What ended a session that produced no usable result, from its result event (if any) and its stderr. It is the
- *  machinery's only with evidence: no result event at all, an API error status, a network error or a usage limit in
- *  the error text (never in the model's own reply). Any other error result counts against the skill, with Claude Code's reason, so
- *  a change that makes the agent fail cannot drop its failures from the totals. */
+/** What ended a session that produced no usable result, from its result event (if any) and its stderr: the
+ *  machinery's unless it is a failure the skill causes (below), with a usage limit read only from the error text,
+ *  never from the model's own reply. */
 export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; api_error_status?: unknown; terminal_reason?: unknown } | undefined, stderr: string, timedOut: boolean):
   { infra: boolean; limit: boolean; message: string } | undefined {
   if (timedOut) return undefined;
@@ -461,10 +460,11 @@ export function sessionFailure(end: { is_error?: boolean; subtype?: string; resu
   const text = `${end?.result ?? ''}\n${stderr}`.trim();
   const limit = isLimitMessage(text);
   const status = end?.api_error_status;
-  // A dropped connection (the laptop slept, the network went) ends the session with no HTTP status.
-  // Only connection failures: Claude Code's "API Error: …" also covers a response past its output limit, the skill's doing.
-  const network = /Connection error|Request timed out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|socket hang up/i.test(text);
-  const infra = !end || limit || network || (status !== undefined && status !== null);
+  // The rule: a session error is the machinery's (the network, the API, Claude Code), listed apart and flagged by
+  // --compare, unless it is one the skill causes. The one known is a response past the output limit, which Claude Code
+  // also words as an "API Error"; add others here as they are met.
+  const own = end?.terminal_reason === 'max_output_tokens' || /output token maximum|max_output_tokens/i.test(text);
+  const infra = !own;
   const why = [end ? end.subtype ?? 'error' : 'no result', end?.terminal_reason, status ? `API ${status}` : undefined].filter(Boolean).join(', ');
   return { infra, limit, message: `${why}: ${text.slice(-300)}` };
 }
@@ -484,5 +484,24 @@ export function redact(text: string, env: NodeJS.ProcessEnv): string {
   }
   let out = text;
   for (const [k, v] of values.sort((a, b) => b[1].length - a[1].length)) out = out.split(v).join(`[${k}]`);
+  return out;
+}
+
+/** Run `tasks` (each with the case it belongs to) `size` at a time, in order, but never two of one case at once: a
+ *  case's task waits for that case's last, so two agents drawing the same request never see each other's work. A task
+ *  that throws still lets the next of its case start. */
+export async function runApart<T>(tasks: { key: string; run: () => Promise<T> }[], size: number): Promise<T[]> {
+  const last = new Map<string, Promise<unknown>>();
+  const gated = tasks.map(t => async () => {
+    const prev = last.get(t.key);
+    let finish!: () => void;
+    last.set(t.key, new Promise<void>(r => { finish = r; }));
+    try { await prev; return await t.run(); } finally { finish(); }
+  });
+  const out: T[] = new Array(gated.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(size, gated.length) }, async () => {
+    while (next < gated.length) { const i = next++; out[i] = await gated[i](); }
+  }));
   return out;
 }

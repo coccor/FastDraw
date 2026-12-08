@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
-  readerProblem, redact, reviewProblem, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  readerProblem, redact, reviewProblem, runApart, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -205,20 +205,18 @@ test("bench: the agent's environment keeps what a shell and Claude Code need, an
   assert.deepEqual(env, { HOME: '/h', PATH: '/shim:/bin', LANG: 'en_US.UTF-8', ANTHROPIC_API_KEY: 'k', CLAUDE_CONFIG_DIR: '/c' });
 });
 
-test("bench: a session's failure is the machinery's only with evidence, never from the model's words", () => {
+test("bench: a session's failure is the machinery's unless the skill caused it, and never read from the model's words", () => {
   assert.equal(sessionFailure({ is_error: false, result: 'the edge is labelled "retry limit reached"' }, '', false), undefined);
-  assert.deepEqual(sessionFailure(undefined, 'killed', false)?.infra, true);
-  assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: "You've hit your usage limit" }, '', false)?.limit, true);
-  assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: 'Overloaded', api_error_status: 529 }, '', false)?.infra, true);
-  // An error result with no API status and no limit counts against the skill, with Claude Code's reason.
-  const err = sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'output too long', api_error_status: null, terminal_reason: 'max_output_tokens' }, '', false);
-  assert.equal(err?.infra, false);
-  assert.equal(err?.limit, false);
-  assert.match(err!.message, /^error_during_execution, max_output_tokens: output too long/);
+  assert.equal(sessionFailure(undefined, 'killed', false)?.infra, true);
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error', result: "You've hit your usage limit" }, '', false)?.limit, true);
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error', result: 'Overloaded', api_error_status: 529 }, '', false)?.infra, true);
+  // A connection that dropped mid-reply, with no HTTP status, is the machinery's.
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'API Error: terminated', api_error_status: null }, '', false)?.infra, true);
   // A response past the output limit is the skill's doing, though Claude Code calls it an API error.
-  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: "API Error: Claude's response exceeded the 32000 output token maximum.", api_error_status: null }, '', false)?.infra, false);
-  // A dropped connection has no HTTP status and is still the machinery's.
-  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'API Error: Connection error.', api_error_status: null }, '', false)?.infra, true);
+  const own = sessionFailure({ is_error: true, subtype: 'error_during_execution', result: "API Error: Claude's response exceeded the 32000 output token maximum.", api_error_status: null }, '', false);
+  assert.equal(own?.infra, false);
+  assert.match(own!.message, /^error_during_execution: API Error/);
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: '', terminal_reason: 'max_output_tokens' }, '', false)?.infra, false);
   assert.equal(sessionFailure(undefined, '', true), undefined);
 });
 
@@ -269,4 +267,27 @@ test('bench: the side-by-side page pairs the runs by case and names neither run'
   const missing = pairSheet(a, b, cases, f => !f.startsWith('after/'));
   assert.equal(missing.images.length, 1);
   assert.match(missing.html, /did not render/);
+});
+
+test('bench: two runs of one case never overlap, and a failed one lets the next start', async () => {
+  const running = new Set<string>();
+  let overlap = false;
+  const order: string[] = [];
+  const task = (key: string, n: number, fail = false) => ({ key, run: async () => {
+    if (running.has(key)) overlap = true;
+    running.add(key);
+    await new Promise(r => setTimeout(r, 5));
+    running.delete(key);
+    order.push(`${key}${n}`);
+    if (fail) throw new Error('x');
+    return `${key}${n}`;
+  } });
+  const out = await runApart([task('a', 1), task('b', 1), task('a', 2), task('b', 2), task('a', 3)], 5);
+  assert.equal(overlap, false);
+  assert.deepEqual(out, ['a1', 'b1', 'a2', 'b2', 'a3']);
+  assert.ok(order.indexOf('a1') < order.indexOf('a2') && order.indexOf('a2') < order.indexOf('a3'));
+  order.length = 0;
+  await assert.rejects(runApart([task('a', 1, true), task('a', 2)], 2));
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(order, ['a1', 'a2']);
 });
