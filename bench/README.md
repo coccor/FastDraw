@@ -1,0 +1,56 @@
+# The diagram benchmark
+
+Measures how well an agent with this checkout's skill (`plugins/fastdraw/`) and CLI draws diagrams that people understand. Run it before and after a change to the skill or the guide, and compare the totals.
+
+```
+node bench/run.ts                          # every case, once, 3 at a time
+node bench/run.ts --cases checkout-flow    # some cases (comma-separated)
+node bench/run.ts --runs 3                 # each case 3 times: totals are noisy, repeat before believing a small change
+node bench/run.ts --compare <label> <label>
+node bench/run.ts --blind                  # check the questions (below)
+```
+
+Other options: `--jobs N` (cases at a time), `--model M` (the agent's model; the default is Claude Code's), `--judge-model M` (default `opus`), `--marker-model M` (default `sonnet`), `--timeout MIN` (per agent run, default 30), `--label NAME` (default: date, commit, and `-dirty` when `plugins/`, `guide/` or `src/` have changes).
+
+It needs `claude` (Claude Code) signed in. Each case runs a full agent session and three judge sessions; a whole run is about 12 agent sessions of several minutes each, so it uses a real share of a subscription's limits. It is not part of the gate or CI.
+
+## What one case does
+
+1. Copies the case's `files/` into an empty folder outside the repository, so this repository's `AGENTS.md` does not reach the agent, and puts this checkout's CLI on the PATH as `fastdraw`.
+2. Runs `claude -p` there with the request, this checkout's plugin, and only the tools the skill needs. Settings come from the project only, so the person's own plugins and skills stay out; Claude Code's built-in skills and the user-level `CLAUDE.md` still load. Every request ends with `prompts/suffix.md` ("go ahead and draw it, in FastDraw's default look"), because a headless run cannot answer the skill's plan confirmation or style gate.
+3. Runs `fastdraw check` and `fastdraw render` on every new `.fdraw` file.
+4. Scores the PNG with sessions that never see the `.fdraw` file or the agent's reasoning:
+   - **Reader** (`prompts/reader.md`): sees only the picture and answers the case's questions; **the marker** (`prompts/marker.md`, text only) marks each answer correct, partial (half) or wrong against the expected one.
+   - **Review** (`prompts/reviewer.md`): sees the picture and the request, and passes or fails four criteria: *claim* (one point that answers the request), *mechanism* (shows how, not only what), *focus* (the eye lands on what matters) and *economy* (nothing to remove, nothing missing). Craft (overlaps, crossings, the grid) is left to `check`.
+   - **Craft**: `check` errors and warnings, counted by the benchmark rather than reported by the agent.
+
+A case where the agent writes no diagram, or a judge fails, scores zero and still counts, so a change that makes the agent stop drawing scores lower.
+
+## Results
+
+`bench/results/<label>/` (not in git): `report.md` (totals, then each case with the reviewer's critique and every answer), `results.json`, `index.html` (the contact sheet) and per case the `.fdraw` files, PNGs, `check.txt`, `judges.json` and the agent's `transcript.jsonl`.
+
+## Grading for calibration
+
+Open a run's `index.html`, mark each diagram good or bad with one sentence on why, and press **Download grades**. Put the file in `bench/calibration/` named after the run, with the run's `.fdraw` files next to it in a folder of the same name. These grades are the examples a reviewer inside the skill will be calibrated on, and they show whether the benchmark's own judges agree with a person.
+
+## Writing a case
+
+A folder in `cases/` with `case.md` and the material in `files/`:
+
+```markdown
+# Request flow: checkout
+
+## Request
+
+Draw how a checkout request moves through our system. The details are in docs/checkout.md.
+
+## Questions
+
+1. Which service calls the payment provider, and which provider is it?
+   Answer: tillpoint calls Adyen.
+```
+
+The request is what a person would type. Any file it names must be in `files/` (a test checks). Write 4 questions whose answers are specific names, numbers or structure from the material, and make the material differ from how such systems are usually built (an unusual queue, a person who approves, a number nobody would guess). Otherwise a reader answers from what it already knows, and the score measures that instead of the diagram.
+
+`--blind` asks every question with no diagram. A question answered right that way prints `FIX` and makes the command fail: rewrite it. One answered partly right prints `note`: it raises every run's floor by the same amount, so it can stay.

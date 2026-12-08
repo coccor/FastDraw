@@ -81,3 +81,4 @@ A new language feature also needs a case in `crates/fastdraw-render/tests/covera
 | `fonts/` | Geist, Geist Mono and Instrument Serif (the built-in look), Libre Caslon Display (the classic look), Newsreader, Libre Franklin and Sketch Hand (SIL Open Font License, texts included) |
 | `assets/` | The icon, the diagrams shown in the README with their sources, the gallery renders and the editor screenshot |
 | `test/`, `e2e/` | Core tests and editor tests |
+| `bench/` | The diagram benchmark: an agent with this checkout's skill draws each case, and judges that see only the picture score it. Run by hand before and after a skill or guide change; see `bench/README.md` |

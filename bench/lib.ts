@@ -1,0 +1,220 @@
+// The diagram benchmark's pure parts: reading a case, pulling JSON out of a model's reply, scoring a run and writing
+// its report and contact sheet. bench/run.ts does everything that touches processes and files.
+
+export interface Question { n: number; text: string; answer: string }
+export interface Case { id: string; title: string; request: string; questions: Question[] }
+
+/** A case file: `# Title`, then `## Request` (what the person types) and `## Questions` (a numbered list, each
+ *  question followed by an indented `Answer:` line). Throws with the file's problem, so a broken case stops the run. */
+export function parseCase(id: string, text: string): Case {
+  const title = /^#\s+(.+)$/m.exec(text)?.[1].trim();
+  if (!title) throw new Error(`${id}: the case needs a "# Title" line`);
+  const sections = new Map<string, string>();
+  for (const part of text.split(/^##\s+/m).slice(1)) {
+    const nl = part.indexOf('\n');
+    sections.set(part.slice(0, nl).trim().toLowerCase(), part.slice(nl + 1).trim());
+  }
+  const request = sections.get('request');
+  if (!request) throw new Error(`${id}: the case needs a "## Request" section`);
+  const qs = sections.get('questions');
+  if (!qs) throw new Error(`${id}: the case needs a "## Questions" section`);
+  const questions: Question[] = [];
+  for (const m of qs.matchAll(/^(\d+)\.\s+(.+)\n\s+Answer:\s*(.+)$/gm)) {
+    questions.push({ n: Number(m[1]), text: m[2].trim(), answer: m[3].trim() });
+  }
+  if (!questions.length) throw new Error(`${id}: no questions found; write "1. Question?" then an indented "Answer: ..." line`);
+  const listed = qs.split('\n').filter(l => /^\d+\.\s/.test(l)).length;
+  if (listed !== questions.length) throw new Error(`${id}: ${listed - questions.length} question(s) have no "Answer:" line under them`);
+  return { id, title, request, questions };
+}
+
+/** The last JSON object in a reply, fenced or bare. Models wrap JSON in prose or a ```json block; either works. */
+export function extractJson<T = unknown>(reply: string): T {
+  const fenced = [...reply.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/g)].map(m => m[1]);
+  for (const body of fenced.reverse()) {
+    try { return JSON.parse(body) as T; } catch { /* try the next one */ }
+  }
+  // Bare: from each "{" backwards from the end, the first slice that parses.
+  const end = reply.lastIndexOf('}');
+  for (let i = reply.lastIndexOf('{', end); i >= 0; i = reply.lastIndexOf('{', i - 1)) {
+    try { return JSON.parse(reply.slice(i, end + 1)) as T; } catch { /* widen */ }
+    if (i === 0) break;
+  }
+  throw new Error(`no JSON object in the reply: ${reply.slice(0, 200)}`);
+}
+
+/** The counts from `fastdraw check`'s last line ("2 error(s), 1 warning(s), 0 hint(s)"); "ok: no problems found" is zero. */
+export function parseCheck(out: string): { errors: number; warnings: number; hints: number } {
+  const m = /(\d+) error\(s\), (\d+) warning\(s\), (\d+) hint\(s\)/.exec(out);
+  if (m) return { errors: Number(m[1]), warnings: Number(m[2]), hints: Number(m[3]) };
+  if (/no problems found/.test(out)) return { errors: 0, warnings: 0, hints: 0 };
+  return { errors: 1, warnings: 0, hints: 0 }; // check did not finish: count it as an error, never as clean
+}
+
+export const CRITERIA = ['claim', 'mechanism', 'focus', 'economy'] as const;
+export type Criterion = typeof CRITERIA[number];
+
+export interface Mark { n: number; verdict: 'correct' | 'partial' | 'wrong'; note?: string }
+export interface Review { summary: string; criteria: Record<Criterion, { pass: boolean; critique: string }>; fix: string }
+
+export interface CaseResult {
+  id: string; run: number;
+  /** Why the case produced no score (no diagram written, the agent failed, a judge failed); absent when scored. */
+  failed?: string;
+  files: string[];
+  check: { errors: number; warnings: number; hints: number };
+  answers?: { n: number; answer: string }[];
+  marks?: Mark[];
+  review?: Review;
+  agent: { seconds: number; costUsd: number; turns: number; usedSkill: boolean };
+}
+
+const VALUE = { correct: 1, partial: 0.5, wrong: 0 } as const;
+
+/** Reader score: the share of questions answered, a partial answer counting half. 0 when the case failed. */
+export function readerScore(r: CaseResult, questions: number): number {
+  if (!r.marks || !questions) return 0;
+  return r.marks.reduce((s, m) => s + (VALUE[m.verdict] ?? 0), 0) / questions;
+}
+
+export function reviewPasses(r: CaseResult): number {
+  if (!r.review) return 0;
+  return CRITERIA.filter(c => r.review!.criteria[c]?.pass).length;
+}
+
+export interface Summary {
+  cases: number; scored: number;
+  reader: number; review: number; clean: number;
+  perCriterion: Record<Criterion, number>;
+  minutes: number; costUsd: number; skill: number;
+}
+
+/** Totals over a run. A failed case scores zero rather than dropping out, so a skill that stops drawing scores lower. */
+export function summarize(results: CaseResult[], cases: Map<string, Case>): Summary {
+  const n = results.length || 1;
+  const perCriterion = Object.fromEntries(CRITERIA.map(c => [c, results.filter(r => r.review?.criteria[c]?.pass).length / n])) as Record<Criterion, number>;
+  return {
+    cases: results.length,
+    scored: results.filter(r => !r.failed).length,
+    reader: results.reduce((s, r) => s + readerScore(r, cases.get(r.id)?.questions.length ?? 0), 0) / n,
+    review: results.reduce((s, r) => s + reviewPasses(r), 0) / n,
+    clean: results.filter(r => !r.failed && r.check.errors === 0 && r.check.warnings === 0).length / n,
+    perCriterion,
+    minutes: results.reduce((s, r) => s + r.agent.seconds, 0) / 60 / n,
+    costUsd: results.reduce((s, r) => s + r.agent.costUsd, 0),
+    skill: results.filter(r => r.agent.usedSkill).length / n,
+  };
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+export function reportMarkdown(label: string, results: CaseResult[], cases: Map<string, Case>): string {
+  const s = summarize(results, cases);
+  const lines = [
+    `# Diagram benchmark: ${label}`,
+    '',
+    `${s.scored} of ${s.cases} runs scored.`,
+    '',
+    '| Measure | Score |',
+    '|---|---|',
+    `| Reader: questions answered from the picture | ${pct(s.reader)} |`,
+    `| Review: criteria passed, of 4 | ${s.review.toFixed(2)} |`,
+    ...CRITERIA.map(c => `| — ${c} | ${pct(s.perCriterion[c])} |`),
+    `| Craft: no check errors or warnings | ${pct(s.clean)} |`,
+    `| Agent used the skill | ${pct(s.skill)} |`,
+    `| Agent minutes per diagram | ${s.minutes.toFixed(1)} |`,
+    `| Agent cost, whole run (USD, as reported) | ${s.costUsd.toFixed(2)} |`,
+    '',
+    '## Cases',
+    '',
+  ];
+  for (const r of results) {
+    const c = cases.get(r.id);
+    lines.push(`### ${r.id}${r.run > 1 ? ` (run ${r.run})` : ''}${c ? `: ${c.title}` : ''}`, '');
+    if (r.failed) { lines.push(`Not scored: ${r.failed}`, ''); continue; }
+    lines.push(`Reader ${pct(readerScore(r, c?.questions.length ?? 0))} · review ${reviewPasses(r)}/4 · check ${r.check.errors} errors, ${r.check.warnings} warnings · ${(r.agent.seconds / 60).toFixed(1)} min`, '');
+    if (r.review) {
+      lines.push(`The reviewer reads it as: ${r.review.summary}`, '');
+      for (const k of CRITERIA) {
+        const v = r.review.criteria[k];
+        if (v) lines.push(`- **${k}** ${v.pass ? 'pass' : 'FAIL'}: ${v.critique}`);
+      }
+      lines.push(`- **Most important fix:** ${r.review.fix}`, '');
+    }
+    for (const q of c?.questions ?? []) {
+      const a = r.answers?.find(x => x.n === q.n)?.answer ?? '(no answer)';
+      const m = r.marks?.find(x => x.n === q.n);
+      lines.push(`- ${m?.verdict ?? 'unmarked'} · ${q.text} — read: "${a}"; expected: "${q.answer}"`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
+
+/** The contact sheet: every diagram of the run with its scores, and a good/bad choice and a sentence per diagram.
+ *  "Download grades" saves grades.json, which goes to bench/calibration/. */
+export function contactSheet(label: string, results: CaseResult[], cases: Map<string, Case>): string {
+  const cards = results.map(r => {
+    const c = cases.get(r.id);
+    const key = `${r.id}#${r.run}`;
+    const imgs = r.files.map(f => `<img src="${esc(r.id)}/${r.run}/${esc(f.replace(/\.fdraw$/, '.png'))}" alt="">`).join('');
+    const score = r.failed ? `Not scored: ${esc(r.failed)}` :
+      `Reader ${pct(readerScore(r, c?.questions.length ?? 0))} · review ${reviewPasses(r)}/4 · check ${r.check.errors}E ${r.check.warnings}W`;
+    return `<section data-key="${esc(key)}" data-files="${esc(r.files.join(','))}">
+<h2>${esc(c?.title ?? r.id)}</h2>
+<p class="req">${esc(c?.request ?? '')}</p>
+<div class="imgs">${imgs || '<p>No diagram.</p>'}</div>
+<p class="score">${score}</p>
+<div class="grade"><label><input type="radio" name="${esc(key)}" value="good"> Good</label>
+<label><input type="radio" name="${esc(key)}" value="bad"> Bad</label>
+<input type="text" placeholder="Why, in one sentence" size="80"></div>
+</section>`;
+  }).join('\n');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Diagram benchmark: ${esc(label)}</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:24px auto;max-width:1200px;padding:0 16px;color:#222}
+section{border-top:1px solid #ccc;padding:16px 0 24px}
+h2{margin:0 0 4px;font-size:18px} .req{color:#555;white-space:pre-wrap;margin:0 0 12px}
+.imgs img{max-width:100%;border:1px solid #ddd;margin:0 0 8px;display:block}
+.score{font-family:ui-monospace,monospace;font-size:13px} .grade{display:flex;gap:16px;align-items:center}
+button{font:inherit;padding:6px 14px;position:sticky;top:8px}
+</style></head><body>
+<h1>Diagram benchmark: ${esc(label)}</h1>
+<p>Mark each diagram good or bad and say why in one sentence, then download the grades.</p>
+<button id="save">Download grades</button>
+${cards}
+<script>
+document.getElementById('save').onclick = () => {
+  const grades = [...document.querySelectorAll('section')].map(s => ({
+    key: s.dataset.key, files: s.dataset.files.split(',').filter(Boolean),
+    grade: s.querySelector('input[type=radio]:checked')?.value ?? null,
+    why: s.querySelector('input[type=text]').value.trim(),
+  })).filter(g => g.grade);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ run: ${JSON.stringify(label)}, grades }, null, 2)], { type: 'application/json' }));
+  a.download = 'grades.json'; a.click();
+};
+</script>
+</body></html>
+`;
+}
+
+/** Two runs side by side: each measure's value in both and the change. */
+export function compareMarkdown(a: { label: string; summary: Summary }, b: { label: string; summary: Summary }): string {
+  const row = (name: string, x: number, y: number, fmt: (v: number) => string) =>
+    `| ${name} | ${fmt(x)} | ${fmt(y)} | ${y - x >= 0 ? '+' : ''}${fmt(y - x)} |`;
+  const A = a.summary, B = b.summary;
+  return [
+    `| Measure | ${a.label} | ${b.label} | Change |`,
+    '|---|---|---|---|',
+    row('Reader', A.reader, B.reader, pct),
+    row('Review (of 4)', A.review, B.review, v => v.toFixed(2)),
+    ...CRITERIA.map(c => row(`— ${c}`, A.perCriterion[c], B.perCriterion[c], pct)),
+    row('Craft clean', A.clean, B.clean, pct),
+    row('Minutes per diagram', A.minutes, B.minutes, v => v.toFixed(1)),
+    '',
+  ].join('\n');
+}

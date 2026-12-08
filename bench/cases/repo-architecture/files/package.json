@@ -1,0 +1,6 @@
+{
+  "name": "snapshot",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*", "workers/*"],
+  "scripts": { "dev": "turbo dev", "build": "turbo build" }
+}

@@ -18,3 +18,5 @@ vscode/.vscode-test/
 vscode/licenses/
 dist-local/
 vscode/editor/
+
+bench/results/
