@@ -1,0 +1,45 @@
+// Webhook delivery lifecycle, from docs/webhooks.md
+
+title: text "How a webhook reaches the customer" at 40,52 style=h1
+text "One delivery: signed, POSTed, retried four times, then parked; replays start over as a new delivery." at 40,80 style=dek
+
+// Bands: retry above, main path in the middle, what happens after the last retry below
+bandRetry: rect at 40,104 880x112 radius=6 layer=back fill=ink/0.03 stroke=ink/0.10
+bandMain:  rect at 40,232 880x128 radius=6 layer=back fill=ink/0.015 stroke=ink/0.10
+bandEnd:   rect at 40,376 880x132 radius=6 layer=back fill=ink/0.03 stroke=ink/0.10
+text "Retry · up to 4 times" at 56,124 style=eyebrow
+text "Main path" at 56,252 style=eyebrow
+text "When retries run out" at 56,396 style=eyebrow
+
+// Transitions
+start -> queued
+queued -> signed "read"
+signed -> attempt "post"
+attempt -> delivered "2xx"
+attempt.top@540 -> retry.bottom@540 "not 2xx" lpos=510,252
+retry.bottom@604 -> attempt.top@604 "timer fires" lpos=640,252
+attempt.bottom -> parked.top "retries spent" style=primary lpos=612,396
+parked.right -> disabled.left "5 in 24 h"
+parked.left -> console.right "shown"
+console.top -> signed.bottom "replay as new" style=return lpos=404,396
+
+// Start state
+start: ellipse at 40,298 12x12 fill=ink stroke=none
+
+// Main path
+queued:    store "Queued" kicker="outbox table" sub="same tx as the change" at 76,264 152x80
+signed:    node "Signed" kicker="hooks-dispatcher" sub="Ed25519, key in keyring\nFerrule-Sig header" at 284,264 152x80
+attempt:   node "POST attempt" kicker="hooks-dispatcher" sub="customer endpoint\n15 s timeout" at 492,264 152x80
+delivered: node "Delivered" kicker="end state" sub="2xx received" at 744,264 152x80
+
+// Retry wait
+retry: optional "Waiting to retry" kicker="backoff" at 440,116 264xauto
+  | style=small "non-2xx, timeout or refused"
+  | "{badge: 1} 2 min {badge: 2} 20 min {badge: 3} 3 h {badge: 4} 18 h"
+
+// After the 4th retry fails
+console:  external "hooks-console" kicker="customer sees it" sub="can replay a\nparked delivery" at 284,412 152x80
+parked:   focal "Parked" kicker="parking-lot" sub="nobody is notified" at 492,412 152x80
+disabled: node "Endpoint disabled" kicker="whole endpoint" sub="until the customer\nturns it back on" at 744,412 152x80 dash=4,3
+
+legend at 40,532 title="Reading the diagram" node="Delivery state" store="Row in the outbox" optional="Waiting for the next attempt" focal="Where failing deliveries end up" primary="The path of a delivery that keeps failing" external="What the customer sees and does" return="Customer replay" like.disabled="Endpoint, not delivery, state"

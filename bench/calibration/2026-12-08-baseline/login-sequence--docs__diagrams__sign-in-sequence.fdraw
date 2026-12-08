@@ -1,0 +1,85 @@
+// Signing in to Atlas: OIDC authorization code + PKCE through a backend-for-frontend.
+// Source: docs/login.md (steps 1-7).
+
+text "Sequence · Sign-in" at 40,48 style=eyebrow
+title: text "Signing in to Atlas" at 40,84 style=h1
+text "Keyrock issues the tokens, satchel keeps them, and the browser only ever holds the hx_ticket cookie." at 40,108 style=dek
+
+// ── Actors ────────────────────────────────────────────────────────────
+browser:   node     "Browser"   sub="atlas-web SPA"        tag="WEB"  at 84,136
+gatehouse: node     "gatehouse" sub="edge worker"          tag="EDGE" at 256,136
+bff:       focal    "atlas-bff" sub="backend-for-frontend" tag="BFF"  at 428,136
+satchel:   store    "satchel"   sub="session store"        tag="DB"   at 600,136
+keyrock:   external "Keyrock"   sub="OpenID Connect"       tag="IDP"  at 772,136
+
+// ── Lifelines ─────────────────────────────────────────────────────────
+lb: browser.bottom   -- 156,840 style=lifeline layer=back
+lg: gatehouse.bottom -- 328,840 style=lifeline layer=back
+lf: bff.bottom       -- 500,840 style=lifeline layer=back
+ls: satchel.bottom   -- 672,840 style=lifeline layer=back
+lk: keyrock.bottom   -- 844,840 style=lifeline layer=back
+
+// ── Activation bars ───────────────────────────────────────────────────
+bff1: bar at 496,232 8x96
+bff2: bar at 496,560 8x216
+gh1:  bar at 324,480 8x336
+kr1:  bar at 840,352 8x104
+kr2:  bar at 840,640 8x56
+
+// ── Step badges (numbers match docs/login.md) ─────────────────────────
+s1: text "1" at 48,244 style=badge
+s2: text "2" at 48,284 style=badge
+s3: text "3" at 48,404 style=badge
+s4: text "4" at 48,452 style=badge
+s5: text "5" at 48,532 style=badge
+s6: text "6" at 48,612 style=badge
+s7: text "7" at 48,732 style=badge
+
+// ── 1-2 · Start: PKCE verifier and state ──────────────────────────────
+lb@240 -> bff1.left@240 "GET /login" style=link lpos=242,230
+bff1.right@280 -> ls@280 "save verifier"
+bff1.left@320 -> lb@320 "302 /authorize" style=return lpos=242,310
+lb@360 -> kr1.left@360 "GET /authorize" style=link lpos=242,350
+
+// ── 3-4 · Person signs in, code comes back via the browser ───────────
+kr1.left@392 -> kr1.left@420 "password + passkey" loop=36 lside=left
+kr1.left@448 -> lb@448 "302 · code + state" style=return lpos=242,438
+lb@488 -> gh1.left@488 "/oidc/return" style=link
+
+// ── 5-6 · Back channel: check state, exchange the code ───────────────
+gh1.right@528 -> ls@528 "state exists?" lpos=586,518
+gh1.right@568 -> bff2.left@568 "POST /complete" style=link
+bff2.right@608 -> ls@608 "take verifier"
+bff2.right@648 -> kr2.left@648 "POST /token" style=link lpos=586,638
+kr2.left@688 -> bff2.right@688 "access + refresh" style=return lpos=586,678
+
+// ── 7 · Session and cookie ────────────────────────────────────────────
+bff2.right@728 -> ls@728 "save tokens"
+bff2.left@768 -> gh1.right@768 "session id" style=return
+gh1.left@808 -> lb@808 "set hx_ticket · 302" style=primary label.caps=0
+
+// ── Legend ────────────────────────────────────────────────────────────
+legend at 40,868 title="Reading the diagram" focal="Holds the tokens" store="Session store" external="Outside Atlas" link="Request across a boundary" arrow="Read or write in satchel" return="Response or redirect" primary="Signed in" like.bff1="Handling a request"
+
+// ── Summary cards ─────────────────────────────────────────────────────
+c1: node "Why no token reaches the browser" kicker="PKCE + backend-for-frontend" at 40,960 336xauto
+  | list=dot list.color=accent "The `code_verifier` never leaves **atlas-bff** and **satchel**; Keyrock only sees its SHA-256 challenge at `/authorize`."
+  | list=dot list.color=accent "The one-time `code` travels through the browser, but it is useless without the verifier."
+  | list=dot list.color=accent "Both tokens stay in **satchel**. The browser gets only `hx_ticket`, HttpOnly and SameSite=Strict."
+
+c2: node "After sign-in" kicker="Every later request" at 392,960 296xauto
+  | list=num "**atlas-web** calls **atlas-bff** with the `hx_ticket` cookie."
+  | list=num "atlas-bff looks the session up in **satchel**, attaches the access token and calls **atlas-api**."
+  | ---
+  | style=code "access token expired (7 min)"
+  | list=num "atlas-bff first trades the refresh token at Keyrock `/token`, then calls atlas-api."
+
+c3: node "What satchel holds" kicker="Keys and values" at 704,960 216xauto
+  | style=small "from step 2 to step 6"
+  | "`state`" "code_verifier"
+  | ---
+  | style=small "from step 7"
+  | "session id" "access token {muted:· 7 min}"
+  | "" "refresh token {muted:· 9 days}"
+
+text "Numbered chips are the steps in docs/login.md · atlas-api is not drawn; it is only called after sign-in (see the second card)." at 40,1140 style=caption color=muted

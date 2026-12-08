@@ -311,7 +311,7 @@ document.getElementById('save').onclick = () => {
  *  each time it is built. Nothing a person sees names a run: the pictures are copied (`images`, paths relative to the
  *  results folder and to the page's folder) under names that say only the case and the side, and the downloaded picks
  *  name the run of each side. */
-export function pairSheet(a: { label: string; results: CaseResult[] }, b: { label: string; results: CaseResult[] }, cases: Map<string, Case>):
+export function pairSheet(a: { label: string; results: CaseResult[] }, b: { label: string; results: CaseResult[] }, cases: Map<string, Case>, has: (picture: string) => boolean = () => true):
   { html: string; images: { from: string; to: string }[] } {
   const byKey = new Map(b.results.map(r => [`${r.id}#${r.run}`, r]));
   const both = a.results.filter(r => byKey.has(`${r.id}#${r.run}`) && !r.infra && !byKey.get(`${r.id}#${r.run}`)!.infra);
@@ -321,7 +321,9 @@ export function pairSheet(a: { label: string; results: CaseResult[] }, b: { labe
   const images: { from: string; to: string }[] = [];
   const imgs = (label: string, r: CaseResult, side: string) => r.files.length ? r.files.map((f, i) => {
     const to = `img/${r.id}-${r.run}-${side}${r.files.length > 1 ? `-${i + 1}` : ''}.png`;
-    images.push({ from: `${label}/${r.id}/${r.run}/${f.replace(/\.fdraw$/, '.png')}`, to });
+    const from = `${label}/${r.id}/${r.run}/${f.replace(/\.fdraw$/, '.png')}`;
+    if (!has(from)) return '<p>A diagram that did not render.</p>';
+    images.push({ from, to });
     return `<img src="${esc(to)}" alt="">`;
   }).join('') : '<p>No diagram.</p>';
   const cards = both.map(ra => {
@@ -460,7 +462,8 @@ export function sessionFailure(end: { is_error?: boolean; subtype?: string; resu
   const limit = isLimitMessage(text);
   const status = end?.api_error_status;
   // A dropped connection (the laptop slept, the network went) ends the session with no HTTP status.
-  const network = /API Error|Connection error|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|socket hang up|network/i.test(text);
+  // Only connection failures: Claude Code's "API Error: …" also covers a response past its output limit, the skill's doing.
+  const network = /Connection error|Request timed out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|socket hang up/i.test(text);
   const infra = !end || limit || network || (status !== undefined && status !== null);
   const why = [end ? end.subtype ?? 'error' : 'no result', end?.terminal_reason, status ? `API ${status}` : undefined].filter(Boolean).join(', ');
   return { infra, limit, message: `${why}: ${text.slice(-300)}` };
@@ -475,7 +478,8 @@ export function redact(text: string, env: NodeJS.ProcessEnv): string {
   for (const [k, v] of Object.entries(env)) {
     if (!v || !secret.test(k)) continue;
     for (const part of [v, JSON.stringify(v).slice(1, -1), ...v.split(/\r?\n/)]) {
-      if (part.trim().length >= 6) values.push([k, part]);
+      // A number (a token count, a port) is not a secret, and blanking it would change Claude Code's own records.
+      if (part.trim().length >= 6 && !/^\d+$/.test(part.trim())) values.push([k, part]);
     }
   }
   let out = text;

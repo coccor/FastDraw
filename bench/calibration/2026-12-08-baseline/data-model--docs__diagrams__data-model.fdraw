@@ -1,0 +1,65 @@
+// Data model of db/schema.sql: the bootcamp platform.
+// The three join tables (track_courses, squad_members, pairings) are drawn as
+// dashed many-to-many lines, named on the line, instead of as boxes.
+
+title: text "Bootcamp platform · data model" at 40,52 style=h1
+text "Learners work in squads; a squad belongs to a cohort; a cohort follows one track of courses." at 40,80 style=dek
+
+intro: text "Every table keys on a generated **bigint id**. The three join tables carry only the pair of keys they join, so they are drawn as dashed lines; **track_courses** also stores each course's **position** in the track." at 40,128 width=400 style=paragraph
+
+mentors: table "mentors" kicker="Entity" at 480,112 172x0
+  | "# id" "bigint"
+  | "full_name" "text"
+
+tracks: table "tracks" kicker="Entity" at 40,268 172x0
+  | "# id" "bigint"
+  | "name" "text"
+
+cohorts: table "cohorts" kicker="Entity" at 260,268 172x0
+  | "# id" "bigint"
+  | "→ track_id" "bigint"
+  | "starts_on" "date"
+
+squads: table "squads" kicker="Entity · hub" at 480,268 172x0 stroke=accent fill=accent/0.04 kicker.color=accent
+  | "# id" "bigint"
+  | "→ cohort_id" "bigint"
+  | "name" "text"
+
+learners: table "learners" kicker="Entity" at 748,268 172x0
+  | "# id" "bigint"
+  | "email" "text · unique"
+  | "full_name" "text"
+
+courses: table "courses" kicker="Entity" at 40,460 172x0
+  | "# id" "bigint"
+  | "slug" "text · unique"
+  | "title" "text"
+
+modules: table "modules" kicker="Entity" at 260,460 172x0
+  | "# id" "bigint"
+  | "→ course_id" "bigint"
+  | "title" "text"
+  | "position" "int"
+
+submissions: table "submissions" kicker="Entity" at 480,460 172x0
+  | "# id" "bigint"
+  | "→ squad_id" "bigint"
+  | "→ module_id" "bigint"
+  | "url" "text"
+  | "grade" "int · 0–100"
+  | "submitted_at" "timestamptz"
+
+// one to many
+tc: tracks.right@320 -- cohorts.left@320 style=relation label.start="1" label.end="N"
+cs: cohorts.right@320 -- squads.left@320 style=relation label.start="1" label.end="N"
+cm: courses.right@512 -- modules.left@512 style=relation label.start="1" label.end="N"
+ms: modules.right@536 -- submissions.left@536 style=relation label.start="1" label.end="N"
+ss: squads.bottom@564 -- submissions.top@564 style=relation label.start="1" label.end="N"
+
+// many to many, through a join table
+mn: squads.right@320 -- learners.left@320 "squad_members" style=relation dash=4,3 label.ends.side=below label.start="N" label.end="M"
+tcm: tracks.bottom@124 -- courses.top@124 "track_courses" style=relation dash=4,3 label.start="N" label.end="M"
+pm: mentors.bottom@564 -- squads.top@564 "pairings" style=relation dash=4,3 label.start="M" label.end="N"
+
+legend at 40,672 like.squads="Squad: the hub everything hangs off" like.tracks="Table" like.tc="One to many (1 · N)" like.mn="Many to many, through the join table named on the line" title="Reading the diagram"
+text "#  primary key      →  foreign key" at 40,748 style=small color=muted

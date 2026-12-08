@@ -1,0 +1,63 @@
+// askdocs: how documents get in (nightly) and how a question gets answered.
+// Source: docs/askdocs.md
+
+text "ASKDOCS · ARCHITECTURE" at 40,44 style=eyebrow
+title: text "How askdocs loads docs and answers questions" at 40,76 style=h1
+text "Pages are chunked and embedded nightly; a Slack question is embedded the same way, matched, reranked and answered by Claude." at 40,102 style=dek width=880
+
+// ── zones ────────────────────────────────────────────────
+zload:   zone "Loading · nightly 02:00" at 40,132 880x112 title.align=left title.caps=1
+zshared: zone "Shared by both" at 40,276 880x112 title.align=left title.caps=1
+zask:    zone "Answering · per question" at 40,420 880x240 title.align=left title.caps=1
+
+// ── loading ──────────────────────────────────────────────
+crawler:  node "crawler" sub="Confluence · Git docs/" tag="JOB" at 56,164 176x64
+splitter: node "splitter" sub="800 tok · 100 overlap" tag="JOB" at 280,164 176x64
+
+// ── shared ───────────────────────────────────────────────
+embedder: node "embedder" sub="bge-m3 · gpu-pool" tag="GPU" at 280,308 176x64
+vectors:  store "vectors" sub="Qdrant" tag="DB" at 504,308 176x64
+docstore: store "docstore" sub="Postgres · text, URL, feedback" tag="DB" at 728,308 176x64
+
+// ── answering ────────────────────────────────────────────
+bot:      node "askdocs-bot" sub="Slack" tag="BOT" at 56,452 176x64
+api:      focal "answer-api" sub="builds the prompt" tag="API" at 504,452 176x64
+claude:   external "Claude" sub="writes the answer" tag="LLM" at 504,596 176x48
+reranker: node "reranker" sub="cross-encoder" tag="ML" at 728,596 176x48
+
+// ── loading flow ─────────────────────────────────────────
+crawler -> splitter
+splitter.bottom -> embedder.top "chunks"
+embedder -> vectors
+splitter.right -> docstore.top "text + url"
+
+// ── answering flow ───────────────────────────────────────
+bot.right@476 -> api.left@476 "1 ask" style=primary lpos=300,466
+api.left@460 -> embedder.bottom "2 embed q"
+api.top@536 -> vectors.bottom@536 "2 top 40"
+api.right@484 -> reranker.top "3 keep 6"
+api.top@648 -> docstore.bottom "4 text + urls"
+api.bottom -> claude.top "4 prompt" style=link
+api.left@496 -> bot.right@496 "5 answer" style=return lside=below
+
+// ── aside ────────────────────────────────────────────────
+fbnote: text "A thumbs up or down on the answer is saved in docstore's feedback table." at 56,588 style=note width=320
+72,560 -> bot.bottom style=leader
+
+// ── legend ───────────────────────────────────────────────
+legend at 40,684 title="Reading the diagram" focal="The service that runs a question" store="Holds data" external="Outside service" primary="The question" link="API call to Claude" return="Reply to Slack"
+
+// ── summary cards ────────────────────────────────────────
+load: node "Loading, every night at 02:00" kicker="How documents get in" at 40,760 432xauto
+  | list=num "**crawler** pulls every page changed since the last run from Confluence and the `docs/` folders of our Git repositories."
+  | list=num "**splitter** cuts each page into chunks of 800 tokens, with 100 tokens of overlap."
+  | list=num "**embedder** (bge-m3 on **gpu-pool**) turns each chunk into a vector."
+  | list=num "The vector goes to **vectors** (Qdrant) and the chunk text and source URL to **docstore** (Postgres), under the same chunk id."
+ask: node "Answering a question" kicker="How a question gets answered" at 488,760 432xauto
+  | list=num list.color=accent "Someone asks **askdocs-bot** in Slack; the bot passes the question to **answer-api**."
+  | list=num list.color=accent "answer-api embeds the question with the same **embedder** and pulls the 40 nearest chunks from **vectors**."
+  | list=num list.color=accent "**reranker** scores those 40 against the question and keeps the best 6."
+  | list=num list.color=accent "answer-api fetches their text and URLs from **docstore**, builds the prompt and calls **Claude**."
+  | list=num list.color=accent "The answer goes back to the Slack thread with the source links as citations."
+
+text "Source: docs/askdocs.md · arrow numbers match the steps in the right-hand card" at 40,936 style=small color=muted

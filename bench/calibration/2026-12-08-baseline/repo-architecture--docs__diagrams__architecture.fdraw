@@ -1,0 +1,50 @@
+// Snapshot architecture — default FastDraw look, doc-inline (960)
+
+text "Architecture" at 40,44 style=eyebrow
+title: text "How Snapshot fits together" at 40,76 style=h1
+text "Two apps and one worker share one Postgres database and one R2 bucket." at 40,102 style=dek
+
+// Zones
+pg: zone "Postgres · one database" at 664,248 256x200 title.align=left title.caps=1
+
+// Boxes
+browser: external "Browser" sub="photo owner" tag="EXT" at 40,280 104x64
+lens: node "lens" sub="Next.js · apps/lens" tag="WEB" at 200,280 136x64
+clerk: external "Clerk" sub="sessions · JWT" tag="AUTH" at 432,144 160x64
+relay: focal "relay" sub="Fastify · apps/relay" tag="API" at 432,280 160x64
+tables: store "Tables" sub="albums · photos" tag="DB" at 688,280 208x64
+queue: store "pg-boss queue" sub="pgboss schema · develop" tag="QUE" at 688,368 208x64
+r2: cloud "Cloudflare R2" sub="snapshot-media" tag="S3" at 424,496 128x64
+darkroom: node "darkroom" sub="sharp · workers/darkroom" tag="JOB" at 688,496 208x64
+
+// Connectors
+browser -> lens "HTTPS" style=link
+lens -> relay "/api + bearer" style=primary
+lens.top -> clerk.left "session token" style=link
+relay.top -> clerk.bottom "verify" style=link
+relay.right@304 -> tables.left@304 "drizzle" lpos=628,294
+relay.right@328 -> queue.left "enqueue"
+relay.bottom@488 -> r2.top@488 "put original"
+queue.bottom -> darkroom.top "develop jobs"
+darkroom.left@544 <-> r2.right@544 "get · put"
+darkroom.left@512 -> relay.bottom@576 "post /internal" style=link lpos=632,500
+
+legend at 40,600 title="Reading the diagram" focal="Owns API and table writes" node="Our service" store="In Postgres" cloud="Hosted storage" external="Outside party" primary="Main request" link="HTTP call" arrow="Library call or queue"
+
+// Summary cards
+steps: node "An upload, step by step" kicker="The path a photo takes" at 40,688 476xauto
+  | list=num list.color=accent "**lens** gets a session token from **Clerk** and POSTs the file to relay's `/api/albums/:id/photos`."
+  | list=num list.color=accent "**relay** checks the token, puts the original in **R2** under `originals/` and inserts a `photos` row with status `processing`."
+  | list=num list.color=accent "relay sends a `develop` job to **pg-boss**, which keeps its queue in the same Postgres database: no Redis."
+  | ---
+  | style=code "From here on: the worker, not the request"
+  | list=num list.color=accent "**darkroom** takes jobs four at a time, reads the original from R2 and writes a 400px thumbnail under `thumbs/`."
+  | list=num list.color=accent "darkroom POSTs `/internal/photos/:id/ready`; relay sets `thumb_key` and status `ready`."
+
+owners: node "Who may touch what" kicker="Boundaries" at 532,688 388xauto
+  | list=dot "**relay** is the only package that imports `@snapshot/db`, and the only writer of the `photos` table."
+  | list=dot "**darkroom** uses `DATABASE_URL` for the queue only; it never reads or writes the tables."
+  | list=dot "`/api` needs a Clerk session token. `/internal` needs the shared `x-worker-key` and is for darkroom only."
+  | list=dot "`@snapshot/storage` wraps R2's S3 API; relay and darkroom both use it."
+
+text "Sources: apps/lens · apps/relay · workers/darkroom · packages/db · packages/storage" at 40,928 style=small color=muted

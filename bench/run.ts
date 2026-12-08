@@ -35,6 +35,8 @@ const HOME = homedir();
 /** Claude Code's own folder: CLAUDE_CONFIG_DIR when set (the agent gets the same variable), else ~/.claude. */
 const CLAUDE_DIR = resolve(process.env.CLAUDE_CONFIG_DIR ?? join(HOME, '.claude'));
 const PROJECTS = join(CLAUDE_DIR, 'projects');
+/** Both ~/.claude and CLAUDE_CONFIG_DIR's folder, when they differ: the denials cover whichever holds sessions and sign-in. */
+const CLAUDE_DIRS = [...new Set([join(HOME, '.claude'), CLAUDE_DIR])];
 /** Claude Code's folder for the sessions run in `dir`: the path with every character but letters and digits as `-`. */
 const sessionsOf = (dir: string) => join(PROJECTS, dir.replace(/[^A-Za-z0-9]/g, '-'));
 /** Every checkout of this repository (the main one and each worktree), by `git worktree list`. */
@@ -48,15 +50,22 @@ const CHECKOUTS = (() => {
  *  benchmark session left by an earlier run that did not finish (a judge's held the expected answers). */
 const SESSIONS_DENIED = (() => {
   const prefixes = [...CHECKOUTS.map(d => basename(sessionsOf(d))), '-tmp-fdbench-', basename(sessionsOf(join(tmpdir(), 'fdbench-')))];
-  try { return readdirSync(PROJECTS).filter(n => prefixes.some(p => n.startsWith(p))).map(n => join(PROJECTS, n)); } catch { return []; }
+  return CLAUDE_DIRS.flatMap(c => {
+    const projects = join(c, 'projects');
+    try { return readdirSync(projects).filter(n => prefixes.some(p => n.startsWith(p))).map(n => join(projects, n)); } catch { return []; }
+  });
+})();
+/** Case folders an earlier run left (one stopped with Ctrl-C keeps its diagrams), each named. */
+const LEFTOVER_CASES = (() => {
+  try { return readdirSync(tmpdir()).filter(n => n.startsWith('fdbench-')).map(n => join(tmpdir(), n)); } catch { return []; }
 })();
 const DENY_READ = [
   ...CHECKOUTS.map(d => `/${d}/bench/**`), `/${MAIN}/.git/**`,
-  ...SESSIONS_DENIED.map(d => `/${d}/**`),
+  ...SESSIONS_DENIED.map(d => `/${d}/**`), ...LEFTOVER_CASES.map(d => `/${d}/**`),
   // Also by pattern, for the Read tool, for clones and removed worktrees that git no longer lists.
-  `/${PROJECTS}/*astdraw*/**`, `/${PROJECTS}/*astDraw*/**`,
+  ...CLAUDE_DIRS.flatMap(c => [`/${c}/projects/*astdraw*/**`, `/${c}/projects/*astDraw*/**`, `/${c}/.credentials.json`]),
   `/${HOME}/.ssh/**`, `/${HOME}/.aws/**`, `/${HOME}/.config/gh/**`, `/${HOME}/.npmrc`, `/${HOME}/.netrc`,
-  `/${CLAUDE_DIR}/.credentials.json`, `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
+  `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
 ];
 
 /** The npx the shim hands everything else to, found before the shim is on the PATH. */
@@ -71,6 +80,8 @@ const flag = (name: string) => argv.includes(name);
 const opt = (name: string, dflt?: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
 /** The plugin under test: this checkout's, or a variant of it (`--plugin DIR`) to set against it. */
 const PLUGIN = resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw'));
+/** A copy of the plugin taken when the run starts, links followed: every case runs this one, and it is what is hashed. */
+let snapshot: string | undefined;
 const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean);
 const runs = Number(opt('--runs', '1'));
 const jobs = Number(opt('--jobs', '3'));
@@ -95,8 +106,10 @@ function loadCases(): Map<string, Case> {
   return all;
 }
 
+/** The prompts, read once at the start, so an edit during a long run does not change its later cases. */
+const PROMPTS = new Map(readdirSync(join(BENCH, 'prompts')).filter(f => f.endsWith('.md')).map(f => [f.slice(0, -3), readFileSync(join(BENCH, 'prompts', f), 'utf8')]));
 const prompt = (name: string, vars: Record<string, string>) =>
-  readFileSync(join(BENCH, 'prompts', `${name}.md`), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
+  PROMPTS.get(name)!.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
 
 // ---------- running claude ----------
 
@@ -239,7 +252,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
   chmodSync(join(bin, 'npx'), 0o755);
   // The agent gets a copy of the plugin, so nothing it does reaches this checkout's skill.
   const plugin = join(tmp, 'plugin');
-  cpSync(PLUGIN, plugin, { recursive: true, dereference: true });
+  cpSync(snapshot ?? PLUGIN, plugin, { recursive: true });
   // git init keeps Claude Code from walking up past the workspace looking for a project.
   execFileSync('git', ['init', '-q', '--template='], { cwd: ws });
 
@@ -377,6 +390,14 @@ async function pool<T>(items: (() => Promise<T>)[], size: number): Promise<T[]> 
 
 const claudeVersion = () => { try { return execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
 
+/** The state of what a run depends on in this checkout (src/, guide/, plugins/, bench/ but its results): the diff from
+ *  HEAD and the untracked files, so a change during a run shows. */
+function treeState(): string {
+  const paths = ['src', 'guide', 'plugins', 'bench/run.ts', 'bench/lib.ts', 'bench/prompts', 'bench/cases'];
+  const git = (args: string[]) => { try { return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { return ''; } };
+  return createHash('sha256').update(git(['rev-parse', 'HEAD']) + git(['diff', 'HEAD', '--', ...paths]) + git(['ls-files', '--others', '--exclude-standard', '--', ...paths])).digest('hex');
+}
+
 /** A hash of every file under `dir`, by path and content. */
 function hashFiles(dir: string): string {
   const h = createHash('sha256');
@@ -413,11 +434,24 @@ function preflight() {
 async function benchmark() {
   preflight();
   const cases = loadCases();
-  const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(PLUGIN) };
+  const snapDir = mkdtempSync(join(tmpdir(), 'fdbench-plugin-'));
+  snapshot = join(snapDir, 'plugin');
+  cpSync(PLUGIN, snapshot, { recursive: true, dereference: true });
+  const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(snapshot) };
+  const tree = treeState();
   const label = opt('--label') ?? defaultLabel();
   const outDir = join(RESULTS, label);
   mkdirSync(outDir, { recursive: true });
-  const tasks = [...cases.values()].flatMap(c => Array.from({ length: runs }, (_, i) => async (): Promise<CaseResult> => {
+  // Run 1 of every case, then run 2 of every case, and a case's next run waits for its last: two runs of one case never
+  // overlap, so neither agent can find the other's diagram.
+  const last = new Map<string, Promise<unknown>>();
+  const tasks = Array.from({ length: runs }, (_, i) => [...cases.values()].map(c => async (): Promise<CaseResult> => {
+    const prev = last.get(c.id);
+    let finish!: () => void;
+    last.set(c.id, new Promise<void>(r => { finish = r; }));
+    try { await prev; return await oneRun(c, i); } finally { finish(); }
+  })).flat();
+  const oneRun = async (c: Case, i: number): Promise<CaseResult> => {
     if (stopped) {
       return { id: c.id, run: i + 1, questions: c.questions.length, files: [], check: { errors: 0, warnings: 0, hints: 0 }, failed: 'not run: an earlier case hit a usage limit', infra: true, agent: { seconds: 0, costUsd: 0, turns: 0, usedSkill: false } };
     }
@@ -425,11 +459,14 @@ async function benchmark() {
     const r = await runCase(c, i + 1, outDir);
     console.log(`${c.id} #${i + 1}: ${r.failed ? `${r.infra ? 'not counted' : 'scores zero'} (${r.failed})` : `reader ${Math.round(readerScore(r, c.questions.length) * 100)}%, review ${reviewPasses(r)}/4, check ${r.check.errors}E ${r.check.warnings}W`}`);
     return r;
-  }));
-  const results = await pool(tasks, jobs);
+  };
+  const results = await pool(tasks, jobs).finally(() => rmSync(snapDir, { recursive: true, force: true }));
+  // The CLI and the guide are this checkout's, read live: a change to them during the run is said, and recorded.
+  const changedDuringRun = treeState() !== tree;
+  if (changedDuringRun) console.log('\nwarning: src/, guide/, plugins/ or bench/ changed during the run, so later cases may have run other code than earlier ones');
   const models = [...new Set(results.map(r => r.agent.model).filter(Boolean))].join(', ');
   const plugin = relative(ROOT, PLUGIN) || '.';
-  const meta = { label, date: new Date().toISOString(), plugin, agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
+  const meta = { label, date: new Date().toISOString(), plugin, ...(changedDuringRun ? { changedDuringRun } : {}), agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
   writeFileSync(join(outDir, 'results.json'), JSON.stringify({ meta, results }, null, 2));
   writeFileSync(join(outDir, 'report.md'), reportMarkdown(label, results, cases));
   writeFileSync(join(outDir, 'index.html'), contactSheet(label, results, cases));
@@ -458,7 +495,7 @@ function pair(a: string, b: string) {
   mkdirSync(dir, { recursive: true });
   const out = join(dir, 'index.html');
   // The pictures are copied in under names that say only the side, so opening one in a tab does not show its run.
-  const page = pairSheet({ label: a, results: loadRun(a).results }, { label: b, results: loadRun(b).results }, loadCases());
+  const page = pairSheet({ label: a, results: loadRun(a).results }, { label: b, results: loadRun(b).results }, loadCases(), f => existsSync(join(RESULTS, f)));
   for (const { from, to } of page.images) { mkdirSync(dirname(join(dir, to)), { recursive: true }); copyFileSync(join(RESULTS, from), join(dir, to)); }
   writeFileSync(out, page.html);
   console.log(`side by side: ${out}`);

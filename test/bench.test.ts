@@ -215,6 +215,8 @@ test("bench: a session's failure is the machinery's only with evidence, never fr
   assert.equal(err?.infra, false);
   assert.equal(err?.limit, false);
   assert.match(err!.message, /^error_during_execution, max_output_tokens: output too long/);
+  // A response past the output limit is the skill's doing, though Claude Code calls it an API error.
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: "API Error: Claude's response exceeded the 32000 output token maximum.", api_error_status: null }, '', false)?.infra, false);
   // A dropped connection has no HTTP status and is still the machinery's.
   assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'API Error: Connection error.', api_error_status: null }, '', false)?.infra, true);
   assert.equal(sessionFailure(undefined, '', true), undefined);
@@ -234,7 +236,7 @@ test('bench: two runs compare over the case runs both have', () => {
   assert.deepEqual(m.machinery, ['flow#1']);
 });
 
-test('bench: every value in the environment but paths and locale is blanked out of saved output', () => {
+test('bench: the environment\'s secrets are blanked out of saved output, and nothing else', () => {
   const env = {
     ANTHROPIC_API_KEY: 'sk-ant-123456789', ANTHROPIC_CUSTOM_HEADERS: 'X-Auth: abc123', HTTPS_PROXY: 'http://me:pw@proxy:3128',
     HOME: '/home/someone', PATH: '/usr/bin',
@@ -243,6 +245,7 @@ test('bench: every value in the environment but paths and locale is blanked out 
     'k=[ANTHROPIC_API_KEY] h=[ANTHROPIC_CUSTOM_HEADERS] p=[HTTPS_PROXY] home=/home/someone path=/usr/bin');
   // Not a port or a number that also appears in Claude Code's own output; a two-line header as JSON writes it; the
   // longer of two overlapping values first, so no part of the proxy's password is left.
+  assert.equal(redact('"maxOutputTokens":128000', { CLAUDE_CODE_MAX_OUTPUT_TOKENS: '128000' }), '"maxOutputTokens":128000');
   const more = { CLAUDE_CODE_SSE_PORT: '41234', ANTHROPIC_CUSTOM_HEADERS: 'X-A: secret-one\nX-B: secret-two', no_proxy: 'localhost', HTTPS_PROXY: 'http://u:pw@localhost:3128' };
   assert.equal(redact('{"port":41234,"h":"X-A: secret-one\\nX-B: secret-two"} http://u:pw@localhost:3128', more),
     '{"port":41234,"h":"[ANTHROPIC_CUSTOM_HEADERS]"} [HTTPS_PROXY]');
@@ -262,4 +265,8 @@ test('bench: the side-by-side page pairs the runs by case and names neither run'
   assert.doesNotMatch(html.replace(/data-(left|right)="\w+"|\["before","after"\]/g, ''), /before|after/);
   // The same page every time it is built.
   assert.equal(pairSheet(a, b, cases).html, html);
+  // A picture that is missing (a diagram that did not render) is said, not copied.
+  const missing = pairSheet(a, b, cases, f => !f.startsWith('after/'));
+  assert.equal(missing.images.length, 1);
+  assert.match(missing.html, /did not render/);
 });
