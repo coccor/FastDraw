@@ -26,15 +26,25 @@ It needs `claude` (Claude Code) signed in. Each case runs a full agent session a
    - **Review** (`prompts/reviewer.md`): sees the picture and the request, and passes or fails four criteria: *claim* (one point that answers the request), *mechanism* (shows how, not only what), *focus* (the eye lands on what matters) and *economy* (nothing to remove, nothing missing). Craft (overlaps, crossings, the grid) is left to `check`.
    - **Craft**: `check` errors and warnings, counted by the benchmark rather than reported by the agent.
 
-The workspace is deleted before the judges start, and they may read only their own folder of pictures. A judge reply of the wrong shape is asked for again once; a judge that still gives no usable answer is the machinery failing, and the case is not counted.
+The workspace is deleted before the judges start (in the rare case it cannot be, it stays, and the judges still read only their own folder), and they may read only their own folder of pictures. A judge reply of the wrong shape is asked for again once; a judge that still gives no usable answer is the machinery failing, and the case is not counted.
 
-A case where the agent writes no diagram scores zero and still counts, so a change that makes the agent stop drawing scores lower. So does a case where the agent's session ends in an error the skill causes (a response past the output limit; Claude Code's reason is in the failure), a workspace holding a link or anything else that is not a plain file or folder, and a diagram whose look file is outside the workspace: what the agent left is read outside the sandbox, so nothing outside the workspace is followed. A workspace the agent made read-only is given write permission back to be removed; a folder that still will not go is denied to every later agent. A case the machinery fails (a usage limit, any other session error, a session with no result, an error in the benchmark's own setup or cleanup of the case, `fastdraw` calls that never reached this checkout, a judge with no usable answer) is not counted and is listed apart; after a usage limit, the agent's or a judge's, the run starts no more cases.
+A case where the agent writes no diagram scores zero and still counts, so a change that makes the agent stop drawing scores lower. So does a case where the agent's session ends in an error the skill causes (a response past the output limit; Claude Code's reason is in the failure), a workspace holding a link or anything else that is not a plain file or folder, and a diagram whose look file is outside the workspace: what the agent left is read outside the sandbox, so nothing outside the workspace is followed. A workspace the agent made read-only is given write permission back to be removed; a folder that still will not go is denied to every later agent, and the case still counts. A case the machinery fails (a usage limit, any other session error, a session with no result, an error in the benchmark's own setup of the case, `fastdraw` calls that never reached this checkout, a judge with no usable answer) is not counted and is listed apart; after a usage limit, the agent's or a judge's, the run starts no more cases.
 
 A run copies the plugin and reads the prompts once, when it starts, so editing them mid-run does not change it; the CLI, its fonts and the cases' material are read live, and a change to them during the run is printed, recorded in `results.json` and flagged by `--compare`. A plugin holding a link is refused (a `--plugin` path that is itself a link is followed to its folder first). With `--runs N`, a case's runs never overlap. `--compare` totals both runs over the cases and run numbers they share, leaving out of both any case the machinery failed in either, and says, exiting 1, when the runs were not measured the same way: cases only one run has, different cases, judge prompts or runner (a fingerprint in `results.json`), models, Claude Code version, the agent's output limit (`CLAUDE_CODE_MAX_OUTPUT_TOKENS`), or cases not counted. A different skill (`--plugin`, recorded with a hash of its files) is printed, not counted as a problem: it is what a comparison is for.
 
 ## Results
 
 `bench/results/<label>/` (not in git): `report.md` (totals, then each case with the reviewer's critique and every answer), `results.json`, `index.html` (the contact sheet) and per case the `.fdraw` files, PNGs, `check.txt`, `judges.json` and the agent's `transcript.jsonl`.
+
+## Known limits
+
+Found by review rounds 58–60 and left as they are, each Low; the line after each says what reopens it.
+
+- How a session error counts rests on Claude Code's `errors[]`, which no saved run has shown yet: a reply past the output limit anywhere in it counts against the skill, so one followed by an API failure would too. *Reopens when* a saved run has an error result: settle the rule on its real shape.
+- An error in the benchmark's own file writes during a case (a full disk) scores that case zero instead of leaving it out. *Reopens when* it happens once.
+- When git refuses to list files (a checkout it calls "dubious ownership"), the run reads as changed with no reason given. *Reopens when* it happens once.
+- A leftover workspace or saved session is denied to later agents without a message (the case folder prints one), and that denial has no test. *Reopens when* the cleanup code changes again.
+- `--blind` removes its folder without `removeTree`.
 
 ## Grading for calibration
 
