@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { lookFileOf } from '../src/node.ts';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, copyPlugin, linksUnder, parseCase, redact, runApart, treeState,
+  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, copyPlugin, linksUnder, parseCase, redact, removeTree, runApart, treeState,
   parseCheck, readerProblem, readerScore, reportMarkdown, reviewPasses, reviewProblem, sessionFailure, sharedRuns, summarize,
 } from './lib.ts';
 
@@ -82,6 +82,8 @@ const opt = (name: string, dflt?: string) => { const i = argv.indexOf(name); ret
 const PLUGIN = resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw'));
 /** A copy of the plugin taken when the run starts: every case runs this one, and it is what is hashed. */
 let snapshot: string | undefined;
+/** Folders a case could not remove (they hold its diagrams): denied to every agent after it. */
+const unremoved: string[] = [];
 const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean);
 const runs = Number(opt('--runs', '1'));
 const jobs = Number(opt('--jobs', '3'));
@@ -258,7 +260,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     // in this checkout and the main one) and where the person keeps credentials.
     const settings = JSON.stringify({
       sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false },
-      permissions: { deny: DENY_READ.map(p => `Read(${p})`) },
+      permissions: { deny: [...DENY_READ, ...unremoved.map(d => `/${d}/**`)].map(p => `Read(${p})`) },
     });
     const args = [
       '--output-format', 'stream-json', '--verbose',
@@ -335,7 +337,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
 
     // The judges see only the pictures, in a folder of their own that they alone may read; the workspace with the
     // material and the .fdraw file is gone before they start.
-    rmSync(ws, { recursive: true, force: true });
+    if (!removeTree(ws)) unremoved.push(ws);
     const seen = join(tmp, 'judge');
     mkdirSync(seen);
     const listed = images.map((p, i) => { const to = join(seen, `diagram-${i + 1}.png`); cpSync(p, to); return `- ${to}`; }).join('\n');
@@ -354,12 +356,11 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     else result.failed ??= (e as Error).message;
   } finally {
     // The agent may have taken write permission off a folder; give it back so the workspace can go.
-    try { rmSync(tmp, { recursive: true, force: true }); } catch {
-      try { execFileSync('chmod', ['-R', 'u+rwX', tmp]); rmSync(tmp, { recursive: true, force: true }); } catch (e) { console.error(`could not remove ${tmp}: ${(e as Error).message}`); }
-    }
+    // A folder that will not go is denied to every later agent, as it holds this case's diagrams.
+    if (!removeTree(tmp)) { unremoved.push(tmp); console.error(`could not remove ${tmp}; later agents are denied it`); }
     // The agent's saved session (a later case's agent must not find this one's diagram), and the empty memory folder
     // Claude Code makes for the judges even when it saves nothing.
-    for (const dir of [ws, join(tmp, 'judge')]) rmSync(sessionsOf(dir), { recursive: true, force: true });
+    for (const dir of [ws, join(tmp, 'judge')]) if (!removeTree(sessionsOf(dir))) unremoved.push(sessionsOf(dir));
   }
   return result;
 }
@@ -425,7 +426,8 @@ async function benchmark() {
   const cases = loadCases();
   const snapDir = mkdtempSync(join(tmpdir(), 'fdbench-plugin-'));
   snapshot = join(snapDir, 'plugin');
-  try { copyPlugin(PLUGIN, snapshot); } catch (e) { rmSync(snapDir, { recursive: true, force: true }); throw new FatalError((e as Error).message); }
+  let pluginReal: string;
+  try { pluginReal = copyPlugin(PLUGIN, snapshot); } catch (e) { removeTree(snapDir); throw new FatalError((e as Error).message); }
   const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(snapshot) };
   const tree = treeState(ROOT, LIVE);
   const label = opt('--label') ?? defaultLabel();
@@ -446,14 +448,15 @@ async function benchmark() {
     console.log(`${c.id} #${i + 1}: ${r.failed ? `${r.infra ? 'not counted' : 'scores zero'} (${r.failed})` : `reader ${Math.round(readerScore(r, c.questions.length) * 100)}%, review ${reviewPasses(r)}/4, check ${r.check.errors}E ${r.check.warnings}W`}`);
     return r;
   };
-  const results = await runApart(tasks, jobs).finally(() => rmSync(snapDir, { recursive: true, force: true }));
+  const results = await runApart(tasks, jobs).finally(() => removeTree(snapDir));
   // The CLI and the guide are this checkout's, read live: a change to them during the run is said, and recorded.
   const after = treeState(ROOT, LIVE);
   // Unknown at either end (git could not list the files) is reported as changed.
   const changedDuringRun = tree === undefined || after === undefined || after !== tree;
   if (changedDuringRun) console.log('\nwarning: src/, guide/, fonts/, the cases or package-lock.json changed during the run, so later cases may have run other code than earlier ones');
   const models = [...new Set(results.map(r => r.agent.model).filter(Boolean))].join(', ');
-  const plugin = relative(ROOT, PLUGIN) || '.';
+  // The folder that ran, through any link the path went by.
+  const plugin = relative(ROOT, pluginReal) || '.';
   const maxOutputTokens = process.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS ?? 'default';
   const meta = { label, date: new Date().toISOString(), plugin, ...(changedDuringRun ? { changedDuringRun } : {}), maxOutputTokens, agentModel: models || agentModel || 'unknown', judgeModel, markerModel, runs, ...before };
   writeFileSync(join(outDir, 'results.json'), JSON.stringify({ meta, results }, null, 2));

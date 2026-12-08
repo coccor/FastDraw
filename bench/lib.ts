@@ -4,7 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { cpSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface Question { n: number; text: string; answer: string }
@@ -461,8 +461,8 @@ export function sessionFailure(end: { is_error?: boolean; subtype?: string; resu
   { infra: boolean; limit: boolean; message: string } | undefined {
   if (timedOut) return undefined;
   if (end && !end.is_error) return undefined;
-  // An error result may carry its message in `result` or in `errors`, depending on the Claude Code version. Only the
-  // last error decides: earlier ones may be errors Claude Code recovered from (a retried 429, say).
+  // An error result may carry its message in `result` or in `errors`, depending on the Claude Code version. A usage
+  // limit is read from the last error only: earlier ones may be errors Claude Code recovered from (a retried 429).
   const errors = Array.isArray(end?.errors) ? end.errors.map(String) : [];
   const text = `${errors.at(-1) ?? end?.result ?? ''}\n${stderr}`.trim();
   const limit = isLimitMessage(text);
@@ -470,7 +470,9 @@ export function sessionFailure(end: { is_error?: boolean; subtype?: string; resu
   // The rule: a session error is the machinery's (the network, the API, Claude Code), listed apart and flagged by
   // --compare, unless it is one the skill causes. The one known is a response past the output limit, which Claude Code
   // also words as an "API Error"; add others here as they are met.
-  const own = end?.terminal_reason === 'max_output_tokens' || /exceeded the \d+ output token maximum/i.test(text);
+  // The skill's own failure, wherever Claude Code reports it: any error, the result or the reason.
+  const all = [...errors, end?.result ?? '', stderr].join('\n');
+  const own = end?.terminal_reason === 'max_output_tokens' || /exceeded the \d+ output token maximum/i.test(all);
   const infra = !own;
   const why = [end ? end.subtype ?? 'error' : 'no result', end?.terminal_reason, status ? `API ${status}` : undefined].filter(Boolean).join(', ');
   return { infra, limit, message: `${why}: ${text.slice(-300)}` };
@@ -527,11 +529,12 @@ export function linksUnder(dir: string): string[] {
 
 /** Copy the plugin at `src` (a link to it is followed) to `dest`, as plain files: refused, with the offending path,
  *  when the plugin holds a link, which would put whatever it points to in every agent's workspace. */
-export function copyPlugin(src: string, dest: string): void {
+export function copyPlugin(src: string, dest: string): string {
   const real = realpathSync(src);
   const links = linksUnder(real);
   if (links.length) throw new Error(`the plugin holds a link or a file that is not plain (${links[0].slice(real.length + 1)}); the benchmark copies only plain files`);
   cpSync(real, dest, { recursive: true });
+  return real;
 }
 
 /** A hash of the files git lists under `paths` in `root` (tracked and untracked, ignored ones left out), by name and
@@ -540,7 +543,7 @@ export function copyPlugin(src: string, dest: string): void {
 export function treeState(root: string, paths: string[]): string | undefined {
   let out: string;
   try {
-    out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', ...paths], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+    out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', ...paths], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
   } catch { return undefined; }
   const h = createHash('sha256');
   for (const f of out.split('\0').filter(Boolean).sort()) {
@@ -548,4 +551,12 @@ export function treeState(root: string, paths: string[]): string | undefined {
     try { h.update(readFileSync(join(root, f))); } catch { h.update('\0unreadable'); }
   }
   return h.digest('hex');
+}
+
+/** Remove `dir` and everything in it, giving back write permission first if a plain remove fails (an agent may have
+ *  made a folder read-only, a plugin may hold one). True when it is gone; never throws. */
+export function removeTree(dir: string): boolean {
+  try { rmSync(dir, { recursive: true, force: true }); return true; } catch { /* try again with permission */ }
+  try { execFileSync('chmod', ['-R', 'u+rwX', dir], { stdio: 'ignore' }); } catch { /* some entries may not change */ }
+  try { rmSync(dir, { recursive: true, force: true }); return true; } catch { return false; }
 }

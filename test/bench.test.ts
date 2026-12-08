@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
-  copyPlugin, linksUnder, readerProblem, redact, reviewProblem, runApart, treeState, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  copyPlugin, linksUnder, readerProblem, redact, removeTree, reviewProblem, runApart, treeState, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -224,6 +224,8 @@ test("bench: a session's failure is the machinery's unless the skill caused it, 
   const two = sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ['429: exceeded the rate limit, retrying', "Claude's response exceeded the 32000 output token maximum"] }, '', false);
   assert.equal(two?.infra, false);
   assert.equal(two?.limit, false);
+  // The overflow counts against the skill wherever it stands among the errors.
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ["Claude's response exceeded the 32000 output token maximum", 'boom'] }, '', false)?.infra, false);
   assert.equal(sessionFailure(undefined, '', true), undefined);
 });
 
@@ -318,7 +320,7 @@ test("bench: the plugin is copied as plain files, through a link to it, and one 
   mkdirSync(join(dir, 'real', 'skills'), { recursive: true });
   writeFileSync(join(dir, 'real', 'skills', 'SKILL.md'), 'v1');
   symlinkSync(join(dir, 'real'), join(dir, 'current'));
-  copyPlugin(join(dir, 'current'), join(dir, 'copy'));
+  assert.equal(copyPlugin(join(dir, 'current'), join(dir, 'copy')), realpathSync(join(dir, 'real')));
   // The copy is a folder of its own: an edit to the plugin after the copy does not reach it.
   assert.equal(lstatSync(join(dir, 'copy')).isDirectory(), true);
   writeFileSync(join(dir, 'real', 'skills', 'SKILL.md'), 'v2');
@@ -330,7 +332,11 @@ test("bench: the plugin is copied as plain files, through a link to it, and one 
 
 test('bench: the change check hashes every listed file by content, and is unknown outside git', () => {
   const dir = mkdtempSync(join(tmpdir(), 'tree-'));
-  assert.equal(treeState(dir, ['.']), undefined);
+  // Git must not find a repository above the temporary folder, wherever that is.
+  const ceiling = process.env.GIT_CEILING_DIRECTORIES;
+  process.env.GIT_CEILING_DIRECTORIES = tmpdir();
+  try { assert.equal(treeState(dir, ['.']), undefined); }
+  finally { if (ceiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = ceiling; }
   execFileSync('git', ['init', '-q', '--template='], { cwd: dir });
   writeFileSync(join(dir, 'café.md'), 'one');
   const before = treeState(dir, ['.']);
@@ -338,4 +344,13 @@ test('bench: the change check hashes every listed file by content, and is unknow
   writeFileSync(join(dir, 'café.md'), 'two');
   assert.notEqual(treeState(dir, ['.']), before);
   rmSync(dir, { recursive: true });
+});
+
+test('bench: a read-only folder is removed all the same', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ro-'));
+  mkdirSync(join(dir, 'docs', 'diagrams'), { recursive: true });
+  writeFileSync(join(dir, 'docs', 'diagrams', 'a.fdraw'), 'x');
+  chmodSync(join(dir, 'docs', 'diagrams'), 0o555);
+  assert.equal(removeTree(dir), true);
+  assert.equal(existsSync(dir), false);
 });
