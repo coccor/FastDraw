@@ -36,6 +36,8 @@ export function parseCase(id: string, text: string): Case {
     }
   }
   if (open) throw new Error(`${id}: question ${open.n} has no "Answer:" line under it`);
+  // The judges' replies are checked question by question, 1 to N.
+  questions.forEach((q, i) => { if (q.n !== i + 1) throw new Error(`${id}: question ${q.n} should be numbered ${i + 1}; number the questions 1, 2, 3 in order`); });
   if (!questions.length) throw new Error(`${id}: no questions found; write "1. Question?" then an indented "Answer: ..." line`);
   return { id, title, request, questions };
 }
@@ -83,7 +85,7 @@ export interface CaseResult {
   answers?: { n: number; answer: string }[];
   marks?: Mark[];
   review?: Review;
-  agent: { seconds: number; costUsd: number; turns: number; usedSkill: boolean };
+  agent: { seconds: number; costUsd: number; turns: number; usedSkill: boolean; model?: string };
 }
 
 const VALUE = { correct: 1, partial: 0.5, wrong: 0 } as const;
@@ -130,12 +132,13 @@ export function marksProblem(x: unknown, questions: number): string | undefined 
   if (seen.size !== questions) return 'a mark for a question the case does not have';
 }
 
-/** A review: a summary, the four criteria each with a true or false pass, and a fix. */
+/** A review: the four criteria, each with a true or false pass. The summary, critiques and fix are read by people,
+ *  not scored, so a reply without them is still usable. */
 export function reviewProblem(x: unknown): string | undefined {
-  if (!isObj(x) || typeof x.summary !== 'string' || typeof x.fix !== 'string' || !isObj(x.criteria)) return 'not {summary, criteria, fix}';
+  if (!isObj(x) || !isObj(x.criteria)) return 'no "criteria" object';
   for (const c of CRITERIA) {
     const v = (x.criteria as Record<string, unknown>)[c];
-    if (!isObj(v) || typeof v.pass !== 'boolean' || typeof v.critique !== 'string') return `criterion ${c} is not {pass: true|false, critique}`;
+    if (!isObj(v) || typeof v.pass !== 'boolean') return `criterion ${c} has no pass: true|false`;
   }
 }
 
@@ -144,7 +147,9 @@ export const isLimitMessage = (text: string) => /usage limit|rate limit|hit your
 
 /** The agent's shell commands that run fastdraw, through npx or not. */
 export function fastdrawCommands(commands: string[]): string[] {
-  return commands.filter(c => /(^|[\s;&|(`])(npx\s+(-\S+\s+)*)?fastdraw(@\S+)?(\s|$)/.test(c));
+  // fastdraw as the command of a segment (the start, or after ; && || | ( or a newline), directly or through npx:
+  // not a word in an argument, as in `grep fastdraw SKILL.md` or `which fastdraw`.
+  return commands.filter(c => /(^|[;&|(\n])\s*(npx\s+(-\S+\s+)*)?fastdraw(@\S+)?(\s|$|\))/.test(c));
 }
 
 export interface Summary {
@@ -159,7 +164,7 @@ export interface Summary {
 export function summarize(all: CaseResult[], cases: Map<string, Case>): Summary {
   const results = all.filter(r => !r.infra);
   const n = results.length || 1;
-  const perCriterion = Object.fromEntries(CRITERIA.map(c => [c, results.filter(r => r.review?.criteria[c]?.pass).length / n])) as Record<Criterion, number>;
+  const perCriterion = Object.fromEntries(CRITERIA.map(c => [c, results.filter(r => r.review?.criteria?.[c]?.pass === true).length / n])) as Record<Criterion, number>;
   return {
     cases: all.length,
     scored: results.filter(r => !r.failed).length,
@@ -270,6 +275,16 @@ document.getElementById('save').onclick = () => {
 `;
 }
 
+/** The runs both results have (by case and run number), and those only one has. Totals compare only over the first. */
+export function sharedRuns(a: CaseResult[], b: CaseResult[]): { a: CaseResult[]; b: CaseResult[]; onlyA: string[]; onlyB: string[] } {
+  const key = (r: CaseResult) => `${r.id}#${r.run}`;
+  const inA = new Set(a.map(key)), inB = new Set(b.map(key));
+  return {
+    a: a.filter(r => inB.has(key(r))), b: b.filter(r => inA.has(key(r))),
+    onlyA: [...inA].filter(k => !inB.has(k)), onlyB: [...inB].filter(k => !inA.has(k)),
+  };
+}
+
 /** Two runs side by side: each measure's value in both and the change. */
 export function compareMarkdown(a: { label: string; summary: Summary }, b: { label: string; summary: Summary }): string {
   const row = (name: string, x: number, y: number, fmt: (v: number) => string) =>
@@ -319,4 +334,27 @@ export function fastdrawShim(command: string, log: string): string {
     `exec ${command} "$@"`,
     '',
   ].join('\n');
+}
+
+/** The environment the agent's session gets: what a shell and Claude Code need, and nothing else, so tokens in the
+ *  person's shell (GH_TOKEN, NPM_TOKEN and the like) never reach a command the agent runs or the saved transcript.
+ *  Claude Code signs in from its own files; ANTHROPIC_* and CLAUDE_* pass for those who sign in by variable. */
+export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): NodeJS.ProcessEnv {
+  const keep = /^(HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TERM|TMPDIR|TZ|XDG_RUNTIME_DIR|ANTHROPIC_[A-Z_]+|CLAUDE_[A-Z_]+)$/;
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(from)) if (keep.test(k) && v !== undefined) env[k] = v;
+  return { ...env, ...set };
+}
+
+/** What ended a session that produced no usable result, from its result event (if any) and its stderr: the
+ *  machinery's fault only with evidence of it (no result at all, an API error status, a usage limit in the error
+ *  text), never from words in the model's own reply. */
+export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; api_error_status?: unknown } | undefined, stderr: string, timedOut: boolean):
+  { infra: boolean; limit: boolean; message: string } | undefined {
+  if (timedOut) return undefined;
+  if (end && !end.is_error) return undefined;
+  const text = `${end?.result ?? ''}\n${stderr}`.trim();
+  const limit = isLimitMessage(text);
+  const infra = !end || limit || (end.api_error_status !== undefined && end.api_error_status !== null);
+  return { infra, limit, message: `${end ? end.subtype ?? 'error' : 'no result'}: ${text.slice(-300)}` };
 }

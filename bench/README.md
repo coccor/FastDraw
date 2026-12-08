@@ -10,25 +10,25 @@ node bench/run.ts --compare <label> <label>
 node bench/run.ts --blind                  # check the questions (below)
 ```
 
-Other options: `--jobs N` (cases at a time), `--model M` (the agent's model; the default is Claude Code's), `--judge-model M` (default `opus`), `--marker-model M` (default `sonnet`), `--timeout MIN` (per agent run, default 30), `--label NAME` (default: date, commit, and `-dirty` when `plugins/`, `guide/` or `src/` have changes).
+Other options: `--jobs N` (cases at a time), `--model M` (the agent's model; the default is Claude Code's), `--judge-model M` (default `opus`), `--marker-model M` (default `sonnet`), `--timeout MIN` (per agent run, default 30), `--label NAME` (default: date, commit, and `-dirty` when `plugins/`, `guide/`, `src/` or `bench/` have changes).
 
 It needs `claude` (Claude Code) signed in. Each case runs a full agent session and three judge sessions; a whole run is about 12 agent sessions of several minutes each, so it uses a real share of a subscription's limits. It is not part of the gate or CI.
 
 ## What one case does
 
 1. Copies the case's `files/` and a copy of the plugin into an empty folder outside the repository, so this repository's `AGENTS.md` does not reach the agent and it cannot change the skill. It puts this checkout's CLI on the PATH as `fastdraw`, with an `npx` in front of the real one that sends `npx -y fastdraw…` there too: the skill tries `npx` first, which would otherwise draw with the CLI published on npm. Each call is logged; a run whose `fastdraw` calls never arrive is not counted. `fastdraw setup` and `fastdraw open` are refused.
-2. Runs `claude -p` there with the request and this checkout's plugin, as a person who says yes to everything inside the folder: every shell command is allowed, inside Claude Code's sandbox (writes only in the workspace, no network, no way out), and Write and Edit only in the workspace. Settings come from the project only, so the person's own plugins and skills stay out; Claude Code's built-in skills and the user-level `CLAUDE.md` still load. Every request ends with `prompts/suffix.md` ("go ahead and draw it, in FastDraw's default look"), because a headless run cannot answer the skill's plan confirmation or style gate. The sandbox needs `bwrap` and `socat` on Linux.
-3. Runs `fastdraw check` and `fastdraw render` on every new `.fdraw` file.
+2. Runs `claude -p` there with the request and this checkout's plugin, as a person who says yes to everything inside the folder: every shell command is allowed, inside Claude Code's sandbox (writes only in the workspace, no network, no way out), and Write and Edit only in the workspace. The run checks the sandbox before it starts (`bwrap` and `socat` on Linux) and stops the agent at its first event unless Claude Code reports the sandbox on. Reads are denied, for the tools and inside the sandbox, of every checkout's `bench/` (the questions and expected answers, earlier results) and of the usual credential places (`~/.ssh`, `~/.config/gh`, `~/.npmrc`, Claude Code's and Codex's sign-in files); anywhere else the agent can read, as it could for a person. Its environment keeps only what a shell and Claude Code need, so tokens in your shell do not reach it. Settings come from the project only, so the person's own plugins and skills stay out; Claude Code's built-in skills and the user-level `CLAUDE.md` still load. Every request ends with `prompts/suffix.md` ("go ahead and draw it, in FastDraw's default look"), because a headless run cannot answer the skill's plan confirmation or style gate. The sandbox needs `bwrap` and `socat` on Linux.
+3. Runs `fastdraw check` and `fastdraw render` on every new `.fdraw` file, offline as the agent was.
 4. Scores the PNG with sessions that never see the `.fdraw` file or the agent's reasoning:
    - **Reader** (`prompts/reader.md`): sees only the picture and answers the case's questions; **the marker** (`prompts/marker.md`, text only) marks each answer correct, partial (half) or wrong against the expected one.
    - **Review** (`prompts/reviewer.md`): sees the picture and the request, and passes or fails four criteria: *claim* (one point that answers the request), *mechanism* (shows how, not only what), *focus* (the eye lands on what matters) and *economy* (nothing to remove, nothing missing). Craft (overlaps, crossings, the grid) is left to `check`.
    - **Craft**: `check` errors and warnings, counted by the benchmark rather than reported by the agent.
 
-The workspace is deleted before the judges start, and they may read only their own folder of pictures. A judge reply of the wrong shape is asked for again once.
+The workspace is deleted before the judges start, and they may read only their own folder of pictures. A judge reply of the wrong shape is asked for again once; a judge that still gives no usable answer is the machinery failing, and the case is not counted.
 
-A case where the agent writes no diagram, or a judge fails, scores zero and still counts, so a change that makes the agent stop drawing scores lower. A case the machinery fails (a usage limit, a session error, `fastdraw` calls that never reached this checkout) is not counted and is listed apart; after a usage limit the run starts no more cases.
+A case where the agent writes no diagram, or a judge fails, scores zero and still counts, so a change that makes the agent stop drawing scores lower. A case the machinery fails (a usage limit, an API error, a session with no result, `fastdraw` calls that never reached this checkout, a judge with no usable answer) is not counted and is listed apart; after a usage limit, the agent's or a judge's, the run starts no more cases.
 
-`--compare` prints both runs' totals and says, exiting 1, when the runs were not measured the same way: different cases or judge prompts (a fingerprint in `results.json`), models, Claude Code version, or cases not counted.
+`--compare` totals both runs over the cases and run numbers they share, and says, exiting 1, when the runs were not measured the same way: cases only one run has, different cases, judge prompts or runner (a fingerprint in `results.json`), models, Claude Code version, or cases not counted.
 
 ## Results
 

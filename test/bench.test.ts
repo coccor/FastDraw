@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  type CaseResult, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
-  readerProblem, reviewProblem, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
+  readerProblem, reviewProblem, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -142,7 +142,9 @@ test('bench: a judge reply of the wrong shape is caught before it is scored', ()
   const review = { summary: 's', fix: 'f', criteria: { claim: crit, mechanism: crit, focus: crit, economy: crit } };
   assert.equal(reviewProblem(review), undefined);
   assert.match(reviewProblem({ ...review, criteria: { ...review.criteria, focus: { pass: 'false', critique: 'x' } } })!, /focus/);
-  assert.match(reviewProblem({ summary: 's', fix: 'f' })!, /not \{summary, criteria, fix\}/);
+  assert.match(reviewProblem({ summary: 's', fix: 'f' })!, /no "criteria" object/);
+  // The summary, critiques and fix are for people; a reply without them still scores.
+  assert.equal(reviewProblem({ criteria: { claim: { pass: true }, mechanism: { pass: false }, focus: { pass: true }, economy: { pass: true } } }), undefined);
 });
 
 test('bench: scores count one mark per question, never above 100%, and only a true pass', () => {
@@ -170,7 +172,7 @@ test('bench: a machinery failure is left out of the totals and counted apart', (
 test('bench: the commands that run fastdraw are found however they are written', () => {
   assert.deepEqual(fastdrawCommands([
     'fastdraw check a.fdraw', 'cd docs && npx -y fastdraw@latest render a.fdraw', '(fastdraw guide 2>/dev/null || npx -y fastdraw guide)',
-    'ls plugin/skills/fastdraw', 'cat docs/fastdraw.md', 'mkdir -p docs/diagrams',
+    'ls plugin/skills/fastdraw', 'cat docs/fastdraw.md', 'mkdir -p docs/diagrams', 'which fastdraw', 'grep -n fastdraw SKILL.md',
   ]), ['fastdraw check a.fdraw', 'cd docs && npx -y fastdraw@latest render a.fdraw', '(fastdraw guide 2>/dev/null || npx -y fastdraw guide)']);
 });
 
@@ -185,4 +187,32 @@ test('bench: the fastdraw shim logs each call and refuses setup and open', () =>
     assert.throws(() => execFileSync(shim, ['setup', 'claude', '--global'], { stdio: 'pipe' }));
     assert.equal(readFileSync(log, 'utf8'), 'check a b.fdraw\nsetup claude --global\n');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('bench: questions are numbered 1, 2, 3 in order', () => {
+  assert.throws(() => parseCase('flow', CASE.replace('2. Where is the key kept?', '3. Where is the key kept?')), /question 3 should be numbered 2/);
+});
+
+test("bench: the agent's environment keeps what a shell and Claude Code need, and no tokens", () => {
+  const env = agentEnv({ HOME: '/h', PATH: '/bin', LANG: 'en_US.UTF-8', GH_TOKEN: 'x', NPM_TOKEN: 'y', CLOUDFLARE_API_TOKEN: 'z', ANTHROPIC_API_KEY: 'k', CLAUDE_CONFIG_DIR: '/c' }, { PATH: '/shim:/bin' });
+  assert.deepEqual(env, { HOME: '/h', PATH: '/shim:/bin', LANG: 'en_US.UTF-8', ANTHROPIC_API_KEY: 'k', CLAUDE_CONFIG_DIR: '/c' });
+});
+
+test("bench: a session's failure is the machinery's only with evidence, never from the model's words", () => {
+  assert.equal(sessionFailure({ is_error: false, result: 'the edge is labelled "retry limit reached"' }, '', false), undefined);
+  assert.deepEqual(sessionFailure(undefined, 'killed', false)?.infra, true);
+  assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: "You've hit your usage limit" }, '', false)?.limit, true);
+  assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: 'Overloaded', api_error_status: 529 }, '', false)?.infra, true);
+  const own = sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'tool failed', api_error_status: null }, '', false);
+  assert.equal(own?.infra, false);
+  assert.equal(sessionFailure(undefined, '', true), undefined);
+});
+
+test('bench: two runs compare over the case runs both have', () => {
+  const a = [scored(), scored({ id: 'other' })], b = [scored(), scored({ run: 2 })];
+  const s = sharedRuns(a, b);
+  assert.equal(s.a.length, 1);
+  assert.equal(s.b.length, 1);
+  assert.deepEqual(s.onlyA, ['other#1']);
+  assert.deepEqual(s.onlyB, ['flow#2']);
 });
