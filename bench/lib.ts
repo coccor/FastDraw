@@ -1,8 +1,10 @@
-// The diagram benchmark's pure parts: reading a case, pulling JSON out of a model's reply, scoring a run and writing
-// its report and contact sheet. bench/run.ts does everything that touches processes and files.
+// The diagram benchmark's parts that can be tested on their own: reading a case, pulling JSON out of a model's reply,
+// scoring a run, writing its report and pages, and the few file steps a test can check on a temporary folder (links,
+// the plugin's copy, the change check). bench/run.ts runs the sessions and holds the rest.
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync } from 'node:fs';
+import { cpSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
 export interface Question { n: number; text: string; answer: string }
@@ -459,9 +461,10 @@ export function sessionFailure(end: { is_error?: boolean; subtype?: string; resu
   { infra: boolean; limit: boolean; message: string } | undefined {
   if (timedOut) return undefined;
   if (end && !end.is_error) return undefined;
-  // An error result may carry its message in `result` or in `errors`, depending on the Claude Code version.
-  const errors = Array.isArray(end?.errors) ? end.errors.map(String).join('\n') : '';
-  const text = `${end?.result ?? ''}\n${errors}\n${stderr}`.trim();
+  // An error result may carry its message in `result` or in `errors`, depending on the Claude Code version. Only the
+  // last error decides: earlier ones may be errors Claude Code recovered from (a retried 429, say).
+  const errors = Array.isArray(end?.errors) ? end.errors.map(String) : [];
+  const text = `${errors.at(-1) ?? end?.result ?? ''}\n${stderr}`.trim();
   const limit = isLimitMessage(text);
   const status = end?.api_error_status;
   // The rule: a session error is the machinery's (the network, the API, Claude Code), listed apart and flagged by
@@ -520,4 +523,29 @@ export function linksUnder(dir: string): string[] {
     if (st.isDirectory()) out.push(...linksUnder(p)); else if (!st.isFile()) out.push(p);
   }
   return out;
+}
+
+/** Copy the plugin at `src` (a link to it is followed) to `dest`, as plain files: refused, with the offending path,
+ *  when the plugin holds a link, which would put whatever it points to in every agent's workspace. */
+export function copyPlugin(src: string, dest: string): void {
+  const real = realpathSync(src);
+  const links = linksUnder(real);
+  if (links.length) throw new Error(`the plugin holds a link or a file that is not plain (${links[0].slice(real.length + 1)}); the benchmark copies only plain files`);
+  cpSync(real, dest, { recursive: true });
+}
+
+/** A hash of the files git lists under `paths` in `root` (tracked and untracked, ignored ones left out), by name and
+ *  content; a file that cannot be read is hashed as a marker. Undefined when git cannot list them, which a caller
+ *  must read as "unknown", never as "unchanged". */
+export function treeState(root: string, paths: string[]): string | undefined {
+  let out: string;
+  try {
+    out = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', ...paths], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+  } catch { return undefined; }
+  const h = createHash('sha256');
+  for (const f of out.split('\0').filter(Boolean).sort()) {
+    h.update(f);
+    try { h.update(readFileSync(join(root, f))); } catch { h.update('\0unreadable'); }
+  }
+  return h.digest('hex');
 }

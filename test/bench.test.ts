@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, existsSync, writeFileSync, chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, lstatSync, writeFileSync, chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
-  linksUnder, readerProblem, redact, reviewProblem, runApart, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  copyPlugin, linksUnder, readerProblem, redact, reviewProblem, runApart, treeState, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -220,6 +220,10 @@ test("bench: a session's failure is the machinery's unless the skill caused it, 
   // The message may come in `errors` instead of `result`; the variable's name in stderr is not the failure itself.
   assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ["Claude's response exceeded the 32000 output token maximum"] }, '', false)?.infra, false);
   assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ['boom'] }, 'CLAUDE_CODE_MAX_OUTPUT_TOKENS is set', false)?.infra, true);
+  // Only the last error decides: an earlier one Claude Code recovered from does not.
+  const two = sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ['429: exceeded the rate limit, retrying', "Claude's response exceeded the 32000 output token maximum"] }, '', false);
+  assert.equal(two?.infra, false);
+  assert.equal(two?.limit, false);
   assert.equal(sessionFailure(undefined, '', true), undefined);
 });
 
@@ -307,4 +311,31 @@ test('bench: links anywhere under a folder are found, without following them', (
   symlinkSync(dir, join(outer, 'plugin'));
   assert.deepEqual(linksUnder(realpathSync(join(outer, 'plugin'))), [join(realpathSync(dir), 'skills', 'deep', 'x')]);
   rmSync(dir, { recursive: true }); rmSync(outer, { recursive: true });
+});
+
+test("bench: the plugin is copied as plain files, through a link to it, and one holding a link is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plugin-'));
+  mkdirSync(join(dir, 'real', 'skills'), { recursive: true });
+  writeFileSync(join(dir, 'real', 'skills', 'SKILL.md'), 'v1');
+  symlinkSync(join(dir, 'real'), join(dir, 'current'));
+  copyPlugin(join(dir, 'current'), join(dir, 'copy'));
+  // The copy is a folder of its own: an edit to the plugin after the copy does not reach it.
+  assert.equal(lstatSync(join(dir, 'copy')).isDirectory(), true);
+  writeFileSync(join(dir, 'real', 'skills', 'SKILL.md'), 'v2');
+  assert.equal(readFileSync(join(dir, 'copy', 'skills', 'SKILL.md'), 'utf8'), 'v1');
+  symlinkSync('/etc', join(dir, 'real', 'skills', 'x'));
+  assert.throws(() => copyPlugin(join(dir, 'current'), join(dir, 'copy2')), /holds a link .*skills\/x/);
+  rmSync(dir, { recursive: true });
+});
+
+test('bench: the change check hashes every listed file by content, and is unknown outside git', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tree-'));
+  assert.equal(treeState(dir, ['.']), undefined);
+  execFileSync('git', ['init', '-q', '--template='], { cwd: dir });
+  writeFileSync(join(dir, 'café.md'), 'one');
+  const before = treeState(dir, ['.']);
+  assert.equal(typeof before, 'string');
+  writeFileSync(join(dir, 'café.md'), 'two');
+  assert.notEqual(treeState(dir, ['.']), before);
+  rmSync(dir, { recursive: true });
 });

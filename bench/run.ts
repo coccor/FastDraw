@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { lookFileOf } from '../src/node.ts';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, linksUnder, parseCase, redact, runApart,
+  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, copyPlugin, linksUnder, parseCase, redact, runApart, treeState,
   parseCheck, readerProblem, readerScore, reportMarkdown, reviewPasses, reviewProblem, sessionFailure, sharedRuns, summarize,
 } from './lib.ts';
 
@@ -79,8 +79,7 @@ const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(name);
 const opt = (name: string, dflt?: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
 /** The plugin under test: this checkout's, or a variant of it (`--plugin DIR`) to set against it. */
-// Resolved through links: a --plugin that is itself a link must be copied as the folder it points to.
-const PLUGIN = realpathSync(resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw')));
+const PLUGIN = resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw'));
 /** A copy of the plugin taken when the run starts: every case runs this one, and it is what is hashed. */
 let snapshot: string | undefined;
 const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean);
@@ -354,7 +353,10 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     if (e instanceof InfraError) { result.failed = e.message; result.infra = true; }
     else result.failed ??= (e as Error).message;
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    // The agent may have taken write permission off a folder; give it back so the workspace can go.
+    try { rmSync(tmp, { recursive: true, force: true }); } catch {
+      try { execFileSync('chmod', ['-R', 'u+rwX', tmp]); rmSync(tmp, { recursive: true, force: true }); } catch (e) { console.error(`could not remove ${tmp}: ${(e as Error).message}`); }
+    }
     // The agent's saved session (a later case's agent must not find this one's diagram), and the empty memory folder
     // Claude Code makes for the judges even when it saves nothing.
     for (const dir of [ws, join(tmp, 'judge')]) rmSync(sessionsOf(dir), { recursive: true, force: true });
@@ -381,22 +383,9 @@ async function pool<T>(items: (() => Promise<T>)[], size: number): Promise<T[]> 
 
 const claudeVersion = () => { try { return execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
 
-/** A hash of what the run reads live from this checkout, taken at the start and the end, so a change during it shows. */
-function treeState(): string {
-  // What a case reads live, as it runs: the CLI and what it draws with, and each case's material, as git lists them
-  // (tracked and untracked, ignored files left out). The plugin and the prompts are taken once at the start. A file
-  // that cannot be read (an editor's temporary file, gone by now) is hashed as a marker, never thrown.
-  const h = createHash('sha256');
-  let files: string[] = [];
-  try {
-    files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '--', 'src', 'guide', 'fonts', 'bench/cases', 'package-lock.json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean).sort();
-  } catch { return 'unlisted'; }
-  for (const f of files) {
-    h.update(f);
-    try { h.update(readFileSync(join(ROOT, f))); } catch { h.update('\0unreadable'); }
-  }
-  return h.digest('hex');
-}
+/** What a case reads live from this checkout as it runs: the CLI, what it draws with, and each case's material. The
+ *  plugin and the prompts are taken once at the start, so they are not here. */
+const LIVE = ['src', 'guide', 'fonts', 'bench/cases', 'package-lock.json'];
 
 /** A hash of every file under `dir`, by path and content. */
 function hashFiles(dir: string): string {
@@ -434,14 +423,11 @@ function preflight() {
 async function benchmark() {
   preflight();
   const cases = loadCases();
-  // A link in the plugin would put whatever it points to (a credentials folder, say) inside every agent's workspace.
-  const pluginLinks = linksUnder(PLUGIN);
-  if (pluginLinks.length) throw new FatalError(`the plugin holds a link or a file that is not plain (${relative(PLUGIN, pluginLinks[0])}); the benchmark copies only plain files`);
   const snapDir = mkdtempSync(join(tmpdir(), 'fdbench-plugin-'));
   snapshot = join(snapDir, 'plugin');
-  cpSync(PLUGIN, snapshot, { recursive: true });
+  try { copyPlugin(PLUGIN, snapshot); } catch (e) { rmSync(snapDir, { recursive: true, force: true }); throw new FatalError((e as Error).message); }
   const before = { claude: claudeVersion(), fingerprint: fingerprint(), pluginHash: hashFiles(snapshot) };
-  const tree = treeState();
+  const tree = treeState(ROOT, LIVE);
   const label = opt('--label') ?? defaultLabel();
   const outDir = join(RESULTS, label);
   mkdirSync(outDir, { recursive: true });
@@ -452,14 +438,19 @@ async function benchmark() {
       return { id: c.id, run: i + 1, questions: c.questions.length, files: [], check: { errors: 0, warnings: 0, hints: 0 }, failed: 'not run: an earlier case hit a usage limit', infra: true, agent: { seconds: 0, costUsd: 0, turns: 0, usedSkill: false } };
     }
     console.log(`${c.id} #${i + 1}: drawing`);
-    const r = await runCase(c, i + 1, outDir);
+    // An error the case did not catch (its setup, its cleanup) fails this case, not the run and the cases already done.
+    const r = await runCase(c, i + 1, outDir).catch((e: unknown): CaseResult => {
+      if (e instanceof FatalError) throw e;
+      return { id: c.id, run: i + 1, questions: c.questions.length, files: [], check: { errors: 0, warnings: 0, hints: 0 }, failed: `the benchmark failed on this case: ${(e as Error).message}`, infra: true, agent: { seconds: 0, costUsd: 0, turns: 0, usedSkill: false } };
+    });
     console.log(`${c.id} #${i + 1}: ${r.failed ? `${r.infra ? 'not counted' : 'scores zero'} (${r.failed})` : `reader ${Math.round(readerScore(r, c.questions.length) * 100)}%, review ${reviewPasses(r)}/4, check ${r.check.errors}E ${r.check.warnings}W`}`);
     return r;
   };
   const results = await runApart(tasks, jobs).finally(() => rmSync(snapDir, { recursive: true, force: true }));
   // The CLI and the guide are this checkout's, read live: a change to them during the run is said, and recorded.
-  let changedDuringRun = true;
-  try { changedDuringRun = treeState() !== tree; } catch { /* unknown: say it changed */ }
+  const after = treeState(ROOT, LIVE);
+  // Unknown at either end (git could not list the files) is reported as changed.
+  const changedDuringRun = tree === undefined || after === undefined || after !== tree;
   if (changedDuringRun) console.log('\nwarning: src/, guide/, fonts/, the cases or package-lock.json changed during the run, so later cases may have run other code than earlier ones');
   const models = [...new Set(results.map(r => r.agent.model).filter(Boolean))].join(', ');
   const plugin = relative(ROOT, PLUGIN) || '.';
