@@ -14,7 +14,8 @@ folder and put those two back. `fastdraw guide` is the language. The skill reach
 | A repository that commits its instructions | `npx fastdraw setup claude` or `setup agents` | the whole skill folder as `.claude/skills/fastdraw/`, or `AGENTS-snippet.md` as a section of `AGENTS.md`, which points to the skill |
 | Chat assistants | none | Ask it to read https://fastdraw.dev/llms.txt first (or paste that file in), then paste the reply into the editor with "Paste diagram text" |
 
-The plugin has no `version`, so Claude Code users follow the commits on `main` when they update.
+The plugin's `version` in `plugin.json` is the npm package's: `npm version` sets it (`tools/syncPluginVersion.ts`),
+so Claude Code users get the skill of the latest fastdraw release when they update, not the commits on `main`.
 `claude plugin validate .` checks the marketplace and the plugin.
 
 ## Diagrams on a docs site
