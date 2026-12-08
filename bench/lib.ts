@@ -69,7 +69,7 @@ export const CRITERIA = ['claim', 'mechanism', 'focus', 'economy'] as const;
 export type Criterion = typeof CRITERIA[number];
 
 export interface Mark { n: number; verdict: 'correct' | 'partial' | 'wrong'; note?: string }
-export interface Review { summary: string; criteria: Record<Criterion, { pass: boolean; critique: string }>; fix: string }
+export interface Review { summary?: string; criteria: Record<Criterion, { pass: boolean; critique?: string }>; fix?: string }
 
 export interface CaseResult {
   id: string; run: number;
@@ -147,9 +147,12 @@ export const isLimitMessage = (text: string) => /usage limit|rate limit|hit your
 
 /** The agent's shell commands that run fastdraw, through npx or not. */
 export function fastdrawCommands(commands: string[]): string[] {
-  // fastdraw as the command of a segment (the start, or after ; && || | ( or a newline), directly or through npx:
+  // fastdraw as the command of a segment (the start, or after ; & | ( ` $( or a newline), directly or through npx,
+  // after any shell keyword (do, then, if, !), wrapper (time, timeout 120, env, exec, command, xargs -0) or VAR=value:
   // not a word in an argument, as in `grep fastdraw SKILL.md` or `which fastdraw`.
-  return commands.filter(c => /(^|[;&|(\n])\s*(npx\s+(-\S+\s+)*)?fastdraw(@\S+)?(\s|$|\))/.test(c));
+  const lead = String.raw`(?:(?:do|then|else|if|elif|while|until|!|time|exec|command|env|nohup|timeout\s+\S+|xargs(?:\s+-\S+)*|[A-Za-z_][A-Za-z0-9_]*=\S*)\s+)*`;
+  const re = new RegExp(String.raw`(^|[;&|(\n\`]|\$\()\s*` + lead + String.raw`(npx\s+(-\S+\s+)*)?fastdraw(@\S+)?(\s|$|\)|\`|;)`);
+  return commands.filter(c => re.test(c));
 }
 
 export interface Summary {
@@ -207,12 +210,13 @@ export function reportMarkdown(label: string, results: CaseResult[], cases: Map<
     if (r.failed) { lines.push(`${r.infra ? 'Not counted (machinery)' : 'Not scored, counts as zero'}: ${r.failed}`, ''); continue; }
     lines.push(`Reader ${pct(readerScore(r, c?.questions.length ?? 0))} · review ${reviewPasses(r)}/4 · check ${r.check.errors} errors, ${r.check.warnings} warnings · ${(r.agent.seconds / 60).toFixed(1)} min`, '');
     if (r.review) {
-      lines.push(`The reviewer reads it as: ${r.review.summary}`, '');
+      if (r.review.summary) lines.push(`The reviewer reads it as: ${r.review.summary}`, '');
       for (const k of CRITERIA) {
         const v = r.review.criteria[k];
-        if (v) lines.push(`- **${k}** ${v.pass ? 'pass' : 'FAIL'}: ${v.critique}`);
+        if (v) lines.push(`- **${k}** ${v.pass === true ? 'pass' : 'FAIL'}${v.critique ? `: ${v.critique}` : ''}`);
       }
-      lines.push(`- **Most important fix:** ${r.review.fix}`, '');
+      if (r.review.fix) lines.push(`- **Most important fix:** ${r.review.fix}`);
+      lines.push('');
     }
     for (const q of c?.questions ?? []) {
       const a = r.answers?.find(x => x.n === q.n)?.answer ?? '(no answer)';
@@ -276,12 +280,17 @@ document.getElementById('save').onclick = () => {
 }
 
 /** The runs both results have (by case and run number), and those only one has. Totals compare only over the first. */
-export function sharedRuns(a: CaseResult[], b: CaseResult[]): { a: CaseResult[]; b: CaseResult[]; onlyA: string[]; onlyB: string[] } {
+export function sharedRuns(a: CaseResult[], b: CaseResult[]):
+  { a: CaseResult[]; b: CaseResult[]; onlyA: string[]; onlyB: string[]; machinery: string[] } {
   const key = (r: CaseResult) => `${r.id}#${r.run}`;
   const inA = new Set(a.map(key)), inB = new Set(b.map(key));
+  // A case the machinery failed in either run is left out of both, so the two totals cover the same cases.
+  const machinery = new Set([...a, ...b].filter(r => r.infra).map(key));
+  const keep = (r: CaseResult, other: Set<string>) => other.has(key(r)) && !machinery.has(key(r));
   return {
-    a: a.filter(r => inB.has(key(r))), b: b.filter(r => inA.has(key(r))),
+    a: a.filter(r => keep(r, inB)), b: b.filter(r => keep(r, inA)),
     onlyA: [...inA].filter(k => !inB.has(k)), onlyB: [...inB].filter(k => !inA.has(k)),
+    machinery: [...machinery].filter(k => inA.has(k) && inB.has(k)),
   };
 }
 
@@ -337,24 +346,33 @@ export function fastdrawShim(command: string, log: string): string {
 }
 
 /** The environment the agent's session gets: what a shell and Claude Code need, and nothing else, so tokens in the
- *  person's shell (GH_TOKEN, NPM_TOKEN and the like) never reach a command the agent runs or the saved transcript.
- *  Claude Code signs in from its own files; ANTHROPIC_* and CLAUDE_* pass for those who sign in by variable. */
+ *  person's shell (GH_TOKEN, NPM_TOKEN and the like) never reach a command the agent runs. Claude Code signs in from
+ *  its own files; ANTHROPIC_* and CLAUDE_* pass for those who sign in by variable, and `redact` keeps their values
+ *  out of what the run saves. Proxy and certificate settings pass so Claude Code reaches the API behind a proxy. */
 export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): NodeJS.ProcessEnv {
-  const keep = /^(HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TERM|TMPDIR|TZ|XDG_RUNTIME_DIR|ANTHROPIC_[A-Z_]+|CLAUDE_[A-Z_]+)$/;
+  const keep = /^(HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TERM|TMPDIR|TZ|XDG_RUNTIME_DIR|ANTHROPIC_[A-Z_]+|CLAUDE_[A-Z_]+|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR))$/;
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(from)) if (keep.test(k) && v !== undefined) env[k] = v;
   return { ...env, ...set };
 }
 
-/** What ended a session that produced no usable result, from its result event (if any) and its stderr: the
- *  machinery's fault only with evidence of it (no result at all, an API error status, a usage limit in the error
- *  text), never from words in the model's own reply. */
+/** What ended a session that produced no usable result, from its result event (if any) and its stderr. No turn or
+ *  budget limit is set, so an error result is the machinery's (the network, the API, Claude Code), not the skill's;
+ *  a usage limit is read only from the error text, never from the model's own reply. */
 export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; api_error_status?: unknown } | undefined, stderr: string, timedOut: boolean):
   { infra: boolean; limit: boolean; message: string } | undefined {
   if (timedOut) return undefined;
   if (end && !end.is_error) return undefined;
   const text = `${end?.result ?? ''}\n${stderr}`.trim();
-  const limit = isLimitMessage(text);
-  const infra = !end || limit || (end.api_error_status !== undefined && end.api_error_status !== null);
-  return { infra, limit, message: `${end ? end.subtype ?? 'error' : 'no result'}: ${text.slice(-300)}` };
+  return { infra: true, limit: isLimitMessage(text), message: `${end ? end.subtype ?? 'error' : 'no result'}: ${text.slice(-300)}` };
+}
+
+/** `text` with the value of every secret-looking variable in `env` (…KEY, …TOKEN, …SECRET) replaced, for what the
+ *  run saves: an agent that runs `env` must not leave the person's sign-in in a transcript. */
+export function redact(text: string, env: NodeJS.ProcessEnv): string {
+  let out = text;
+  for (const [k, v] of Object.entries(env)) {
+    if (v && v.length >= 8 && /KEY|TOKEN|SECRET|PASSWORD/i.test(k)) out = out.split(v).join(`[${k} redacted]`);
+  }
+  return out;
 }

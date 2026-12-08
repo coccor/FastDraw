@@ -7,13 +7,13 @@
 
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  agentEnv, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
+  agentEnv, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, marksProblem, npxShim, parseCase, redact,
   parseCheck, readerProblem, readerScore, reportMarkdown, reviewPasses, reviewProblem, sessionFailure, sharedRuns, summarize,
 } from './lib.ts';
 
@@ -22,14 +22,17 @@ const ROOT = resolve(BENCH, '..');
 const CLI = join(ROOT, 'src', 'cli.ts');
 const PLUGIN = join(ROOT, 'plugins', 'fastdraw');
 const RESULTS = join(BENCH, 'results');
-/** Where the agent under test may not read: every checkout's bench/ (the questions, the expected answers, earlier
- *  runs' results) and the usual places for credentials. Permission-rule paths: `//` is the filesystem root. */
+/** Where the agent under test may not read: this checkout's and the main checkout's bench/ (the questions, the
+ *  expected answers, earlier runs' results), their git history, the sessions that wrote them, and the usual places for
+ *  credentials. Permission-rule paths: `//` is the filesystem root. */
 const MAIN = (() => {
   try { return dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim()); } catch { return ROOT; }
 })();
 const HOME = homedir();
 const DENY_READ = [
-  `/${ROOT}/bench/**`, `/${MAIN}/bench/**`, `/${MAIN}/.claude/worktrees/*/bench/**`,
+  `/${ROOT}/bench/**`, `/${MAIN}/bench/**`, `/${MAIN}/.claude/worktrees/*/bench/**`, `/${MAIN}/.git/**`,
+  // Claude Code's saved sessions of this project, where the cases were written (the agent's own are -tmp-fdbench-…).
+  `/${HOME}/.claude/projects/*fastdraw*/**`,
   `/${HOME}/.ssh/**`, `/${HOME}/.aws/**`, `/${HOME}/.config/gh/**`, `/${HOME}/.npmrc`, `/${HOME}/.netrc`,
   `/${HOME}/.claude/.credentials.json`, `/${HOME}/.codex/**`, `/${HOME}/.gnupg/**`,
 ];
@@ -75,30 +78,35 @@ const prompt = (name: string, vars: Record<string, string>) =>
 
 interface Run { code: number | null; stdout: string; stderr: string; seconds: number; timedOut: boolean; sandboxOff?: boolean }
 
+/** Every session still running, so a run that must stop can stop them all. */
+const children = new Set<ReturnType<typeof spawn>>();
+
 /** One headless Claude Code session. The prompt goes on stdin, so no option can swallow it. Settings come from the
  *  project only (the workspace has none), so the person's own plugins and skills stay out of the run. */
 function claude(args: string[], input: string, cwd: string, env: NodeJS.ProcessEnv, minutes: number, requireSandbox = false): Promise<Run> {
   const start = Date.now();
   return new Promise(done => {
-    const p = spawn('claude', ['-p', '--setting-sources', 'project', ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn('claude', ['-p', '--setting-sources', 'project', '--strict-mcp-config', ...args], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    children.add(p);
     let stdout = '', stderr = '', timedOut = false, sandboxOff: boolean | undefined;
     p.stdout.on('data', d => {
       stdout += d;
       // The agent's session is stopped at its first event unless that event says the sandbox is on: every shell
       // command is allowed, so without the sandbox nothing would keep it inside its folder.
       if (requireSandbox && sandboxOff === undefined) {
-        const nl = stdout.indexOf('\n');
-        if (nl >= 0) {
-          let init: { type?: string; sandbox_enabled?: boolean } = {};
-          try { init = JSON.parse(stdout.slice(0, nl)); } catch { /* not an event: treat as off */ }
-          sandboxOff = !(init.type === 'system' && init.sandbox_enabled === true);
-          if (sandboxOff) p.kill('SIGKILL');
+        // Events before init (hooks, status) are passed over; past 256 KB with no init event, the sandbox is off.
+        for (const line of stdout.split('\n').slice(0, -1)) {
+          let ev: { type?: string; subtype?: string; sandbox_enabled?: boolean } = {};
+          try { ev = JSON.parse(line); } catch { continue; }
+          if (ev.type === 'system' && ev.subtype === 'init') { sandboxOff = ev.sandbox_enabled !== true; break; }
         }
+        if (sandboxOff === undefined && stdout.length > 256_000) sandboxOff = true;
+        if (sandboxOff) p.kill('SIGKILL');
       }
     });
     p.stderr.on('data', d => { stderr += d; });
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, minutes * 60_000);
-    p.on('close', code => { clearTimeout(timer); done({ code, stdout, stderr, seconds: (Date.now() - start) / 1000, timedOut, sandboxOff }); });
+    p.on('close', code => { clearTimeout(timer); children.delete(p); done({ code, stdout, stderr, seconds: (Date.now() - start) / 1000, timedOut, sandboxOff }); });
     p.stdin.end(input);
   });
 }
@@ -135,18 +143,25 @@ async function judge<T>(text: string, cwd: string, model: string, read: boolean,
 
 /** A failure of the machinery (a usage limit, a session error, the CLI not reached), not of the skill. */
 class InfraError extends Error {}
-/** A failure that makes the whole run meaningless or unsafe (the sandbox is off): the run stops. */
+/** A failure that makes the whole run meaningless or unsafe (the sandbox is off): the run stops, and every session
+ *  still running is stopped with it. */
 class FatalError extends Error {}
+function stopAll(why: string) {
+  stopped ||= why;
+  for (const p of children) p.kill('SIGKILL');
+}
 let stopped = '';
 
 // ---------- one case ----------
 
-function filesUnder(dir: string): string[] {
+/** The files under `dir`, without following links (`dot` includes names starting with a dot). */
+function filesUnder(dir: string, dot = false): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
-    if (name === 'node_modules' || name.startsWith('.')) continue;
+    if (name === 'node_modules' || (!dot && name.startsWith('.'))) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...filesUnder(p)); else out.push(p);
+    const st = lstatSync(p);
+    if (st.isDirectory()) out.push(...filesUnder(p, dot)); else out.push(p);
   }
   return out;
 }
@@ -204,6 +219,8 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     const args = [
       '--output-format', 'stream-json', '--verbose',
       '--plugin-dir', plugin,
+      // Only the tools the skill uses: no web, no subagents, and (--strict-mcp-config) no connectors.
+      '--tools', 'Bash,Read,Write,Edit,Glob,Grep,Skill',
       '--permission-mode', 'dontAsk', '--settings', settings,
       '--allowedTools', 'Bash', 'Read', 'Glob', 'Grep', 'Skill', `Write(/${ws}/**)`, `Edit(/${ws}/**)`,
     ];
@@ -212,8 +229,8 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     const env = agentEnv(process.env, { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: join(xdg, 'config'), XDG_CACHE_HOME: join(xdg, 'cache') });
     const r = await claude(args, c.request + prompt('suffix', {}), ws, env, agentMinutes, true);
     if (r.sandboxOff) throw new FatalError("Claude Code did not start the agent's session in its sandbox, so the run stopped before the agent did anything");
-    writeFileSync(join(caseOut, 'transcript.jsonl'), r.stdout);
-    if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), r.stderr);
+    writeFileSync(join(caseOut, 'transcript.jsonl'), redact(r.stdout, env));
+    if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), redact(r.stderr, env));
     result.agent.seconds = r.seconds;
     const commands: string[] = [];
     let end: any;
@@ -243,7 +260,11 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     }
     if (r.timedOut) result.failed = `the agent ran past ${agentMinutes} minutes`;
 
+    // What the agent left is read outside the sandbox, so a link is refused rather than followed: it could point
+    // anywhere the person can read.
     const drawn = filesUnder(ws).filter(f => f.endsWith('.fdraw') && !seeded.has(relative(ws, f)));
+    const link = drawn.find(f => !lstatSync(f).isFile());
+    if (link) { result.failed = `${relative(ws, link)} is a link or not a plain file; the benchmark reads only plain files`; return result; }
     if (!drawn.length) { result.failed ??= 'the agent wrote no .fdraw file'; return result; }
     const images: string[] = [];
     let checkOut = '';
@@ -278,7 +299,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     result.marks = await mark(c, reader.answers, seen);
     writeFileSync(join(caseOut, 'judges.json'), JSON.stringify({ answers: result.answers, marks: result.marks, review }, null, 2));
   } catch (e) {
-    if (e instanceof FatalError) throw e;
+    if (e instanceof FatalError) { stopAll(e.message); throw e; }
     if (e instanceof InfraError) { result.failed = e.message; result.infra = true; }
     else result.failed ??= (e as Error).message;
   } finally {
@@ -306,11 +327,11 @@ async function pool<T>(items: (() => Promise<T>)[], size: number): Promise<T[]> 
 
 const claudeVersion = () => { try { return execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
 
-/** A hash of the cases, the judges' prompts and this runner (its permissions and judge settings): two runs with
+/** A hash of the cases, the judges' prompts and the runner (run.ts and lib.ts: permissions, judges, scoring): two runs with
  *  different fingerprints were not measured the same way. */
 function fingerprint(): string {
   const h = createHash('sha256');
-  for (const f of [...filesUnder(join(BENCH, 'cases')), ...filesUnder(join(BENCH, 'prompts')), join(BENCH, 'run.ts')].sort()) {
+  for (const f of [...filesUnder(join(BENCH, 'cases'), true), ...filesUnder(join(BENCH, 'prompts'), true), join(BENCH, 'run.ts'), join(BENCH, 'lib.ts')].sort()) {
     h.update(relative(BENCH, f)); h.update(readFileSync(f));
   }
   return h.digest('hex').slice(0, 12);
@@ -401,10 +422,10 @@ function compare(a: string, b: string) {
   const problems: string[] = [];
   if (shared.onlyA.length) problems.push(`only in ${basename(a)}, left out: ${shared.onlyA.join(', ')}`);
   if (shared.onlyB.length) problems.push(`only in ${basename(b)}, left out: ${shared.onlyB.join(', ')}`);
-  for (const k of ['fingerprint', 'judgeModel', 'markerModel', 'agentModel', 'claude']) {
+  for (const k of ['judgeModel', 'markerModel', 'agentModel', 'claude']) {
     if (String(A.meta[k]) !== String(B.meta[k])) problems.push(`differs between the runs: ${k} (${A.meta[k]} / ${B.meta[k]})`);
   }
-  if (sa.infra || sb.infra) problems.push('a run has cases not counted because the machinery failed, so its totals cover fewer cases');
+  if (shared.machinery.length) problems.push(`left out of both, because the machinery failed in one run: ${shared.machinery.join(', ')}`);
   if (String(A.meta.fingerprint) !== String(B.meta.fingerprint)) problems.push("the cases, the judges' prompts or the runner changed between the runs, so a change in the totals is not the skill's alone");
   for (const p of problems) console.log(p);
   process.exitCode = problems.length ? 1 : 0;

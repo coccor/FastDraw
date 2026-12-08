@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
-  readerProblem, reviewProblem, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  readerProblem, redact, reviewProblem, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -173,7 +173,11 @@ test('bench: the commands that run fastdraw are found however they are written',
   assert.deepEqual(fastdrawCommands([
     'fastdraw check a.fdraw', 'cd docs && npx -y fastdraw@latest render a.fdraw', '(fastdraw guide 2>/dev/null || npx -y fastdraw guide)',
     'ls plugin/skills/fastdraw', 'cat docs/fastdraw.md', 'mkdir -p docs/diagrams', 'which fastdraw', 'grep -n fastdraw SKILL.md',
-  ]), ['fastdraw check a.fdraw', 'cd docs && npx -y fastdraw@latest render a.fdraw', '(fastdraw guide 2>/dev/null || npx -y fastdraw guide)']);
+    'for f in docs/diagrams/*.fdraw; do fastdraw check "$f"; done', 'if fastdraw check x.fdraw; then echo ok; fi',
+    'timeout 120 fastdraw render x.fdraw', 'NO_COLOR=1 fastdraw check x.fdraw', 'echo `fastdraw sizes`', 'v=$(fastdraw --version)',
+  ]), ['fastdraw check a.fdraw', 'cd docs && npx -y fastdraw@latest render a.fdraw', '(fastdraw guide 2>/dev/null || npx -y fastdraw guide)',
+    'for f in docs/diagrams/*.fdraw; do fastdraw check "$f"; done', 'if fastdraw check x.fdraw; then echo ok; fi',
+    'timeout 120 fastdraw render x.fdraw', 'NO_COLOR=1 fastdraw check x.fdraw', 'echo `fastdraw sizes`', 'v=$(fastdraw --version)']);
 });
 
 test('bench: the fastdraw shim logs each call and refuses setup and open', () => {
@@ -203,8 +207,10 @@ test("bench: a session's failure is the machinery's only with evidence, never fr
   assert.deepEqual(sessionFailure(undefined, 'killed', false)?.infra, true);
   assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: "You've hit your usage limit" }, '', false)?.limit, true);
   assert.deepEqual(sessionFailure({ is_error: true, subtype: 'error', result: 'Overloaded', api_error_status: 529 }, '', false)?.infra, true);
-  const own = sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'tool failed', api_error_status: null }, '', false);
-  assert.equal(own?.infra, false);
+  // No turn or budget limit is set, so any error result is the machinery's; only its error text is read for a limit.
+  const err = sessionFailure({ is_error: true, subtype: 'error_during_execution', result: 'connection reset', api_error_status: null }, '', false);
+  assert.equal(err?.infra, true);
+  assert.equal(err?.limit, false);
   assert.equal(sessionFailure(undefined, '', true), undefined);
 });
 
@@ -215,4 +221,15 @@ test('bench: two runs compare over the case runs both have', () => {
   assert.equal(s.b.length, 1);
   assert.deepEqual(s.onlyA, ['other#1']);
   assert.deepEqual(s.onlyB, ['flow#2']);
+  // A case the machinery failed in either run leaves both totals.
+  const m = sharedRuns([scored(), scored({ id: 'x' })], [scored({ infra: true, failed: 'limit' }), scored({ id: 'x' })]);
+  assert.deepEqual(m.a.map(r => r.id), ['x']);
+  assert.deepEqual(m.b.map(r => r.id), ['x']);
+  assert.deepEqual(m.machinery, ['flow#1']);
+});
+
+test('bench: secret values in the environment are blanked out of saved output', () => {
+  const env = { ANTHROPIC_API_KEY: 'sk-ant-123456789', CLAUDE_CODE_OAUTH_TOKEN: 'oat-abcdefgh', HOME: '/home/someone' };
+  assert.equal(redact('ANTHROPIC_API_KEY=sk-ant-123456789 t=oat-abcdefgh home=/home/someone', env),
+    'ANTHROPIC_API_KEY=[ANTHROPIC_API_KEY redacted] t=[CLAUDE_CODE_OAUTH_TOKEN redacted] home=/home/someone');
 });
