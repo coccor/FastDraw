@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, existsSync, writeFileSync, chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, writeFileSync, chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   type CaseResult, agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
-  readerProblem, redact, reviewProblem, runApart, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  linksUnder, readerProblem, redact, reviewProblem, runApart, sessionFailure, sharedRuns, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -217,6 +217,9 @@ test("bench: a session's failure is the machinery's unless the skill caused it, 
   assert.equal(own?.infra, false);
   assert.match(own!.message, /^error_during_execution: API Error/);
   assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', result: '', terminal_reason: 'max_output_tokens' }, '', false)?.infra, false);
+  // The message may come in `errors` instead of `result`; the variable's name in stderr is not the failure itself.
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ["Claude's response exceeded the 32000 output token maximum"] }, '', false)?.infra, false);
+  assert.equal(sessionFailure({ is_error: true, subtype: 'error_during_execution', errors: ['boom'] }, 'CLAUDE_CODE_MAX_OUTPUT_TOKENS is set', false)?.infra, true);
   assert.equal(sessionFailure(undefined, '', true), undefined);
 });
 
@@ -290,4 +293,18 @@ test('bench: two runs of one case never overlap, and a failed one lets the next 
   await assert.rejects(runApart([task('a', 1, true), task('a', 2)], 2));
   await new Promise(r => setTimeout(r, 20));
   assert.deepEqual(order, ['a1', 'a2']);
+});
+
+test('bench: links anywhere under a folder are found, without following them', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'links-'));
+  mkdirSync(join(dir, 'skills', 'deep'), { recursive: true });
+  writeFileSync(join(dir, 'skills', 'SKILL.md'), 'x');
+  assert.deepEqual(linksUnder(dir), []);
+  symlinkSync('/etc', join(dir, 'skills', 'deep', 'x'));
+  assert.deepEqual(linksUnder(dir), [join(dir, 'skills', 'deep', 'x')]);
+  // A folder reached through a link is read as the folder it points to, and its own links are still found.
+  const outer = mkdtempSync(join(tmpdir(), 'links-'));
+  symlinkSync(dir, join(outer, 'plugin'));
+  assert.deepEqual(linksUnder(realpathSync(join(outer, 'plugin'))), [join(realpathSync(dir), 'skills', 'deep', 'x')]);
+  rmSync(dir, { recursive: true }); rmSync(outer, { recursive: true });
 });

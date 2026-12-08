@@ -2,6 +2,8 @@
 // its report and contact sheet. bench/run.ts does everything that touches processes and files.
 
 import { createHash } from 'node:crypto';
+import { lstatSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 export interface Question { n: number; text: string; answer: string }
 export interface Case { id: string; title: string; request: string; questions: Question[] }
@@ -453,17 +455,19 @@ export function agentEnv(from: NodeJS.ProcessEnv, set: Record<string, string>): 
 /** What ended a session that produced no usable result, from its result event (if any) and its stderr: the
  *  machinery's unless it is a failure the skill causes (below), with a usage limit read only from the error text,
  *  never from the model's own reply. */
-export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; api_error_status?: unknown; terminal_reason?: unknown } | undefined, stderr: string, timedOut: boolean):
+export function sessionFailure(end: { is_error?: boolean; subtype?: string; result?: string; errors?: unknown; api_error_status?: unknown; terminal_reason?: unknown } | undefined, stderr: string, timedOut: boolean):
   { infra: boolean; limit: boolean; message: string } | undefined {
   if (timedOut) return undefined;
   if (end && !end.is_error) return undefined;
-  const text = `${end?.result ?? ''}\n${stderr}`.trim();
+  // An error result may carry its message in `result` or in `errors`, depending on the Claude Code version.
+  const errors = Array.isArray(end?.errors) ? end.errors.map(String).join('\n') : '';
+  const text = `${end?.result ?? ''}\n${errors}\n${stderr}`.trim();
   const limit = isLimitMessage(text);
   const status = end?.api_error_status;
   // The rule: a session error is the machinery's (the network, the API, Claude Code), listed apart and flagged by
   // --compare, unless it is one the skill causes. The one known is a response past the output limit, which Claude Code
   // also words as an "API Error"; add others here as they are met.
-  const own = end?.terminal_reason === 'max_output_tokens' || /output token maximum|max_output_tokens/i.test(text);
+  const own = end?.terminal_reason === 'max_output_tokens' || /exceeded the \d+ output token maximum/i.test(text);
   const infra = !own;
   const why = [end ? end.subtype ?? 'error' : 'no result', end?.terminal_reason, status ? `API ${status}` : undefined].filter(Boolean).join(', ');
   return { infra, limit, message: `${why}: ${text.slice(-300)}` };
@@ -503,5 +507,17 @@ export async function runApart<T>(tasks: { key: string; run: () => Promise<T> }[
   await Promise.all(Array.from({ length: Math.min(size, gated.length) }, async () => {
     while (next < gated.length) { const i = next++; out[i] = await gated[i](); }
   }));
+  return out;
+}
+
+/** Every entry under `dir` that is neither a folder nor a plain file (a link, a pipe), at any depth, without following
+ *  any. `dir` itself is read through: resolve it first when it may be a link. */
+export function linksUnder(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    const st = lstatSync(p);
+    if (st.isDirectory()) out.push(...linksUnder(p)); else if (!st.isFile()) out.push(p);
+  }
   return out;
 }

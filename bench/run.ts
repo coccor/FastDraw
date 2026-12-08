@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { lookFileOf } from '../src/node.ts';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, parseCase, redact, runApart,
+  agentEnv, compareMarkdown, contactSheet, extractJson, pairSheet, fastdrawCommands, fastdrawShim, marksProblem, npxShim, linksUnder, parseCase, redact, runApart,
   parseCheck, readerProblem, readerScore, reportMarkdown, reviewPasses, reviewProblem, sessionFailure, sharedRuns, summarize,
 } from './lib.ts';
 
@@ -79,7 +79,8 @@ const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(name);
 const opt = (name: string, dflt?: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
 /** The plugin under test: this checkout's, or a variant of it (`--plugin DIR`) to set against it. */
-const PLUGIN = resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw'));
+// Resolved through links: a --plugin that is itself a link must be copied as the folder it points to.
+const PLUGIN = realpathSync(resolve(opt('--plugin') ?? join(ROOT, 'plugins', 'fastdraw')));
 /** A copy of the plugin taken when the run starts: every case runs this one, and it is what is hashed. */
 let snapshot: string | undefined;
 const caseFilter = opt('--cases')?.split(',').map(s => s.trim()).filter(Boolean);
@@ -197,16 +198,6 @@ let stopped = '';
 
 // ---------- one case ----------
 
-/** Every entry under `dir` that is neither a folder nor a plain file (a link, a pipe), at any depth, without following any. */
-function linksUnder(dir: string): string[] {
-  const out: string[] = [];
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    const st = lstatSync(p);
-    if (st.isDirectory()) out.push(...linksUnder(p)); else if (!st.isFile()) out.push(p);
-  }
-  return out;
-}
 
 /** The files under `dir`, without following links (`dot` includes names starting with a dot). */
 function filesUnder(dir: string, dot = false): string[] {
@@ -392,11 +383,17 @@ const claudeVersion = () => { try { return execFileSync('claude', ['--version'],
 
 /** A hash of what the run reads live from this checkout, taken at the start and the end, so a change during it shows. */
 function treeState(): string {
-  // What a case reads live, as it runs: the CLI and what it draws with, and each case's material. The plugin and the
-  // prompts are taken once at the start, so a change to them does not count.
+  // What a case reads live, as it runs: the CLI and what it draws with, and each case's material, as git lists them
+  // (tracked and untracked, ignored files left out). The plugin and the prompts are taken once at the start. A file
+  // that cannot be read (an editor's temporary file, gone by now) is hashed as a marker, never thrown.
   const h = createHash('sha256');
-  for (const p of ['src', 'guide', 'fonts', 'bench/cases', 'package-lock.json'].map(p => join(ROOT, p)).filter(existsSync)) {
-    h.update(lstatSync(p).isDirectory() ? hashFiles(p) : readFileSync(p));
+  let files: string[] = [];
+  try {
+    files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '--', 'src', 'guide', 'fonts', 'bench/cases', 'package-lock.json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean).sort();
+  } catch { return 'unlisted'; }
+  for (const f of files) {
+    h.update(f);
+    try { h.update(readFileSync(join(ROOT, f))); } catch { h.update('\0unreadable'); }
   }
   return h.digest('hex');
 }
@@ -461,7 +458,8 @@ async function benchmark() {
   };
   const results = await runApart(tasks, jobs).finally(() => rmSync(snapDir, { recursive: true, force: true }));
   // The CLI and the guide are this checkout's, read live: a change to them during the run is said, and recorded.
-  const changedDuringRun = treeState() !== tree;
+  let changedDuringRun = true;
+  try { changedDuringRun = treeState() !== tree; } catch { /* unknown: say it changed */ }
   if (changedDuringRun) console.log('\nwarning: src/, guide/, fonts/, the cases or package-lock.json changed during the run, so later cases may have run other code than earlier ones');
   const models = [...new Set(results.map(r => r.agent.model).filter(Boolean))].join(', ');
   const plugin = relative(ROOT, PLUGIN) || '.';
