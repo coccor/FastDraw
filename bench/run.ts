@@ -6,13 +6,15 @@
 //   node bench/run.ts --compare <label> <label>    two runs' totals side by side
 
 import { spawn, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type Case, type CaseResult, type Mark, type Review,
-  CRITERIA, compareMarkdown, contactSheet, extractJson, npxShim, parseCase, parseCheck, readerScore, reportMarkdown, summarize,
+  compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase, parseCheck,
+  readerProblem, readerScore, reportMarkdown, reviewPasses, reviewProblem, summarize,
 } from './lib.ts';
 
 const BENCH = dirname(fileURLToPath(import.meta.url));
@@ -76,24 +78,32 @@ function claude(args: string[], input: string, cwd: string, env: NodeJS.ProcessE
   });
 }
 
-/** A judge: a fresh session that can only read the images in its own folder. Its reply is parsed as JSON; a reply
- *  without valid JSON is asked once more before the case is marked failed. */
-async function judge<T>(text: string, cwd: string, model: string, tools: string): Promise<T> {
+/** A judge: a fresh session that can read only the folder it runs in. Its reply must be JSON of the right shape
+ *  (`problem` says what is wrong with it); a reply that is not is asked once more before the case is marked failed. */
+async function judge<T>(text: string, cwd: string, model: string, read: boolean, problem: (x: unknown) => string | undefined): Promise<T> {
   let last = '';
   for (let attempt = 0; attempt < 2; attempt++) {
-    const args = ['--output-format', 'json', '--model', model, '--permission-mode', 'dontAsk', '--tools', tools];
-    if (tools) args.push('--allowedTools', tools);
+    const args = ['--output-format', 'json', '--model', model, '--permission-mode', 'dontAsk', '--tools', read ? 'Read' : ''];
+    if (read) args.push('--allowedTools', `Read(/${cwd}/**)`);
     const r = await claude(args, text, cwd, process.env, 10);
+    if (isLimitMessage(r.stdout + r.stderr)) throw new InfraError(`a judge hit a usage limit: ${(r.stderr || r.stdout).slice(-300)}`);
     try {
       // --output-format json prints the result object, or (newer Claude Code) the session's events with it last.
       const parsed = JSON.parse(r.stdout) as { type?: string; result?: string } | { type?: string; result?: string }[];
       const out = Array.isArray(parsed) ? parsed.find(e => e.type === 'result') : parsed;
       last = out?.result ?? r.stdout;
-      return extractJson<T>(last);
+      const value = extractJson<T>(last);
+      const wrong = problem(value);
+      if (!wrong) return value;
+      last = `${wrong}: ${last}`;
     } catch { last = last || r.stdout || r.stderr; }
   }
   throw new Error(`the judge gave no usable answer: ${last.slice(0, 300)}`);
 }
+
+/** A failure of the machinery (a usage limit, a session error, the CLI not reached), not of the skill. */
+class InfraError extends Error {}
+let stopped = '';
 
 // ---------- one case ----------
 
@@ -117,7 +127,7 @@ const fastdraw = (args: string[], cwd: string) => {
 };
 
 async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult> {
-  const result: CaseResult = { id: c.id, run, files: [], check: { errors: 0, warnings: 0, hints: 0 }, agent: { seconds: 0, costUsd: 0, turns: 0, usedSkill: false } };
+  const result: CaseResult = { id: c.id, run, questions: c.questions.length, files: [], check: { errors: 0, warnings: 0, hints: 0 }, agent: { seconds: 0, costUsd: 0, turns: 0, usedSkill: false } };
   const tmp = mkdtempSync(join(tmpdir(), `fdbench-${c.id}-`));
   const ws = join(tmp, 'work');
   const bin = join(tmp, 'bin');
@@ -127,13 +137,14 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
   const seeded = new Set(filesUnder(ws).map(f => relative(ws, f)));
   // `fastdraw` on the PATH is this checkout's CLI, so the run measures this checkout's language, checker and guide.
   // The skill runs `npx -y fastdraw[@latest]` first (its allowed-tools grant that), which would fetch the published
-  // CLI from npm instead: an `npx` in front of the real one sends those to this checkout's CLI too.
-  const node = `"${process.execPath}" --disable-warning=ExperimentalWarning "${CLI}"`;
-  writeFileSync(join(bin, 'fastdraw'), `#!/bin/sh\nexec ${node} "$@"\n`);
-  writeFileSync(join(bin, 'npx'), npxShim(node, REAL_NPX));
+  // CLI from npm instead: an `npx` in front of the real one sends those to this checkout's CLI too. Each call is
+  // logged inside the workspace (the only place the sandbox lets it write), so the run can tell the calls arrived.
+  const calls = join(ws, '.fastdraw-calls');
+  writeFileSync(join(bin, 'fastdraw'), fastdrawShim(`"${process.execPath}" --disable-warning=ExperimentalWarning "${CLI}"`, calls));
+  writeFileSync(join(bin, 'npx'), npxShim(`"${join(bin, 'fastdraw')}"`, REAL_NPX));
   chmodSync(join(bin, 'fastdraw'), 0o755);
   chmodSync(join(bin, 'npx'), 0o755);
-  // The agent gets a copy of the plugin: it may read and write what it is given, and never this checkout's skill.
+  // The agent gets a copy of the plugin, so nothing it does reaches this checkout's skill.
   const plugin = join(tmp, 'plugin');
   cpSync(PLUGIN, plugin, { recursive: true });
   // git init keeps Claude Code from walking up past the workspace looking for a project.
@@ -142,17 +153,27 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
   const caseOut = join(outDir, c.id, String(run));
   mkdirSync(caseOut, { recursive: true });
   try {
+    // The agent works as it would for a person who said yes to everything inside its folder: every shell command is
+    // allowed, and Claude Code's sandbox runs it where it can write only in the workspace and reach no network, with
+    // no way out of the sandbox (allowUnsandboxedCommands). The Write and Edit tools are allowed only in the
+    // workspace. `dontAsk` refuses anything else instead of waiting for an answer. (Bash must be allowed by name: a
+    // skill's allowed-tools take over from the sandbox's own auto-allow, and a chained command was refused.)
+    const sandbox = JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } });
     const args = [
       '--output-format', 'stream-json', '--verbose',
-      '--plugin-dir', plugin, '--add-dir', plugin,
-      '--permission-mode', 'dontAsk',
-      '--allowedTools', 'Bash(fastdraw *)', 'Bash(mkdir *)', 'Bash(ls *)', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill',
+      '--plugin-dir', plugin,
+      '--permission-mode', 'dontAsk', '--settings', sandbox,
+      '--allowedTools', 'Bash', 'Read', 'Glob', 'Grep', 'Skill', `Write(/${ws}/**)`, `Edit(/${ws}/**)`,
     ];
     if (agentModel) args.push('--model', agentModel);
-    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const xdg = join(ws, '.xdg');
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: join(xdg, 'config'), XDG_CACHE_HOME: join(xdg, 'cache') };
     const r = await claude(args, c.request + prompt('suffix', {}), ws, env, agentMinutes);
     writeFileSync(join(caseOut, 'transcript.jsonl'), r.stdout);
+    if (r.stderr) writeFileSync(join(caseOut, 'stderr.txt'), r.stderr);
     result.agent.seconds = r.seconds;
+    const commands: string[] = [];
+    let end: any;
     for (const line of r.stdout.split('\n')) {
       if (!line.trim()) continue;
       let ev: any;
@@ -160,9 +181,25 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
       if (ev.type === 'assistant') {
         for (const part of ev.message?.content ?? []) {
           if (part.type === 'tool_use' && part.name === 'Skill' && /fastdraw/.test(JSON.stringify(part.input))) result.agent.usedSkill = true;
+          if (part.type === 'tool_use' && part.name === 'Bash' && typeof part.input?.command === 'string') commands.push(part.input.command);
         }
       }
-      if (typeof ev.total_cost_usd === 'number') { result.agent.costUsd = ev.total_cost_usd; result.agent.turns = ev.num_turns ?? 0; }
+      if (ev.type === 'result') end = ev;
+    }
+    if (end) { result.agent.costUsd = end.total_cost_usd ?? 0; result.agent.turns = end.num_turns ?? 0; }
+    const said = `${end?.result ?? ''}\n${r.stderr}`;
+    if (isLimitMessage(said)) {
+      stopped = said.trim().slice(-300);
+      throw new InfraError(`the agent hit a usage limit: ${stopped}`);
+    }
+    if (!r.timedOut && (!end || end.is_error)) {
+      throw new InfraError(`the agent's session ended with an error (exit ${r.code}${end ? `, ${end.subtype}` : ', no result'}): ${said.trim().slice(-300)}`);
+    }
+    // A run whose fastdraw calls never reached the shims drew with some other fastdraw (one earlier on a PATH the
+    // shell set up, say) and measures nothing about this checkout.
+    const reached = existsSync(calls) ? readFileSync(calls, 'utf8').trim() : '';
+    if (fastdrawCommands(commands).length && !reached) {
+      throw new InfraError("the agent ran fastdraw, but none of its calls reached this checkout's CLI");
     }
     if (r.timedOut) result.failed = `the agent ran past ${agentMinutes} minutes`;
 
@@ -185,21 +222,24 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
     if (!images.length) { result.failed ??= 'no diagram rendered'; return result; }
     if (result.failed) return result;
 
-    // The judges see only the pictures, in a folder of their own: never the .fdraw file or the agent's reasoning.
+    // The judges see only the pictures, in a folder of their own that they alone may read; the workspace with the
+    // material and the .fdraw file is gone before they start.
+    rmSync(ws, { recursive: true, force: true });
     const seen = join(tmp, 'judge');
     mkdirSync(seen);
     const listed = images.map((p, i) => { const to = join(seen, `diagram-${i + 1}.png`); cpSync(p, to); return `- ${to}`; }).join('\n');
     const questions = c.questions.map(q => `${q.n}. ${q.text}`).join('\n');
     const [reader, review] = await Promise.all([
-      judge<{ answers: { n: number; answer: string }[] }>(prompt('reader', { images: listed, questions }), seen, judgeModel, 'Read'),
-      judge<Review>(prompt('reviewer', { images: listed, request: c.request }), seen, judgeModel, 'Read'),
+      judge<{ answers: { n: number; answer: string }[] }>(prompt('reader', { images: listed, questions }), seen, judgeModel, true, x => readerProblem(x, c.questions.length)),
+      judge<Review>(prompt('reviewer', { images: listed, request: c.request }), seen, judgeModel, true, reviewProblem),
     ]);
     result.answers = reader.answers;
     result.review = review;
     result.marks = await mark(c, reader.answers, seen);
     writeFileSync(join(caseOut, 'judges.json'), JSON.stringify({ answers: result.answers, marks: result.marks, review }, null, 2));
   } catch (e) {
-    result.failed ??= (e as Error).message;
+    if (e instanceof InfraError) { result.failed = e.message; result.infra = true; }
+    else result.failed ??= (e as Error).message;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -209,7 +249,7 @@ async function runCase(c: Case, run: number, outDir: string): Promise<CaseResult
 async function mark(c: Case, answers: { n: number; answer: string }[], cwd: string): Promise<Mark[]> {
   const items = c.questions.map(q =>
     `${q.n}. Question: ${q.text}\n   Expected: ${q.answer}\n   Reader: ${answers.find(a => a.n === q.n)?.answer ?? 'not shown'}`).join('\n');
-  return (await judge<{ marks: Mark[] }>(prompt('marker', { items }), cwd, markerModel, '')).marks;
+  return (await judge<{ marks: Mark[] }>(prompt('marker', { items }), cwd, markerModel, false, x => marksProblem(x, c.questions.length))).marks;
 }
 
 // ---------- the run ----------
@@ -223,9 +263,20 @@ async function pool<T>(items: (() => Promise<T>)[], size: number): Promise<T[]> 
   return out;
 }
 
+const claudeVersion = () => { try { return execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } };
+
+/** A hash of the cases and the judges' prompts: two runs with different fingerprints were not scored the same way. */
+function fingerprint(): string {
+  const h = createHash('sha256');
+  for (const dir of ['cases', 'prompts']) {
+    for (const f of filesUnder(join(BENCH, dir)).sort()) { h.update(relative(BENCH, f)); h.update(readFileSync(f)); }
+  }
+  return h.digest('hex').slice(0, 12);
+}
+
 function defaultLabel(): string {
   const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
-  const dirty = execFileSync('git', ['status', '--porcelain', '--', 'plugins', 'guide', 'src'], { cwd: ROOT, encoding: 'utf8' }).trim() ? '-dirty' : '';
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', 'plugins', 'guide', 'src', 'bench'], { cwd: ROOT, encoding: 'utf8' }).trim() ? '-dirty' : '';
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
   return `${stamp}-${sha}${dirty}`;
 }
@@ -235,19 +286,23 @@ async function benchmark() {
   const label = opt('--label') ?? defaultLabel();
   const outDir = join(RESULTS, label);
   mkdirSync(outDir, { recursive: true });
-  const tasks = [...cases.values()].flatMap(c => Array.from({ length: runs }, (_, i) => async () => {
+  const tasks = [...cases.values()].flatMap(c => Array.from({ length: runs }, (_, i) => async (): Promise<CaseResult> => {
+    if (stopped) {
+      return { id: c.id, run: i + 1, questions: c.questions.length, files: [], check: { errors: 0, warnings: 0, hints: 0 }, failed: 'not run: an earlier case hit a usage limit', infra: true, agent: { seconds: 0, costUsd: 0, turns: 0, usedSkill: false } };
+    }
     console.log(`${c.id} #${i + 1}: drawing`);
     const r = await runCase(c, i + 1, outDir);
-    console.log(`${c.id} #${i + 1}: ${r.failed ? `not scored (${r.failed})` : `reader ${Math.round(readerScore(r, c.questions.length) * 100)}%, review ${CRITERIA.filter(k => r.review?.criteria[k]?.pass).length}/4, check ${r.check.errors}E ${r.check.warnings}W`}`);
+    console.log(`${c.id} #${i + 1}: ${r.failed ? `${r.infra ? 'not counted' : 'scores zero'} (${r.failed})` : `reader ${Math.round(readerScore(r, c.questions.length) * 100)}%, review ${reviewPasses(r)}/4, check ${r.check.errors}E ${r.check.warnings}W`}`);
     return r;
   }));
   const results = await pool(tasks, jobs);
-  const meta = { label, date: new Date().toISOString(), agentModel: agentModel ?? 'default', judgeModel, markerModel, runs };
+  const meta = { label, date: new Date().toISOString(), agentModel: agentModel ?? 'default', judgeModel, markerModel, runs, claude: claudeVersion(), fingerprint: fingerprint() };
   writeFileSync(join(outDir, 'results.json'), JSON.stringify({ meta, results }, null, 2));
   writeFileSync(join(outDir, 'report.md'), reportMarkdown(label, results, cases));
   writeFileSync(join(outDir, 'index.html'), contactSheet(label, results, cases));
   const s = summarize(results, cases);
-  console.log(`\n${label}: reader ${Math.round(s.reader * 100)}%, review ${s.review.toFixed(2)}/4, craft clean ${Math.round(s.clean * 100)}%, ${s.scored}/${s.cases} scored`);
+  if (stopped) console.log(`\nstopped early: ${stopped}`);
+  console.log(`\n${label}: reader ${Math.round(s.reader * 100)}%, review ${s.review.toFixed(2)}/4, craft clean ${Math.round(s.clean * 100)}%, ${s.scored}/${s.cases} scored${s.infra ? `, ${s.infra} not counted (machinery)` : ''}`);
   console.log(`report: ${join(outDir, 'report.md')}\ncontact sheet: ${join(outDir, 'index.html')}`);
 }
 
@@ -260,7 +315,7 @@ async function blind() {
   try {
     const out = await pool([...cases.values()].map(c => async () => {
       const questions = c.questions.map(q => `${q.n}. ${q.text}`).join('\n');
-      const { answers } = await judge<{ answers: { n: number; answer: string }[] }>(prompt('blind', { questions }), cwd, judgeModel, '');
+      const { answers } = await judge<{ answers: { n: number; answer: string }[] }>(prompt('blind', { questions }), cwd, judgeModel, false, x => readerProblem(x, c.questions.length));
       return { c, answers, marks: await mark(c, answers, cwd) };
     }), jobs);
     for (const { c, answers, marks } of out) {
@@ -282,10 +337,17 @@ function compare(a: string, b: string) {
   const load = (label: string) => {
     const f = join(RESULTS, label, 'results.json');
     if (!existsSync(f)) throw new Error(`no results for "${label}" in ${RESULTS}`);
-    const { results } = JSON.parse(readFileSync(f, 'utf8')) as { results: CaseResult[] };
-    return { label: basename(label), summary: summarize(results, cases) };
+    const { meta, results } = JSON.parse(readFileSync(f, 'utf8')) as { meta: Record<string, unknown>; results: CaseResult[] };
+    return { label: basename(label), meta, summary: summarize(results, cases) };
   };
-  console.log(compareMarkdown(load(a), load(b)));
+  const A = load(a), B = load(b);
+  console.log(compareMarkdown(A, B));
+  // The totals compare only when the runs were measured the same way.
+  const differ = ['fingerprint', 'judgeModel', 'markerModel', 'agentModel', 'claude'].filter(k => String(A.meta[k]) !== String(B.meta[k]));
+  for (const k of differ) console.log(`differs between the runs: ${k} (${A.meta[k]} / ${B.meta[k]})`);
+  if (A.summary.infra || B.summary.infra) console.log('a run has cases not counted because the machinery failed: its totals cover fewer cases');
+  if (differ.includes('fingerprint')) console.log('the cases or the judges\' prompts changed between the runs, so a change in the totals is not the skill\'s alone');
+  process.exitCode = differ.length || A.summary.infra || B.summary.infra ? 1 : 0;
 }
 
 if (flag('--compare')) {

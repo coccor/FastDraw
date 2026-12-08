@@ -18,13 +18,25 @@ export function parseCase(id: string, text: string): Case {
   if (!request) throw new Error(`${id}: the case needs a "## Request" section`);
   const qs = sections.get('questions');
   if (!qs) throw new Error(`${id}: the case needs a "## Questions" section`);
+  // Every line is a question, its answer, or blank: a question or an answer wrapped onto a second line would
+  // otherwise be cut short without a word, and the marker would grade against half of it.
   const questions: Question[] = [];
-  for (const m of qs.matchAll(/^(\d+)\.\s+(.+)\n\s+Answer:\s*(.+)$/gm)) {
-    questions.push({ n: Number(m[1]), text: m[2].trim(), answer: m[3].trim() });
+  let open: { n: number; text: string } | undefined;
+  for (const [i, line] of qs.split('\n').entries()) {
+    const q = /^(\d+)\.\s+(.+)$/.exec(line);
+    const a = /^\s+Answer:\s*(.+)$/.exec(line);
+    if (q) {
+      if (open) throw new Error(`${id}: question ${open.n} has no "Answer:" line under it`);
+      open = { n: Number(q[1]), text: q[2].trim() };
+    } else if (a && open) {
+      questions.push({ ...open, answer: a[1].trim() });
+      open = undefined;
+    } else if (line.trim()) {
+      throw new Error(`${id}: line ${i + 1} of the questions is neither "N. question" nor an indented "Answer: ..." (keep each on one line)`);
+    }
   }
+  if (open) throw new Error(`${id}: question ${open.n} has no "Answer:" line under it`);
   if (!questions.length) throw new Error(`${id}: no questions found; write "1. Question?" then an indented "Answer: ..." line`);
-  const listed = qs.split('\n').filter(l => /^\d+\.\s/.test(l)).length;
-  if (listed !== questions.length) throw new Error(`${id}: ${listed - questions.length} question(s) have no "Answer:" line under them`);
   return { id, title, request, questions };
 }
 
@@ -61,6 +73,11 @@ export interface CaseResult {
   id: string; run: number;
   /** Why the case produced no score (no diagram written, the agent failed, a judge failed); absent when scored. */
   failed?: string;
+  /** The failure was the machinery's, not the skill's (a usage limit, a session error, the CLI not reached): the case
+   *  is left out of the totals and counted apart, so it cannot read as a change in the skill. */
+  infra?: boolean;
+  /** How many questions the case had when it ran, so a later edit to the case does not rescore an old run. */
+  questions?: number;
   files: string[];
   check: { errors: number; warnings: number; hints: number };
   answers?: { n: number; answer: string }[];
@@ -73,29 +90,80 @@ const VALUE = { correct: 1, partial: 0.5, wrong: 0 } as const;
 
 /** Reader score: the share of questions answered, a partial answer counting half. 0 when the case failed. */
 export function readerScore(r: CaseResult, questions: number): number {
-  if (!r.marks || !questions) return 0;
-  return r.marks.reduce((s, m) => s + (VALUE[m.verdict] ?? 0), 0) / questions;
+  const total = r.questions ?? questions;
+  if (!r.marks || !total) return 0;
+  // One mark per question, the first given; a mark for a question the case does not have counts for nothing.
+  const byQuestion = new Map<number, Mark>();
+  for (const m of r.marks) if (m.n >= 1 && m.n <= total && !byQuestion.has(m.n)) byQuestion.set(m.n, m);
+  return [...byQuestion.values()].reduce((s, m) => s + (VALUE[m.verdict] ?? 0), 0) / total;
 }
 
 export function reviewPasses(r: CaseResult): number {
-  if (!r.review) return 0;
-  return CRITERIA.filter(c => r.review!.criteria[c]?.pass).length;
+  if (!r.review?.criteria) return 0;
+  return CRITERIA.filter(c => r.review!.criteria[c]?.pass === true).length;
+}
+
+// ---------- the judges' replies ----------
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/** Why a reader's reply is unusable, or undefined when it is fine: answers as {n, answer}, one per question. */
+export function readerProblem(x: unknown, questions: number): string | undefined {
+  if (!isObj(x) || !Array.isArray(x.answers)) return 'no "answers" list';
+  for (const a of x.answers) if (!isObj(a) || typeof a.n !== 'number' || typeof a.answer !== 'string') return 'an answer is not {n, answer}';
+  const ns = new Set(x.answers.map(a => (a as { n: number }).n));
+  for (let n = 1; n <= questions; n++) if (!ns.has(n)) return `no answer to question ${n}`;
+}
+
+/** Marks: exactly one per question, each correct, partial or wrong. */
+export function marksProblem(x: unknown, questions: number): string | undefined {
+  if (!isObj(x) || !Array.isArray(x.marks)) return 'no "marks" list';
+  const seen = new Set<number>();
+  for (const m of x.marks) {
+    if (!isObj(m) || typeof m.n !== 'number' || !(m.verdict === 'correct' || m.verdict === 'partial' || m.verdict === 'wrong')) {
+      return 'a mark is not {n, verdict: correct|partial|wrong}';
+    }
+    if (seen.has(m.n)) return `question ${m.n} is marked twice`;
+    seen.add(m.n);
+  }
+  for (let n = 1; n <= questions; n++) if (!seen.has(n)) return `question ${n} is not marked`;
+  if (seen.size !== questions) return 'a mark for a question the case does not have';
+}
+
+/** A review: a summary, the four criteria each with a true or false pass, and a fix. */
+export function reviewProblem(x: unknown): string | undefined {
+  if (!isObj(x) || typeof x.summary !== 'string' || typeof x.fix !== 'string' || !isObj(x.criteria)) return 'not {summary, criteria, fix}';
+  for (const c of CRITERIA) {
+    const v = (x.criteria as Record<string, unknown>)[c];
+    if (!isObj(v) || typeof v.pass !== 'boolean' || typeof v.critique !== 'string') return `criterion ${c} is not {pass: true|false, critique}`;
+  }
+}
+
+/** A message that says the account is out of usage: the run stops starting cases. */
+export const isLimitMessage = (text: string) => /usage limit|rate limit|hit your limit|limit reached|out of (extra )?usage/i.test(text);
+
+/** The agent's shell commands that run fastdraw, through npx or not. */
+export function fastdrawCommands(commands: string[]): string[] {
+  return commands.filter(c => /(^|[\s;&|(`])(npx\s+(-\S+\s+)*)?fastdraw(@\S+)?(\s|$)/.test(c));
 }
 
 export interface Summary {
-  cases: number; scored: number;
+  cases: number; scored: number; infra: number;
   reader: number; review: number; clean: number;
   perCriterion: Record<Criterion, number>;
   minutes: number; costUsd: number; skill: number;
 }
 
-/** Totals over a run. A failed case scores zero rather than dropping out, so a skill that stops drawing scores lower. */
-export function summarize(results: CaseResult[], cases: Map<string, Case>): Summary {
+/** Totals over a run. A case the skill failed scores zero rather than dropping out, so a skill that stops drawing
+ *  scores lower; a case the machinery failed (infra) is left out and counted in `infra`. */
+export function summarize(all: CaseResult[], cases: Map<string, Case>): Summary {
+  const results = all.filter(r => !r.infra);
   const n = results.length || 1;
   const perCriterion = Object.fromEntries(CRITERIA.map(c => [c, results.filter(r => r.review?.criteria[c]?.pass).length / n])) as Record<Criterion, number>;
   return {
-    cases: results.length,
+    cases: all.length,
     scored: results.filter(r => !r.failed).length,
+    infra: all.length - results.length,
     reader: results.reduce((s, r) => s + readerScore(r, cases.get(r.id)?.questions.length ?? 0), 0) / n,
     review: results.reduce((s, r) => s + reviewPasses(r), 0) / n,
     clean: results.filter(r => !r.failed && r.check.errors === 0 && r.check.warnings === 0).length / n,
@@ -113,7 +181,7 @@ export function reportMarkdown(label: string, results: CaseResult[], cases: Map<
   const lines = [
     `# Diagram benchmark: ${label}`,
     '',
-    `${s.scored} of ${s.cases} runs scored.`,
+    `${s.scored} of ${s.cases} runs scored.${s.infra ? ` **${s.infra} not counted: the machinery failed (see below), so these totals cover ${s.cases - s.infra}.**` : ''}`,
     '',
     '| Measure | Score |',
     '|---|---|',
@@ -131,7 +199,7 @@ export function reportMarkdown(label: string, results: CaseResult[], cases: Map<
   for (const r of results) {
     const c = cases.get(r.id);
     lines.push(`### ${r.id}${r.run > 1 ? ` (run ${r.run})` : ''}${c ? `: ${c.title}` : ''}`, '');
-    if (r.failed) { lines.push(`Not scored: ${r.failed}`, ''); continue; }
+    if (r.failed) { lines.push(`${r.infra ? 'Not counted (machinery)' : 'Not scored, counts as zero'}: ${r.failed}`, ''); continue; }
     lines.push(`Reader ${pct(readerScore(r, c?.questions.length ?? 0))} · review ${reviewPasses(r)}/4 · check ${r.check.errors} errors, ${r.check.warnings} warnings · ${(r.agent.seconds / 60).toFixed(1)} min`, '');
     if (r.review) {
       lines.push(`The reviewer reads it as: ${r.review.summary}`, '');
@@ -215,6 +283,8 @@ export function compareMarkdown(a: { label: string; summary: Summary }, b: { lab
     ...CRITERIA.map(c => row(`— ${c}`, A.perCriterion[c], B.perCriterion[c], pct)),
     row('Craft clean', A.clean, B.clean, pct),
     row('Minutes per diagram', A.minutes, B.minutes, v => v.toFixed(1)),
+    `| Runs scored | ${A.scored}/${A.cases} | ${B.scored}/${B.cases} | |`,
+    `| Not counted (machinery) | ${A.infra} | ${B.infra} | |`,
     '',
   ].join('\n');
 }
@@ -233,6 +303,20 @@ export function npxShim(command: string, realNpx: string): string {
     '  esac',
     'done',
     `exec "${realNpx}" "$@"`,
+    '',
+  ].join('\n');
+}
+
+/** The `fastdraw` on the agent's PATH: logs each call to `log` (which shows the calls reached this checkout's CLI),
+ *  refuses `setup` and `open` (they write to the home folder or start a server), and runs `command` with the rest. */
+export function fastdrawShim(command: string, log: string): string {
+  return [
+    '#!/bin/sh',
+    `printf '%s\\n' "$*" >> "${log}"`,
+    'case "$1" in',
+    '  setup|open) echo "fastdraw $1 is not available in this benchmark run" >&2; exit 2 ;;',
+    'esac',
+    `exec ${command} "$@"`,
     '',
   ].join('\n');
 }

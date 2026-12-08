@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  type CaseResult, compareMarkdown, contactSheet, extractJson, npxShim, parseCase, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
+  type CaseResult, compareMarkdown, contactSheet, extractJson, fastdrawCommands, fastdrawShim, isLimitMessage, marksProblem, npxShim, parseCase,
+  readerProblem, reviewProblem, parseCheck, readerScore, reportMarkdown, reviewPasses, summarize,
 } from '../bench/lib.ts';
 
 const CASE = `# Request flow
@@ -34,7 +35,10 @@ test('bench: a case reads its title, request and questions with answers', () => 
 
 test('bench: a question without an answer line stops the case', () => {
   const broken = CASE.replace('   Answer: dedupe.\n', '');
-  assert.throws(() => parseCase('flow', broken), /1 question\(s\) have no "Answer:" line/);
+  assert.throws(() => parseCase('flow', broken), /question 2 has no "Answer:" line/);
+  // An answer wrapped onto a second line would be cut short without a word.
+  const wrapped = CASE.replace('   Answer: tillpoint.', '   Answer: tillpoint, which then\n   calls Adyen.');
+  assert.throws(() => parseCase('flow', wrapped), /line \d+ of the questions is neither/);
   assert.throws(() => parseCase('flow', CASE.replace('## Request', '## Ask')), /needs a "## Request" section/);
   assert.throws(() => parseCase('flow', CASE.replace('# Request flow', '')), /needs a "# Title" line/);
 });
@@ -123,5 +127,62 @@ test('bench: the npx shim sends fastdraw, at any version, to the checkout CLI an
     assert.equal(run('-y', 'fastdraw@latest', 'guide'), 'LOCAL guide');
     assert.equal(run('fastdraw', 'render', 'x.fdraw'), 'LOCAL render x.fdraw');
     assert.equal(run('-y', 'prettier', 'x'), '-y prettier x');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('bench: a judge reply of the wrong shape is caught before it is scored', () => {
+  assert.equal(readerProblem({ answers: [{ n: 1, answer: 'a' }, { n: 2, answer: 'b' }] }, 2), undefined);
+  assert.match(readerProblem({ answers: [{ n: 1, answer: 'a' }] }, 2)!, /no answer to question 2/);
+  assert.match(readerProblem({ answer: [] }, 2)!, /no "answers" list/);
+  assert.equal(marksProblem({ marks: [{ n: 1, verdict: 'correct' }, { n: 2, verdict: 'wrong' }] }, 2), undefined);
+  assert.match(marksProblem({ marks: [{ n: 1, verdict: 'Correct' }, { n: 2, verdict: 'wrong' }] }, 2)!, /not \{n, verdict/);
+  assert.match(marksProblem({ marks: [{ n: 1, verdict: 'correct' }, { n: 1, verdict: 'wrong' }] }, 2)!, /marked twice/);
+  assert.match(marksProblem({ marks: [{ n: 1, verdict: 'correct' }, { n: 2, verdict: 'wrong' }, { n: 3, verdict: 'wrong' }] }, 2)!, /does not have/);
+  const crit = { pass: true, critique: 'ok' };
+  const review = { summary: 's', fix: 'f', criteria: { claim: crit, mechanism: crit, focus: crit, economy: crit } };
+  assert.equal(reviewProblem(review), undefined);
+  assert.match(reviewProblem({ ...review, criteria: { ...review.criteria, focus: { pass: 'false', critique: 'x' } } })!, /focus/);
+  assert.match(reviewProblem({ summary: 's', fix: 'f' })!, /not \{summary, criteria, fix\}/);
+});
+
+test('bench: scores count one mark per question, never above 100%, and only a true pass', () => {
+  const r = scored({ marks: [{ n: 1, verdict: 'correct' }, { n: 1, verdict: 'correct' }, { n: 2, verdict: 'correct' }, { n: 7, verdict: 'correct' }] });
+  assert.equal(readerScore(r, 2), 1);
+  // The case's question count when it ran wins over today's: editing a case does not rescore an old run.
+  assert.equal(readerScore({ ...r, questions: 4 }, 2), 0.5);
+  const odd = scored();
+  (odd.review!.criteria.claim as { pass: unknown }).pass = 'false';
+  assert.equal(reviewPasses(odd), 2);
+});
+
+test('bench: a machinery failure is left out of the totals and counted apart', () => {
+  const cases = new Map([['flow', parseCase('flow', CASE)]]);
+  const infra = scored({ failed: 'the agent hit a usage limit', infra: true, marks: undefined, review: undefined, files: [] });
+  const s = summarize([scored(), infra], cases);
+  assert.equal(s.cases, 2);
+  assert.equal(s.infra, 1);
+  assert.equal(s.reader, 0.75);
+  assert.match(reportMarkdown('x', [scored(), infra], cases), /1 not counted: the machinery failed/);
+  assert.ok(isLimitMessage("You've hit your usage limit · resets 7pm"));
+  assert.ok(!isLimitMessage('wrote docs/diagrams/flow.fdraw'));
+});
+
+test('bench: the commands that run fastdraw are found however they are written', () => {
+  assert.deepEqual(fastdrawCommands([
+    'fastdraw check a.fdraw', 'cd docs && npx -y fastdraw@latest render a.fdraw', '(fastdraw guide 2>/dev/null || npx -y fastdraw guide)',
+    'ls plugin/skills/fastdraw', 'cat docs/fastdraw.md', 'mkdir -p docs/diagrams',
+  ]), ['fastdraw check a.fdraw', 'cd docs && npx -y fastdraw@latest render a.fdraw', '(fastdraw guide 2>/dev/null || npx -y fastdraw guide)']);
+});
+
+test('bench: the fastdraw shim logs each call and refuses setup and open', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fdshim-'));
+  try {
+    const shim = join(dir, 'fastdraw');
+    const log = join(dir, 'calls');
+    writeFileSync(shim, fastdrawShim('echo RAN', log));
+    chmodSync(shim, 0o755);
+    assert.equal(execFileSync(shim, ['check', 'a b.fdraw'], { encoding: 'utf8' }).trim(), 'RAN check a b.fdraw');
+    assert.throws(() => execFileSync(shim, ['setup', 'claude', '--global'], { stdio: 'pipe' }));
+    assert.equal(readFileSync(log, 'utf8'), 'check a b.fdraw\nsetup claude --global\n');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
