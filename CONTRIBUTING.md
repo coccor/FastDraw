@@ -47,9 +47,10 @@ A new language feature also needs a case in `crates/fastdraw-render/tests/covera
   requests get a preview build.
 - **The npm package** is published by `.github/workflows/release.yml` when a version tag is pushed:
   `npm version patch` (or `minor`), then `git push --follow-tags`. The tag must match the version in
-  `package.json`. A release that adds to the language or the looks is `minor`. Once it is on npm, raise the
-  skill's "newer than" check in `SKILL.md` to the version before it and test for a word only the new
-  guide has, so agents on an older fastdraw update.
+  `package.json`. A release that adds to the language or the looks is `minor`. In its version-bump pull request, raise
+  the skill's "newer than" check in `SKILL.md` to the version before it and test for a word only the new
+  guide has, so agents on an older fastdraw update; the plugin and `fastdraw setup` carry the skill of the
+  release, so a later edit reaches nobody until the next one.
 - **The Rust crate** (`fastdraw-render`) is not published to crates.io (`publish = false`); FastPad depends
   on it from this repository at a fixed commit. The release workflow still checks it before `npm publish`,
   and `npm version` writes the version into `crates/fastdraw-render/Cargo.toml` and `Cargo.lock` too.
