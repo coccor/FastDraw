@@ -1,0 +1,68 @@
+// Bootcamp platform data model, from db/schema.sql
+text "Data model · db/schema.sql" at 40,48 style=eyebrow
+text "Bootcamp platform" at 40,84 style=h1
+text "Learners work in squads; a squad belongs to a cohort; a cohort follows one track of courses." at 40,108 style=dek
+
+// Row 1: curriculum
+courses: table "courses" at 40,140 160x0 kicker="Entity"
+  | id "# id" "bigint"
+  | "slug" "text · unique"
+  | "title" "text"
+
+tc: table "track_courses" at 268,140 160x0 kicker="Join · ordered" dash=4,3 stroke=muted
+  | track_id "→ track_id" "bigint"
+  | course_id "→ course_id" "bigint"
+  | "position" "int"
+
+tracks: table "tracks" at 496,140 160x0 kicker="Entity"
+  | id "# id" "bigint"
+  | "name" "text"
+
+// Row 2
+modules: table "modules" at 40,304 160x0 kicker="Entity"
+  | id "# id" "bigint"
+  | course_id "→ course_id" "bigint"
+  | "title" "text"
+  | "position" "int"
+
+cohorts: table "cohorts" at 496,304 160x0 kicker="Entity"
+  | id "# id" "bigint"
+  | track_id "→ track_id" "bigint"
+  | "starts_on" "date"
+
+mentors: table "mentors" at 752,304 168x0 kicker="Entity"
+  | id "# id" "bigint"
+  | "full_name" "text"
+
+// Row 3: the squad and its work
+submissions: table "submissions" at 260,444 176x0 kicker="Entity"
+  | id "# id" "bigint"
+  | squad_id "→ squad_id" "bigint"
+  | module_id "→ module_id" "bigint"
+  | "url" "text"
+  | "grade" "int · 0–100"
+  | "submitted_at" "timestamptz"
+
+squads: table "squads" at 496,468 160x0 kicker="Entity · hub" stroke=accent fill=accent/0.04
+  | id "# id" "bigint"
+  | cohort_id "→ cohort_id" "bigint"
+  | "name" "text"
+
+learners: table "learners" at 752,468 168x0 kicker="Entity"
+  | id "# id" "bigint"
+  | "email" "text · unique"
+  | "full_name" "text"
+
+// Relationships: tail = the "from" end
+tc -- courses style=relation tail=many head=only-one
+tc -- tracks style=relation tail=many head=only-one
+cohorts -- tracks style=relation tail=many head=only-one
+squads -- cohorts style=relation tail=many head=only-one
+modules -- courses style=relation tail=many head=only-one
+submissions.squad_id -- squads.id style=relation tail=many head=only-one
+submissions.module_id -- modules.id style=relation tail=many head=only-one
+lm: squads.id -- learners.id "squad_members" style=relation tail=many head=many label.caps=0
+pm: squads.right@0.25 -- mentors.left "pairings" style=relation tail=many head=many label.caps=0
+
+legend at 40,676 title="Reading the diagram" like.squads="Hub: where learners, mentors and graded work meet" like.tc="Join table with its own column" like.lm="Many-to-many via a pure join table, named on the line"
+text "# primary key   → foreign key   crow's foot = many, bars = exactly one" at 40,736 style=small color=muted

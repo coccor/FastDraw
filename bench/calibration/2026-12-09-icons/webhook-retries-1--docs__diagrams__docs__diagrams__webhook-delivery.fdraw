@@ -1,0 +1,80 @@
+// Webhook delivery lifecycle: one delivery, from outbox row to delivered, retried or parked.
+// Source: docs/webhooks.md
+
+text "Webhooks · delivery lifecycle" at 40,44 style=eyebrow
+title: text "How a webhook reaches the customer" at 40,76 style=h1
+text "One delivery's path: signed and sent, retried four times on failure, then parked." at 40,104 style=dek
+
+// ── bands ─────────────────────────────────────────────
+bandWait: rect at 40,128 880x120 radius=8 layer=back fill=ink/0.03 stroke=none
+bandEnd:  rect at 40,448 880x120 radius=8 layer=back fill=ink/0.03 stroke=none
+text "Wait / recovery" at 56,148 style=eyebrow
+text "Primary phases" at 56,284 style=eyebrow
+text "Terminal outcomes" at 56,468 style=eyebrow
+
+// ── backoff schedule ──────────────────────────────────
+text "Backoff after each failed POST" at 88,176 style=eyebrow
+88,208 -- 472,208 style=rule
+t0: ellipse at 84,204 8x8 fill=muted stroke=none overlap=ok
+t1: ellipse at 180,204 8x8 fill=muted stroke=none overlap=ok
+t2: ellipse at 276,204 8x8 fill=muted stroke=none overlap=ok
+t3: ellipse at 372,204 8x8 fill=muted stroke=none overlap=ok
+t4: ellipse at 468,204 8x8 fill=muted stroke=none overlap=ok
+text "1st POST" at 88,228 style=small anchor=middle
+text "+2 min" at 184,228 style=small anchor=middle
+text "+20 min" at 280,228 style=small anchor=middle
+text "+3 h" at 376,228 style=small anchor=middle
+text "+18 h" at 472,228 style=small anchor=middle
+text "attempt" at 88,198 style=caption anchor=middle color=muted
+text "retry 1" at 184,198 style=caption anchor=middle color=muted
+text "retry 2" at 280,198 style=caption anchor=middle color=muted
+text "retry 3" at 376,198 style=caption anchor=middle color=muted
+text "retry 4" at 472,198 style=caption anchor=middle color=muted
+
+// ── states ────────────────────────────────────────────
+start: ellipse at 44,326 12x12 fill=ink stroke=none
+queued:  store "Queued" sub="outbox row\nsame tx as change" icon=tray at 88,296 160x72
+signed:  node "Signed" sub="Ed25519 · keyring\nFerrule-Sig header" icon=key at 312,296 160x72
+sending: node "Sending" sub="POST to endpoint\n15 s timeout" icon=webhook at 536,296 160x72
+done:    focal "Delivered" sub="2xx received" icon=check at 760,296 160x72
+
+retry:   optional "Retry scheduled" sub="waits per schedule\nmax 4 retries" icon=clock at 536,152 160x72
+
+parked:   store "Parked" sub="parking-lot table\nseen in hooks-console" icon=archive at 536,472 160x72
+disabled: node "Disabled" sub="endpoint off until\ncustomer re-enables" icon=prohibit at 760,472 160x72
+
+// ── transitions ───────────────────────────────────────
+start.right -> queued.left
+queued -> signed "read"
+signed -> sending "post"
+sending -> done "2xx" style=primary
+sending.top@576 -> retry.bottom@576 "not 2xx" lside=left
+retry.bottom@656 -> sending.top@656 "after wait" style=return
+sending.bottom@616 -> parked.top@616 "4th retry fails"
+parked -> disabled "5 / 24 h"
+replay: parked.top@576 -> signed.bottom@392 "replay" style=return via=576,416;392,416
+
+// ── note ──────────────────────────────────────────────
+nb: text "Nobody is notified. Customers find parked deliveries in hooks-console and can replay them as a new delivery." at 88,496 style=note width=340
+444,520 -> parked.left style=leader
+
+// ── legend ────────────────────────────────────────────
+legend at 40,592 title="Reading the diagram" focal="Success: the end we want" store="State held in a table" optional="Waiting state" primary="2xx: delivered" arrow="Transition" return="Waits, then re-enters"
+
+// ── summary cards ─────────────────────────────────────
+c1: node "One delivery, step by step" kicker="The happy path" at 40,664 340xauto
+  | list=num list.color=accent "The event is written to the **outbox** in the same transaction as the change that caused it."
+  | list=num list.color=accent "**hooks-dispatcher** reads the new row and signs the JSON with our Ed25519 private key from **keyring**, in the `Ferrule-Sig` header. Customers check it with our public key."
+  | list=num list.color=accent "It POSTs to the customer's endpoint with a 15 second timeout. A 2xx marks the delivery delivered."
+c2: node "When it keeps failing" kicker="Retries" at 396,664 288xauto
+  | list=dot "Any other status, a timeout or a refused connection schedules a retry."
+  | list=dot "Retries wait 2 min, 20 min, 3 h, then 18 h: 4 retries after the first attempt."
+  | list=dot "When the 4th retry fails, the delivery moves to **parking-lot**. Nobody is notified."
+c3: node "Endpoint cut-off" kicker="Per endpoint" at 700,664 220xauto
+  | list=dot "5 deliveries to one endpoint parked within 24 h disable it."
+  | list=dot "It stays off until the customer turns it on again."
+  | list=dot "A replay from **hooks-console** is a new delivery, signed again."
+
+
+// ── footer ──
+text "Source: docs/webhooks.md  ·  7 states  ·  9 transitions" at 40,840 style=small color=muted

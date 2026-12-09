@@ -1,0 +1,78 @@
+// Source: docs/login.md. Sequence of signing in to Atlas (OIDC code flow with PKCE, tokens held by atlas-bff).
+
+eyebrow: text "Atlas · authentication" at 40,44 style=eyebrow
+title: text "How signing in works" at 40,80 style=h1
+dek: text "An OpenID Connect code flow with PKCE. The browser only ever holds a session cookie; the tokens stay in satchel." at 40,108 style=dek
+
+// ---- actors
+web: external "Browser" sub="atlas-web · SPA" tag="WEB" at 40,136 144x56
+gate: node "gatehouse" sub="edge worker" tag="EDGE" at 224,136 144x56
+bff: focal "atlas-bff" sub="backend-for-frontend" tag="BFF" at 408,136 144x56
+satchel: store "satchel" sub="session store" tag="KV" at 592,136 144x56
+kr: external "Keyrock" sub="OIDC provider" tag="IDP" at 776,136 144x56
+
+// ---- lifelines
+lw: 112,192 -- 112,832 style=lifeline layer=back
+lg: 296,192 -- 296,832 style=lifeline layer=back
+lb: 480,192 -- 480,832 style=lifeline layer=back
+ls: 664,192 -- 664,832 style=lifeline layer=back
+lk: 848,192 -- 848,832 style=lifeline layer=back
+
+// ---- step numbers from docs/login.md
+text "1" at 48,228 style=badge
+text "2" at 48,268 style=badge
+text "3" at 48,388 style=badge
+text "4" at 48,444 style=badge
+text "5" at 48,524 style=badge
+text "6" at 48,604 style=badge
+text "7" at 48,724 style=badge
+
+// ---- 1-2: start, PKCE values, off to Keyrock
+lw@224 -> lb@224 "GET /login" lpos=204,214 style=link label.caps=0
+lb@264 -> ls@264 "verifier by state" label.caps=0
+lb@304 -> lw@304 "302 to /authorize" lpos=204,294 style=return label.caps=0
+m4: lw@344 -> lk@344 "GET /authorize · code_challenge" lpos=572,334 style=link label.caps=0
+
+// ---- 3: the person signs in
+lk@384 -> lk@412 via=812,384;812,412 "password + passkey" lpos=756,402 label.caps=0
+
+// ---- 4: back through the browser to gatehouse
+lk@440 -> lw@440 "302 · code, state" lpos=204,430 style=return label.caps=0
+lw@480 -> lg@480 "GET /oidc/return" style=link label.caps=0
+
+// ---- 5: gatehouse checks state, hands over to atlas-bff
+lg@520 -> ls@520 "state exists?" lpos=388,510 label.caps=0
+lg@560 -> lb@560 "POST /complete · code, state" style=link label.caps=0
+
+// ---- 6: atlas-bff redeems the code
+lb@600 -> ls@600 "take verifier" label.caps=0
+lb@640 -> lk@640 "POST /token · code, verifier" lpos=572,630 style=link label.caps=0
+lk@680 -> lb@680 "access 7 min · refresh 9 d" lpos=572,670 style=return label.caps=0
+
+// ---- 7: session, cookie, done
+lb@720 -> ls@720 "tokens → new session" label.caps=0
+lb@760 -> lg@760 "session id" style=return label.caps=0
+done: lg@800 -> lw@800 "Set-Cookie hx_ticket · 302" style=primary sw=2 label.caps=0
+
+legend at 40,864 title="Reading the diagram" link="HTTP request" return="Redirect or response" arrow="Call to satchel" primary="The session cookie: the only thing the browser keeps"
+
+// ---- cards: what the drawing cannot show
+after: node "After sign-in" kicker="Every later request" at 40,936 344xauto
+  | list=num "**atlas-web** calls **atlas-bff** with the `hx_ticket` cookie."
+  | list=num "**atlas-bff** looks the session up in **satchel** and attaches the access token."
+  | list=num "It calls **atlas-api** on the person's behalf."
+  | ---
+  | style=code "access token expired?"
+  | list=num list.color=accent "**atlas-bff** first trades the refresh token at **Keyrock** `/token`, then makes the call."
+pkce: node "Why the extra values" kicker="PKCE and state" at 400,936 284xauto
+  | list=dot "`code_verifier` is random and stays in **satchel**; Keyrock only sees its SHA-256, the `code_challenge`."
+  | list=dot "A stolen `code` is useless without the verifier."
+  | list=dot "`state` ties the return to a sign-in this browser started; gatehouse rejects unknown ones."
+life: node "Lifetimes" kicker="What is kept where" at 700,936 220xauto
+  | "Access token" "7 min"
+  | "Refresh token" "9 days"
+  | ---
+  | list=dot "Both live only in **satchel**."
+  | list=dot "`hx_ticket` is HttpOnly and SameSite=Strict."
+
+text "Source: docs/login.md" at 40,1136 style=small color=muted

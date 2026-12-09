@@ -1,0 +1,104 @@
+{
+  "runs": [
+    "2026-12-08-baseline",
+    "2026-12-09-reference"
+  ],
+  "picks": [
+    {
+      "key": "cache-options#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-reference",
+      "side": "left",
+      "better": "2026-12-08-baseline",
+      "why": "easier to grasp, the right one is streched and harder to follow."
+    },
+    {
+      "key": "checkout-flow#1",
+      "left": "2026-12-09-reference",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-reference",
+      "why": "the support systems are just icons and don't distract us from the important information"
+    },
+    {
+      "key": "ci-pipeline#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-reference",
+      "side": "same",
+      "better": "same",
+      "why": "the only important differentiation is that one is on a row while the other on 2. I kind of prefer the right a little more."
+    },
+    {
+      "key": "data-model#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-reference",
+      "side": "right",
+      "better": "2026-12-09-reference",
+      "why": "easier to read"
+    },
+    {
+      "key": "incident-process#1",
+      "left": "2026-12-09-reference",
+      "right": "2026-12-08-baseline",
+      "side": "same",
+      "better": "same",
+      "why": ""
+    },
+    {
+      "key": "login-sequence#1",
+      "left": "2026-12-09-reference",
+      "right": "2026-12-08-baseline",
+      "side": "same",
+      "better": "same",
+      "why": ""
+    },
+    {
+      "key": "migration-plan#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-reference",
+      "side": "left",
+      "better": "2026-12-08-baseline",
+      "why": ""
+    },
+    {
+      "key": "multi-region#1",
+      "left": "2026-12-09-reference",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-reference",
+      "why": ""
+    },
+    {
+      "key": "order-states#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-reference",
+      "side": "right",
+      "better": "2026-12-09-reference",
+      "why": "Easier to follow"
+    },
+    {
+      "key": "rag-pipeline#1",
+      "left": "2026-12-09-reference",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-reference",
+      "why": ""
+    },
+    {
+      "key": "repo-architecture#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-reference",
+      "side": "right",
+      "better": "2026-12-09-reference",
+      "why": ""
+    },
+    {
+      "key": "webhook-retries#1",
+      "left": "2026-12-09-reference",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-reference",
+      "why": "right is very heavy"
+    }
+  ]
+}

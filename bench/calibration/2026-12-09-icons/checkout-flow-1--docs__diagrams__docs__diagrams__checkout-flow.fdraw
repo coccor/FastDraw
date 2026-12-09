@@ -1,0 +1,73 @@
+// Checkout: POST /checkout from the browser to the confirmation email (source: docs/checkout.md)
+
+text "Checkout · request flow" at 40,44 style=eyebrow
+title: text "How a checkout becomes an order and an email" at 40,76 style=h1
+text "One POST /checkout passes the gateway, is charged once, and the confirmation email follows from an event." at 40,102 style=dek
+
+// Zones
+client:   zone "Client" at 40,128 128x528 title.align=left title.caps=1
+platform: zone "Our platform" at 184,128 864x528 title.align=left title.caps=1
+vendors:  zone "Third parties" at 1064,128 176x528 title.align=left title.caps=1
+
+// Client
+browser: external "Browser" sub="customer" icon=browser at 52,248 104x64
+
+// Platform: entry
+authz:  node "authz" sub="session cookie" icon=key at 248,160 128x64
+edge:   security "edge-gw" sub="Envoy" icon=gateway at 248,248 128x64
+
+// Platform: the orchestrator
+api: focal "basket-api" sub="POST /checkout" icon=cart at 456,160 128x416
+
+// Platform: what basket-api calls, in order
+dedupe:   store "dedupe" sub="Redis · TTL 24h" icon=cache at 696,160 136x64
+basketdb: store "basket-db" sub="Postgres · prices" icon=database at 696,248 136x64
+till:     node "tillpoint" sub="payments · gRPC" icon=payment at 696,336 136x64
+ordersdb: store "orders-db" sub="Postgres" icon=database at 696,424 136x64
+bus:      node "bus" sub="NATS JetStream" icon=queue at 696,512 136x64
+
+// Platform: consumers of order.placed
+letterbox: node "letterbox" sub="renders the email" icon=mail at 896,456 136x64
+ledger:    node "ledger-sync" sub="posts the sale" icon=sync at 896,568 136x64
+
+// Third parties
+adyen:    cloud "Adyen" sub="card payments" icon=credit-card at 1080,336 144x64
+postmark: cloud "Postmark" sub="email delivery" icon=envelope at 1080,456 144x64
+netsuite: cloud "NetSuite" sub="ERP" icon=building at 1080,568 144x64
+
+// The request
+browser -> edge "1 POST" style=link lpos=216,270
+edge -> authz "1 SESSION OK?"
+edge -> api "2 FORWARD"
+api.right@192 <-> dedupe "3 GET · 6 SET"
+api.right@280 -> basketdb "4 READ"
+api.right@368 -> till "5 CHARGE"
+till -> adyen "CARD AUTH" style=link
+api.right@456 -> ordersdb "6 WRITE ORDER"
+api.right@544 -> bus "6 ORDER.PLACED"
+api.left@456 -> browser.bottom "7 201 CREATED" style=return
+
+// After the response
+bus -> letterbox style=primary
+bus -> ledger style=return
+letterbox -> postmark style=link
+ledger -> netsuite style=link
+
+legend at 40,680 title="Reading the diagram" external="Outside our system" security="Gateway" focal="Orchestrates the checkout" node="Our service" store="Holds data" cloud="Third party" link="HTTP / API call" primary="The path to the email" return="Response or async" arrow="Internal call"
+
+// Summary cards
+steps: node "The request, step by step" kicker="POST /checkout · basket id + Idempotency-Key" at 40,748 456xauto
+  | list=num list.color=accent "**edge-gw** (Envoy) asks **authz** whether the session cookie is valid, then forwards the request to **basket-api**."
+  | list=num list.color=accent "**basket-api** looks the key up in **dedupe**, reads the basket and prices from **basket-db**, and has **tillpoint** charge the card through **Adyen** over gRPC."
+  | list=num list.color=accent "It writes the order to **orders-db**, stores the response in dedupe under the key, publishes `order.placed` on **bus**, and answers `201 Created` with the order number."
+exits: node "Where it stops early" kicker="Nothing reaches the bus" at 512,748 384xauto
+  | list=dot "**Invalid session:** edge-gw answers `401`; basket-api never sees the request."
+  | list=dot "**Key already in dedupe:** basket-api returns the stored response and stops, so the customer is never charged twice (24 hour TTL)."
+  | list=dot "**Payment declined:** tillpoint declines, basket-api answers `402`, and nothing is published."
+after: node "After the 201" kicker="Two consumers of order.placed" at 912,748 328xauto
+  | list=dot list.color=accent "**letterbox** renders the confirmation email and sends it through **Postmark**."
+  | list=dot "**ledger-sync** posts the sale to **NetSuite**."
+  | ---
+  | style=small "Both run on their own, after the browser has its answer."
+
+text "Source: docs/checkout.md" at 40,912 style=small color=muted

@@ -1,0 +1,70 @@
+// Two options for faster product reads, drawn on the same grid so they compare row by row.
+// Reads: heavy ink line. Writes: default arrow. The accent only on each option's new read store.
+
+eyebrow: text "Catalog · product reads" at 40,44 style=eyebrow
+title: text "Two ways to get product reads under 100 ms" at 40,80 style=h1
+dek: text "Today every read is a join across prices, stock and translations in catalog-db: p95 is 900 ms." at 40,108 style=dek
+
+// ================= Option A =================
+text "Option A" at 40,160 style=eyebrow color=muted
+text "A cache in front of the database" at 40,180 style=h3
+text "1 new component · about 1 week · reads up to 45 min stale" at 920,180 style=small anchor=end color=muted
+
+readerA: icon "Product reads" at 72,244 32x32 icon=browser
+officeA: icon "Back office" at 72,324 32x32 icon=user
+apiA: node "catalog-api" sub="cache-aside" at 172,232 136x136
+hotshelf: focal "hotshelf" sub="Redis · TTL 45 min" tag.tr="NEW" at 548,232 176x56
+dbA: store "catalog-db" sub="Postgres" at 764,312 156x56
+cron: icon "cron · nightly 03:00" at 828,240 24x24 icon=clock stroke=muted title.size=9 title.weight=400 title.color=muted
+
+readA: readerA -> apiA.left@260 stroke=ink sw=2.4
+apiA.right@260 <-> hotshelf.left "get · set on miss" stroke=ink sw=2.4
+writeA: officeA -> apiA.left@340
+apiA.right@340 -> dbA.left "misses · writes"
+cron.left -> hotshelf.right stroke=muted/0.6 sw=1 "flush"
+text "writes never reach hotshelf" at 548,360 style=small color=muted
+
+400,396 -- 920,396 style=rule
+40,396 -- 400,396 style=rule
+
+// ================= Option B =================
+text "Option B" at 40,432 style=eyebrow color=muted
+text "Commands through a log, two read stores" at 40,452 style=h3
+text "3 new components · about 6 weeks · reads ≈1 s behind writes" at 920,452 style=small anchor=end color=muted
+
+readerB: icon "Product reads" at 72,500 32x32 icon=browser
+officeB: icon "Back office" at 72,580 32x32 icon=user
+apiB: node "catalog-api" sub="sends commands" at 172,488 136x136
+shelfview: focal "shelfview" sub="Elasticsearch" tag.tr="NEW" at 548,488 176x56
+topic: node "catalog.commands" sub="Kafka topic" tag.tr="NEW" at 332,568 184x56
+projector: node "shelf-projector" sub="applies in order" tag.tr="NEW" at 548,568 176x56
+dbB: store "catalog-db" sub="system of record" at 764,568 156x56
+
+readerB -> apiB.left@516 stroke=ink sw=2.4
+apiB.right@516 -> shelfview.left "reads only" stroke=ink sw=2.4
+officeB -> apiB.left@596
+apiB.right@596 -> topic.left
+topic -> projector
+projector -> dbB
+projector.top -> shelfview.bottom
+text "+ product search" at 764,524 style=small color=muted
+text "catalog-api no longer writes catalog-db" at 332,648 style=small color=muted
+
+legend at 40,684 880x0 title="Reading the diagram" like.readA="Product read" like.writeA="Write" focal="New store that serves reads" store="System of record"
+
+// ================= Cards =================
+cmp: matrix at 40,748 548x0
+  |= "" "Option A · cache" "Option B · log + read store"
+  | "Freshness" "up to 45 min stale" "about 1 s behind"
+  | "Cache miss" "pays today's 900 ms read" "no misses: one store"
+  | "Write path" "unchanged" "via Kafka and the projector"
+  | "New parts" "1: hotshelf" "3: topic, projector, shelfview"
+  | "Effort" "about 1 week" "about 6 weeks"
+  | "Extra" "none" "product search"
+
+decide: node "What decides it" kicker="The question for the team" at 604,748 316xauto
+  | list=dot "Can a price or stock level be **45 minutes old** when someone reads it? If yes, **A** gets reads fast in a week."
+  | list=dot "If not, or if product search is wanted soon, **B** costs six weeks and three new parts, and reads trail writes by about a second."
+  | list=dot "In **A**, the 03:00 flush empties hotshelf, so the first reads after it pay today's 900 ms."
+
+text "Source: docs/catalog-read-options.md" at 40,912 style=small color=muted

@@ -1,0 +1,85 @@
+// The order lifecycle, as defined in src/orders/lifecycle.ts (transitions[] and final[]).
+// Order of attention: the usual path first (heavy ink line, full-size medallions, names above);
+// detours and endings below it (thin pale lines, smaller medallions); the accent only on Delivered.
+
+eyebrow: text "Orders · state machine" at 40,44 style=eyebrow
+title: text "The life of an order" at 40,80 style=h1
+dek: text "Eleven states, fourteen transitions. Anything not drawn here is refused by transition()." at 40,108 style=dek
+
+// ---- names above the usual path
+text "Draft" at 120,172 style=h4 anchor=middle
+text "draft" at 120,188 style=small anchor=middle color=muted
+text "Awaiting payment" at 320,172 style=h4 anchor=middle
+text "awaiting_payment" at 320,188 style=small anchor=middle color=muted
+text "Paid" at 520,172 style=h4 anchor=middle
+text "paid" at 520,188 style=small anchor=middle color=muted
+text "Packing" at 720,172 style=h4 anchor=middle
+text "packing" at 720,188 style=small anchor=middle color=muted
+text "Shipped" at 920,172 style=h4 anchor=middle
+text "shipped" at 920,188 style=small anchor=middle color=muted
+text "Delivered" at 1120,172 style=h4 anchor=middle color=accent
+text "delivered" at 1120,188 style=small anchor=middle color=muted
+
+// ---- the usual path
+draft: ellipse at 92,204 56x56 fill=paper stroke=ink sw=1 icon=note-pencil icon.size=22 icon.color=ink
+await: ellipse at 292,204 56x56 fill=paper stroke=ink sw=1 icon=hourglass icon.size=22 icon.color=ink
+paid: ellipse at 492,204 56x56 fill=paper stroke=ink sw=1 icon=credit-card icon.size=22 icon.color=ink
+packing: ellipse at 692,204 56x56 fill=paper stroke=ink sw=1 icon=package icon.size=22 icon.color=ink
+shipped: ellipse at 892,204 56x56 fill=paper stroke=ink sw=1 icon=truck icon.size=22 icon.color=ink
+delivered: ellipse at 1092,204 56x56 fill=accent/0.08 stroke=accent sw=1 icon=check-circle icon.size=22 icon.color=accent
+
+main: draft -> await "submit" sw=2.4 stroke=ink
+await -> paid "payment_ok" sw=2.4 stroke=ink
+paid -> packing "pick" sw=2.4 stroke=ink
+packing -> shipped "hand_to_carrier" sw=2.4 stroke=ink
+shipped -> delivered "carrier_delivered" style=primary sw=2.4
+
+// ---- detours: waiting states off the path
+pfail: ellipse at 400,332 40x40 fill=paper stroke=muted/0.6 sw=1 icon=warning icon.size=16 icon.color=muted
+text "Payment failed" at 452,348 style=small color=muted
+text "payment_failed" at 452,362 style=small color=muted/0.7
+
+retreq: ellipse at 1100,332 40x40 fill=paper stroke=muted/0.6 sw=1 icon=arrow-u-up-left icon.size=16 icon.color=muted
+text "Return requested" at 1152,348 style=small color=muted
+text "return_requested" at 1152,362 style=small color=muted/0.7
+
+side: await.bottom@320 -> pfail.left via=320,352 "payment_error" stroke=muted/0.6 sw=1 lpos=356,372
+pfail.top -> await.bottom@340 via=420,296;340,296 "retry_payment" stroke=muted/0.6 sw=1 lpos=472,318
+
+delivered.bottom -> retreq.top "request_return" stroke=muted/0.6 sw=1 lside=left
+retreq.bottom -> refunded.top "return_received" stroke=muted/0.6 sw=1 lside=left
+
+// ---- endings: the three final states
+cancelled: ellipse at 96,456 48x48 fill=ink/0.05 stroke=ink sw=1.6 icon=prohibit icon.size=20 icon.color=ink
+text "Cancelled" at 120,528 style=h4 anchor=middle
+text "cancelled" at 120,544 style=small anchor=middle color=muted
+
+writtenoff: ellipse at 896,456 48x48 fill=ink/0.05 stroke=ink sw=1.6 icon=receipt-x icon.size=20 icon.color=ink
+text "Written off" at 920,528 style=h4 anchor=middle
+text "written_off" at 920,544 style=small anchor=middle color=muted
+
+refunded: ellipse at 1096,456 48x48 fill=ink/0.05 stroke=ink sw=1.6 icon=hand-coins icon.size=20 icon.color=ink
+text "Refunded" at 1120,528 style=h4 anchor=middle
+text "refunded" at 1120,544 style=small anchor=middle color=muted
+
+cancel1: draft.bottom -> cancelled.top "customer_cancel" stroke=muted/0.6 sw=1
+await.bottom@300 -> cancelled.right@480 via=300,480 "customer_cancel" stroke=muted/0.6 sw=1 lpos=354,424
+pfail.bottom -> cancelled.right@480 via=420,480 "give_up" stroke=muted/0.6 sw=1 lpos=458,432
+packing.bottom -> cancelled.right@480 via=720,480 "customer_cancel" stroke=muted/0.6 sw=1 lpos=776,424
+shipped.bottom -> writtenoff.top "carrier_lost" stroke=muted/0.6 sw=1
+
+legend at 40,576 title="Reading the diagram" like.main="The usual path" like.side="Detours and cancellations" ring.ink="Final state: no transition leaves it"
+
+// ---- cards: the rules the lines cannot show
+pay: node "Payment gets four attempts" kicker="Retry rule · MAX_PAYMENT_ATTEMPTS = 4" at 40,664 440xauto
+  | list=dot "A failed payment moves the order to **payment_failed**; the customer may **retry_payment** while attempts < 4."
+  | list=dot "After the fourth failed attempt **give_up** cancels the order automatically, and **transition()** refuses another retry."
+cancel: node "Cancelling stops at the carrier" kicker="Who can cancel" at 496,664 400xauto
+  | list=dot "The customer can cancel from **draft**, **awaiting_payment** or **packing**, never once the parcel is shipped."
+  | list=dot "Cancelling during **packing** voids the payment; it is not a refund."
+ends: node "Delivered is not the end" kicker="Final states" at 912,664 328xauto
+  | list=dot "Only **cancelled**, **refunded** and **written_off** are final."
+  | list=dot "A delivered order can still ask for a return within 45 days."
+  | list=dot "A parcel the carrier loses is written off; the carrier's insurance pays."
+
+text "Source: src/orders/lifecycle.ts" at 40,824 style=small color=muted

@@ -1,0 +1,71 @@
+// ferry in two regions: active-passive deployment and manual failover (source: docs/regions.md)
+
+text "ferry · multi-region" at 40,40 style=eyebrow
+title: text "ferry runs in one region, waits in another" at 40,72 style=h1
+text "eu-west-1 serves all traffic; eu-central-1 stands by until a person flips it" at 40,98 style=dek
+
+// ── zones (regions)
+west: zone "eu-west-1 · active" at 40,248 392x288 title.align=left title.caps=1
+central: zone "eu-central-1 · standby" at 528,248 392x288 title.align=left title.caps=1 dash=4,4
+
+// ── edge
+oncall: icon "On-call · switchyard" at 212,132 40x40 icon=user
+cf: node "Cloudflare LB" sub="api.ferry.io · 1 pool per region" icon=globe at 352,124 256x64
+
+// ── eu-west-1
+wapi: node "ferry-api" kicker="ALB → ECS Fargate" at 56,288 144x220
+  | "{badge: 16} tasks"
+  | ---
+  | style=small "serves all traffic"
+  | style=small "writes to Aurora"
+wdb: focal "Aurora Postgres" sub="writer" icon=database at 240,288 168x60
+wsearch: store "ferry-search" sub="OpenSearch · full index" icon=magnifying-glass at 240,368 168x60
+ws3: store "ferry-uploads" sub="S3 bucket" icon=archive at 240,448 168x60
+
+// ── eu-central-1
+capi: node "ferry-api" kicker="ALB → ECS Fargate" at 760,288 144x220
+  | "{badge: 2} tasks"
+  | ---
+  | style=small "raised to 16 on failover"
+cdb: store "Aurora Postgres" sub="secondary · no writes" icon=database at 552,288 168x60
+csearch: store "ferry-search" sub="empty until reindex" icon=magnifying-glass at 552,368 168x60
+cs3: store "ferry-uploads" sub="S3 replica" icon=archive at 552,448 168x60
+
+// ── traffic
+oncall -> cf "FLIPS POOLS"
+live: cf.bottom@440 -> wapi.top@172 style=primary "ENABLED" via=440,220;172,220
+pool: cf.bottom@520 -> capi.top@832 style=return "DISABLED" via=520,220;832,220
+
+// ── service to its stores
+wapi.right@318 -> wdb.left
+wapi.right@398 -> wsearch.left
+wapi.right@478 -> ws3.left
+capi.left@318 -> cdb.right
+capi.left@398 -> csearch.right
+capi.left@478 -> cs3.right
+
+// ── across regions
+repl: wdb -> cdb style=return "< 1 S"
+crr: ws3 -> cs3 style=return "CRR"
+nocopy: wsearch -- csearch dash=2,3 stroke=ink/0.3 head=cross "NOT COPIED"
+
+legend at 40,560 title="Reading the diagram" focal="The only writer" store="Data store" node="Service" primary="Live traffic" return="Disabled pool · replication" like.nocopy="Not replicated" like.central="Standby region"
+
+// ── summary cards
+steps: node "Failover, step by step" kicker="Manual · the on-call decides" at 40,624 440xauto
+  | list=num list.color=accent "Cloudflare's health checks alert the **on-call**. They never switch pools on their own: a person decides."
+  | list=num list.color=accent "In **switchyard** the on-call flips the active region: the eu-west-1 pool is disabled, eu-central-1's enabled."
+  | ---
+  | style=code "then run the lighthouse runbook"
+  | list=num list.color=accent "**lighthouse** promotes the Aurora secondary in eu-central-1 to writer."
+  | list=num list.color=accent "It starts the **reindex** job, which rebuilds ferry-search from the database in about 40 minutes."
+  | list=num list.color=accent "It raises ECS in eu-central-1 from **2 to 16 tasks**."
+gaps: node "Right after the flip" kicker="Expect" at 496,624 216xauto
+  | list=dot "**Search** answers empty until reindex finishes, about 40 minutes."
+  | list=dot "**Capacity**: 2 tasks carry the traffic until lighthouse scales them to 16."
+  | list=dot "**Data**: the Aurora secondary is usually less than a second behind the writer."
+ready: node "Already in place" kicker="Before any failover" at 728,624 192xauto
+  | list=dot "Aurora Global Database secondary, following the writer."
+  | list=dot "**ferry-uploads** copied by S3 cross-region replication."
+  | list=dot "An ALB and 2 warm tasks."
+  | list=dot "A ferry-search domain, with an empty index."

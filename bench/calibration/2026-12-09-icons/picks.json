@@ -1,0 +1,104 @@
+{
+  "runs": [
+    "2026-12-08-baseline",
+    "2026-12-09-icons"
+  ],
+  "picks": [
+    {
+      "key": "cache-options#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-icons",
+      "side": "left",
+      "better": "2026-12-08-baseline",
+      "why": "the layout is better"
+    },
+    {
+      "key": "checkout-flow#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-icons",
+      "side": "right",
+      "better": "2026-12-09-icons",
+      "why": "less clutter"
+    },
+    {
+      "key": "ci-pipeline#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-icons",
+      "side": "right",
+      "better": "2026-12-09-icons",
+      "why": ""
+    },
+    {
+      "key": "data-model#1",
+      "left": "2026-12-09-icons",
+      "right": "2026-12-08-baseline",
+      "side": "same",
+      "better": "same",
+      "why": ""
+    },
+    {
+      "key": "incident-process#1",
+      "left": "2026-12-09-icons",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-icons",
+      "why": "icons really help to anchor the user"
+    },
+    {
+      "key": "login-sequence#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-icons",
+      "side": "same",
+      "better": "same",
+      "why": ""
+    },
+    {
+      "key": "migration-plan#1",
+      "left": "2026-12-09-icons",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-icons",
+      "why": ""
+    },
+    {
+      "key": "multi-region#1",
+      "left": "2026-12-09-icons",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-icons",
+      "why": ""
+    },
+    {
+      "key": "order-states#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-icons",
+      "side": "right",
+      "better": "2026-12-09-icons",
+      "why": ""
+    },
+    {
+      "key": "rag-pipeline#1",
+      "left": "2026-12-09-icons",
+      "right": "2026-12-08-baseline",
+      "side": "left",
+      "better": "2026-12-09-icons",
+      "why": ""
+    },
+    {
+      "key": "repo-architecture#1",
+      "left": "2026-12-09-icons",
+      "right": "2026-12-08-baseline",
+      "side": "same",
+      "better": "same",
+      "why": ""
+    },
+    {
+      "key": "webhook-retries#1",
+      "left": "2026-12-08-baseline",
+      "right": "2026-12-09-icons",
+      "side": "right",
+      "better": "2026-12-09-icons",
+      "why": ""
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+// The release workflow in .github/workflows/release.yml, job by job.
+text "CI pipeline · release.yml" at 40,28 style=eyebrow
+title: text "From push to production" at 40,64 style=h1
+text "Every push and pull request is checked; only main and release/* go on to staging, then production" at 40,90 style=dek
+
+start: terminal "push or pull request" at 380,112 200x40 icon=git-branch
+
+verify: zone "Verify · every push and pull request" at 40,176 880x328 title.align=left title.caps=1
+tidy:  step "tidy" sub="npm run lint · typecheck" at 360,216 240x64 icon=broom
+prove: step "prove" sub="npm test on node-20 · node-22 · bun-1" at 80,320 320x64 icon=test-tube
+pack:  step "pack" sub="npm run build → site-dist" at 560,320 240x64 icon=package
+walk:  step "walkthrough" sub="playwright e2e on site-dist" at 560,416 240x64 icon=browser
+
+note1: text "Matrix: one run per runtime,\nall three must pass" at 264,428 width=260 style=note
+
+merge: ellipse at 474,528 12x12 fill=ink
+
+gate: decision "main or\nrelease/*?" at 380,564 200x96
+
+stop: terminal "stop after checks" sub="PRs and other branches" at 712,588 200x48
+
+release: zone "Release · main and release/* only" at 40,700 880x128 title.align=right title.caps=1
+canary:  step "canary" sub="wrangler → staging" at 64,740 184x64 icon=bird
+probe:   step "probe" sub="healthz + smoke tests" at 272,740 184x64 icon=heartbeat
+approve: security "approval" sub="harbormasters team" at 480,740 184x64 icon=user-check
+ship:    terminal-focal "ship" sub="wrangler → production" at 704,740 192x64 icon=rocket
+
+start -> tidy
+tidy.bottom@0.25 -> prove.top
+tidy.bottom@0.75 -> pack.top
+pack -> walk
+prove.bottom -- merge.left via=240,534
+walk.bottom -- merge.right via=680,534
+merge -> gate
+gate.right -> stop "NO"
+gate.left -> canary.top "YES"
+canary -> probe
+probe -> approve
+approve -> ship style=primary
+
+legend at 40,852 title="Reading the diagram" step="A job in release.yml" decision="The branch condition on canary" security="Protected environment: needs reviewers" terminal-focal="Production deploy" primary="The step that reaches users"
+
+c1: node "The path to production" kicker="Main and release/* only" at 40,932 480xauto
+  | list=num list.color=accent "**tidy** lints and type-checks, then **prove** and **pack** run side by side."
+  | list=num list.color=accent "**pack** builds the site once and uploads it as the **site-dist** artifact; **walkthrough** runs the e2e suite against it."
+  | list=num list.color=accent "When both **prove** and **walkthrough** pass, **canary** deploys site-dist to staging, stg.pelican.dev."
+  | list=num list.color=accent "**probe** checks /healthz and runs the smoke tests against staging."
+  | list=num list.color=accent "The production environment waits for a reviewer from the **harbormasters** team, then **ship** deploys the same site-dist."
+c2: node "Worth knowing" kicker="Details from the workflow" at 536,932 384xauto
+  | list=dot "Pull requests and other branches run the verify jobs only; canary's `if` skips the rest."
+  | list=dot "canary and ship never rebuild: they deploy the artifact that walkthrough tested."
+  | list=dot "A failed **probe** stops the release before any reviewer is asked to approve production."
+
+text "Source: .github/workflows/release.yml · 7 jobs · deploys with wrangler" at 40,1104 style=small color=muted

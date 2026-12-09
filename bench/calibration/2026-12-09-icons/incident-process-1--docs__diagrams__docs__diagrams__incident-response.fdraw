@@ -1,0 +1,67 @@
+// Incident response: who does what. Source: docs/incidents.md
+
+text "On-call process" at 40,44 style=eyebrow
+title: text "Incident response, by role" at 40,76 style=h1
+text "From the first page to the postmortem review: who acts at each step." at 40,100 style=dek
+
+// ── Lanes ───────────────────────────────────────────
+40,120 -- 920,120 style=rule
+40,208 -- 920,208 style=rule
+40,392 -- 920,392 style=rule
+40,480 -- 920,480 style=rule
+40,568 -- 920,568 style=rule
+40,656 -- 920,656 style=rule
+40,744 -- 920,744 style=rule
+160,120 -- 160,744 style=rule
+
+lk: icon "Klaxon" at 88,140 icon=bell
+lp: icon "Primary on-call" at 88,272 icon=user
+text "or the lead's pick" at 100,328 style=small anchor=middle size=7.5
+ll: icon "Team lead" at 88,412 icon=user-gear
+lic: icon "Incident commander" at 88,500 icon=user-focus
+text "weekly rotation" at 100,556 style=small anchor=middle size=7.5
+ls: icon "Scribe" at 88,588 icon=note-pencil
+text "named by the IC" at 100,644 style=small anchor=middle size=7.5
+lc: icon "Reliability council" at 88,676 icon=users-three
+
+// ── Steps ───────────────────────────────────────────
+klaxon: node "Alert fires" sub="pages the primary" at 184,136 144x56
+triage: decision "Triage and\nset severity" at 400,224 160x72
+ticket: terminal "TRIAGE-B ticket" sub="working hours · no IC" at 640,236 160x48
+declare: node "Declare incident" sub="in #inc" at 400,328 160x48
+postmortem: node "Write postmortem" sub="≤ 3 business days" at 760,328 144x48
+lead: node "Take it or hand off" sub="to someone on the team" at 184,412 160x48
+ic: focal "Take command" sub="run call · assign · resolve" at 400,500 160x48
+scribe: node "Keep the timeline" sub="status page every 20 min" at 400,588 160x48
+council: node "Review, own follow-ups" sub="Thursday meeting" at 744,676 176x48
+
+// ── Flow ────────────────────────────────────────────
+klaxon.right -> triage.top "acked ≤ 4 min"
+noack: klaxon.bottom@216 -> lead.top@216 "no ack" style=return
+lead.right -> triage.left "takes / assigns" via=364,436;364,260
+triage.right -> ticket.left "SEV3"
+triage.bottom -> declare.top "SEV1 · SEV2" style=primary
+declare.bottom -> ic.top
+ic.bottom -> scribe.top "names" lpos=508,562
+ic.right -> postmortem.bottom@0.3 "resolved"
+postmortem.bottom@868 -> council.top@868 "reviewed" lside=left
+
+legend at 40,768 title="Reading the diagram" node="Step" focal="Who runs a declared incident" terminal="Ends outside the incident process" decision="Choice" primary="Declared incident path" like.noack="Escalation when the page is not acked"
+
+// ── Summary cards ───────────────────────────────────
+who: node "Who does what" kicker="Roles" at 40,840 508xauto
+  | list=dot "**Klaxon** pages the primary, and the team lead if there is no acknowledgement within 4 minutes. There is no secondary on-call."
+  | list=dot "**Primary on-call** (or whoever the lead hands it to) triages, sets the severity, opens the ticket or declares the incident, and writes the postmortem if they fixed it."
+  | list=dot "**Team lead** takes an unacknowledged page or hands it to someone on the team."
+  | list=dot list.color=accent "**Incident commander** runs the call, assigns work, names the scribe and decides when it is resolved."
+  | list=dot "**Scribe** keeps the timeline and updates the status page."
+  | list=dot "**Reliability council** reviews every SEV1 and SEV2 postmortem and owns the follow-up actions."
+clocks: node "The clocks" kicker="Deadlines" at 564,840 356xauto
+  | "Acknowledge a page" "4 min"
+  | "Status page update" "every 20 min"
+  | "Postmortem written" "3 business days"
+  | "Council review" "Thursday"
+  | ---
+  | style=small "SEV3 has no clock here: it is fixed in working hours."
+
+text "Source: docs/incidents.md" at 40,1028 style=small color=muted

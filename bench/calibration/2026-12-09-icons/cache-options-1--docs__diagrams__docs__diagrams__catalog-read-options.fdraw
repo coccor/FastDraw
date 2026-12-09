@@ -1,0 +1,73 @@
+// Faster product reads: Option A (cache) vs Option B (command log + two read stores)
+// Source: docs/catalog-read-options.md
+
+text "Catalog · faster product reads" at 40,40 style=eyebrow
+title: text "Two ways to get product reads under 100 ms" at 40,72 style=h1
+text "Today every read runs the price, stock and translation joins in catalog-db: p95 is 900 ms." at 40,100 style=dek
+
+// ── Option A ─────────────────────────────────────────────
+zoneA: zone "Option A · a cache in front of the database" at 40,124 880x216 title.align=left title.caps=1
+
+a_readers: external "Product reads" icon=users at 56,156 152x64
+a_office:  external "Back office" sub="writes" icon=admin at 56,252 152x64
+a_api:     node "catalog-api" icon=api at 288,156 152x160
+a_cache:   focal "hotshelf" sub="Redis · TTL 45 min" icon=cache kicker="New" at 520,156 152x64
+a_db:      store "catalog-db" sub="Postgres" icon=database at 520,252 152x64
+a_cron:    node "Nightly flush" sub="cron · 03:00" icon=clock at 752,156 160x64
+
+a_readers -> a_api.left@188 "reads"
+a_office -> a_api.left@284 "writes"
+a_api.right@188 <-> a_cache "get · set"
+a_api.right@284 -> a_db "miss, write"
+a_cron -> a_cache "flush"
+
+a_note: text "Writes never touch hotshelf: a read can be 45 min old." at 752,264 width=152 style=note
+a_note_leader: 752,272 -> a_cache.right@208 style=leader
+
+// ── Option B ─────────────────────────────────────────────
+zoneB: zone "Option B · commands through a log, two read stores" at 40,364 880x312 title.align=left title.caps=1
+
+b_readers: external "Product reads" icon=users at 56,396 152x64
+b_office:  external "Back office" sub="writes" icon=admin at 56,492 152x64
+b_api:     node "catalog-api" icon=api at 288,396 152x160
+b_view:    focal "shelfview" sub="Elasticsearch" icon=search kicker="New" at 752,396 160x64
+b_topic:   store "Command log" sub="Kafka" icon=queue kicker="New" at 520,492 152x64
+b_proj:    node "shelf-projector" icon=service kicker="New" at 752,492 160x64
+b_db:      store "catalog-db" sub="Postgres" icon=database at 752,588 160x64
+
+b_readers -> b_api.left@428 "reads"
+b_office -> b_api.left@524 "writes"
+b_api.right@428 -> b_view "reads only"
+b_api.right@524 -> b_topic "commands"
+b_topic -> b_proj "consume"
+b_proj -> b_view "upsert doc"
+b_proj -> b_db "apply"
+
+b_note: text "A write shows up in reads about a second later." at 564,628 width=168 style=note
+b_note_leader: 552,612 -> b_topic.bottom style=leader
+
+// ── Legend ───────────────────────────────────────────────
+legend at 40,700 title="Reading the diagram" external="Outside catalog-api" node="Service or job" focal="Serves the fast reads" store="Holds data"
+
+// ── Side by side ─────────────────────────────────────────
+cmp: matrix "Side by side" at 40,776
+  |= "" "A · cache" "B · log + two read stores"
+  | "Reads come from" "hotshelf, else catalog-db" "shelfview only"
+  | "Slow path left" "every miss runs the 900 ms joins" "none: reads never hit catalog-db" fill.2=accent/0.08
+  | "Freshness" "up to 45 min stale" "about 1 s behind" fill.2=accent/0.08
+  | "Write path" "unchanged: catalog-api → catalog-db" "command on catalog.commands → shelf-projector"
+  | "New components" "1 · hotshelf" "3 · topic, projector, shelfview"
+  | "Effort" "about 1 week" "about 6 weeks" fill.3=accent/0.08
+  | "Also gives us" "—" "product search"
+
+pickA: node "Pick A if stale reads are acceptable" kicker="Option A" at 40,1024 468xauto
+  | list=dot "A product can show a price, stock level or translation up to **45 minutes** old, because writes never update or evict **hotshelf**."
+  | list=dot "Cache misses still pay the full **900 ms**, and the 03:00 flush empties the cache, so the first reads each morning all miss."
+  | list=dot "Smallest change: one Redis and a cron job, about a week."
+
+pickB: node "Pick B if reads must follow writes" kicker="Option B" at 524,1024 396xauto
+  | list=dot "Reads never touch the joins, and a write is visible in about **a second**."
+  | list=dot "Costs three new components and about **six weeks**, and every write path in **catalog-api** changes to a command."
+  | list=dot "Product search comes with **shelfview**."
+
+text "Source: docs/catalog-read-options.md · effort and freshness figures as stated there; the slow-miss and morning-flush points follow from them." at 40,1180 style=small color=muted

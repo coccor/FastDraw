@@ -1,0 +1,74 @@
+// Order lifecycle, drawn from src/orders/lifecycle.ts (transitions[], final[]).
+
+text "Orders · src/orders/lifecycle.ts" at 40,44 style=eyebrow
+title: text "Order lifecycle" at 40,76 style=h1
+text "Every state an order can be in, and the event that moves it on. Any move not drawn here is refused by transition()." at 40,102 style=dek
+
+// Bands
+wait:  zone "Wait / recovery" at 40,124 1200x144 title.caps=1
+rail:  zone "Primary phases" at 40,300 1200x144 title.caps=1
+final: zone "Terminal outcomes · final[]" at 40,476 1200x144 title.caps=1
+
+// Start
+start: ellipse at 100,198 12x12 fill=ink
+
+// Primary rail
+draft:     node "Draft" sub="draft" icon=pencil-simple icon.pos=top at 56,332 100x96
+awaiting:  node "Awaiting\npayment" sub="awaiting_payment" icon=hourglass icon.pos=top at 264,332 100x96
+paid:      node "Paid" sub="paid" icon=credit-card icon.pos=top at 472,332 100x96
+packing:   node "Packing" sub="packing" icon=package icon.pos=top at 680,332 100x96
+shipped:   node "Shipped" sub="shipped" icon=truck icon.pos=top at 888,332 100x96
+delivered: focal "Delivered" sub="delivered" icon=check-circle icon.pos=top at 1104,332 100x96
+
+// Wait / recovery
+failed:  optional "Payment\nfailed" sub="payment_failed" icon=warning icon.pos=top at 264,156 100x96
+returnr: optional "Return\nrequested" sub="return_requested" icon=arrow-u-up-left icon.pos=top at 1104,156 100x96
+
+// Terminal outcomes
+cancelled:  node "Cancelled" sub="cancelled" tag.tr="FINAL" icon=x-circle icon.pos=top fill=ink/0.05 stroke=muted at 232,508 164x96
+writtenoff: node "Written off" sub="written_off" tag.tr="FINAL" icon=receipt-x icon.pos=top fill=ink/0.05 stroke=muted at 888,508 100x96
+refunded:   node "Refunded" sub="refunded" tag.tr="FINAL" icon=receipt icon.pos=top fill=ink/0.05 stroke=muted at 1104,508 100x96
+
+// The happy path along the rail
+start -> draft.top
+draft -> awaiting "submit"
+awaiting -> paid "payment_ok" lpos=408,370
+paid -> packing "pick"
+packing -> shipped "hand_to_carrier"
+shipped -> delivered "carrier_delivered"
+
+// Payment recovery
+awaiting.top@0.33 -> failed.bottom@0.33 "payment_error" lside=left
+retry: failed.bottom@0.67 -> awaiting.top@0.67 "retry_payment" style=return
+failed.right@204 -> cancelled.right@528 "give_up" via=452,204;452,528 hop=1 lpos=488,288
+payrule: text "A payment gets four attempts. retry_payment is refused once attempts reach 4, and give_up then cancels the order automatically." at 520,184 width=320 style=note
+512,180 -> failed.right@180 style=leader route=straight
+
+// Cancellation
+draft.bottom -> cancelled.left "customer_cancel" via=106,556 lpos=170,548
+awaiting.bottom -> cancelled.top@314 "customer_cancel"
+packing.bottom -> cancelled.right@576 "customer_cancel · payment voided, not refunded" via=730,576
+
+// After shipping
+shipped.bottom -> writtenoff.top "carrier_lost · insurance pays"
+delivered.top -> returnr.bottom "request_return · within 45 days" lside=left
+returnr.right@204 -> refunded.right@556 "return_received" via=1224,204;1224,556 lpos=1170,466
+
+// Legend
+legend at 40,644 title="Reading the diagram" node="Phase on the main path" optional="Waiting on the customer or a retry" focal="Where a good order ends up" like.cancelled="Final state, listed in final[]" arrow="Transition: event · guard or effect" like.retry="Retry, back to an earlier phase"
+
+// Summary cards
+rules: node "How transition() decides" kicker="The rules in code" at 40,724 640xauto
+  | list=num list.color=accent "It looks up the order's current state and the event in **transitions**. No match means it throws {muted:cannot <event> an order that is <state>}."
+  | list=num list.color=accent "**retry_payment** is also refused once attempts reach **MAX_PAYMENT_ATTEMPTS** (4), with {muted:no attempts left}."
+  | list=num list.color=accent "Otherwise it returns the new state. The caller stores it; transition() changes nothing itself."
+  | ---
+  | style=code "MAX_PAYMENT_ATTEMPTS = 4 · RETURN_WINDOW_DAYS = 45"
+
+gaps: node "Worth knowing" kicker="What follows from the table" at 696,724 544xauto
+  | list=dot "A **paid** order cannot be cancelled until it is picked: **customer_cancel** works in draft, awaiting payment and packing only."
+  | list=dot "Cancelling while packing voids the payment. Money is only refunded through a return."
+  | list=dot "**Delivered** is not in final[]. An order that is never returned stays delivered."
+  | list=dot "A lost parcel is written off, not refunded: the carrier's insurance pays."
+
+text "Source: src/orders/lifecycle.ts · transitions[] (14 moves), final[] (cancelled, refunded, written_off)" at 40,884 style=small color=muted
