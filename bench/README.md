@@ -38,7 +38,7 @@ A run copies the plugin and reads the prompts once, when it starts, so editing t
 
 ## Known limits
 
-Found by review rounds 58–61 and left as they are, each Low; the line after each says what reopens it.
+Found by review rounds 58–63 and left as they are, each Low; the line after each says what reopens it.
 
 - How a session error counts rests on Claude Code's `errors[]`, which no saved run has shown yet: a reply past the output limit anywhere in it counts against the skill, so one followed by an API failure would too. *Reopens when* a saved run has an error result: settle the rule on its real shape.
 - An error in the benchmark's own file writes during a case (a full disk) scores that case zero instead of leaving it out. *Reopens when* it happens once.
@@ -47,6 +47,16 @@ Found by review rounds 58–61 and left as they are, each Low; the line after ea
 - `--blind` removes its folder without `removeTree`.
 - On macOS the temporary folder is reached through a link (`/var` → `/private/var`), and the saved sessions may be named by the resolved path, which the cleanup and the denials do not use. *Reopens when* someone runs it on a Mac.
 - A diagram whose look is a web address the person has opened before scores zero ("outside the workspace"), because the check finds the person's cached copy. *Reopens when* an agent under test writes a web look.
+
+- Round 63, each needing an unusual setup or an agent doing what no diagram asks for; reopen any when it happens once:
+  - Claude Code updating itself during a long run: later cases run the new version, `results.json` records the old one.
+  - A render that hangs has no timeout of its own, and stopping the run with Ctrl-C keeps no scores (`results.json` is written at the end).
+  - Two runs from two checkouts at once: the lock is per checkout. A worktree made during a run is not in that run's denials.
+  - A secret the agent reads from a file (a shell rc file) is saved as read: only environment values are blanked. `~/.config/.wrangler` and the shared `/tmp/claude-<uid>/` are not denied by name.
+  - A retried rate-limit line in stderr can mark a timeout or an output overflow as a usage limit.
+  - A skill's front-matter `hooks:` is found only in a file with `\n` line endings and an unquoted key.
+  - The recorded environment hash covers a list of variables, not every one passed on.
+  - Whether the agent could widen its own permissions by writing `.claude/settings.json` in its workspace mid-session is unverified.
 
 ## Grading for calibration
 
