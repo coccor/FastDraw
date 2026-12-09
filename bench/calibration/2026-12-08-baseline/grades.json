@@ -1,0 +1,353 @@
+{
+  "run": "2026-12-08-baseline",
+  "grades": [
+    {
+      "key": "cache-options#1",
+      "files": [
+        "docs__diagrams__catalog-read-options.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": "The title and subtitle shouldn't cover the corner cases."
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": "What grabs the attention first is the 2 panels which is correct because it is a comparison. The pink boxes highlight the main system that improves the latency, which is again good."
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": "nothing is wrong with that. The freshness appears in different parts so that is good and also the new shows us what we introduce."
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "checkout-flow#1",
+      "files": [
+        "docs__diagrams__checkout-flow.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "disagree",
+          "why": "The title is good, but the subtitles follow the same AI slob for every diagram. Not sure how to put it but it is the same pattern / style"
+        },
+        "mechanism": {
+          "reviewer": "fail",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "fail",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": "not really, the box is ok that big because it allows the other boxes to align properly and not have crazy arrows."
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "ci-pipeline#1",
+      "files": [
+        "docs__diagrams__release-pipeline.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "fail",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": "It's ok to be explicit. Having more text allows the user to better read the diagram."
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "data-model#1",
+      "files": [
+        "docs__diagrams__data-model.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": null,
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "agree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "incident-process#1",
+      "files": [
+        "docs__diagrams__incident-response.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "login-sequence#1",
+      "files": [
+        "docs__diagrams__sign-in-sequence.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "agree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "migration-plan#1",
+      "files": [
+        "docs__diagrams__accounts-migration.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": "I strongly disagree, the icons give a great balance and visual anchors to the users. We should use this in the other diagrams too when possible."
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "multi-region#1",
+      "files": [
+        "docs__diagrams__ferry-regions.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "fail",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "order-states#1",
+      "files": [
+        "docs__diagrams__order-lifecycle.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "rag-pipeline#1",
+      "files": [
+        "docs__diagrams__askdocs.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "repo-architecture#1",
+      "files": [
+        "docs__diagrams__architecture.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "fail",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    },
+    {
+      "key": "webhook-retries#1",
+      "files": [
+        "docs__diagrams__webhook-delivery.fdraw"
+      ],
+      "verdicts": {
+        "claim": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "mechanism": {
+          "reviewer": "pass",
+          "person": "agree",
+          "why": ""
+        },
+        "focus": {
+          "reviewer": "pass",
+          "person": null,
+          "why": ""
+        },
+        "economy": {
+          "reviewer": "fail",
+          "person": "disagree",
+          "why": ""
+        }
+      },
+      "missed": ""
+    }
+  ]
+}

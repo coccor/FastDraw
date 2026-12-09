@@ -1,0 +1,63 @@
+// Signing in to Atlas: OIDC authorization code + PKCE, from docs/login.md
+
+text "Atlas · Authentication" at 40,44 style=eyebrow
+title: text "Signing in to Atlas" at 40,76 style=h1
+text "OIDC code flow with PKCE. The browser carries only a one-time code and a cookie." at 40,100 style=dek
+
+// ── Actors ───────────────────────────────────────────────
+browser:  node "Browser" sub="atlas-web" icon=browser at 40,124
+gate:     node "gatehouse" sub="edge worker" icon=gateway at 224,124
+bff:      focal "atlas-bff" sub="BFF · holds tokens" icon=server at 408,124
+satchel:  store "satchel" sub="session store" icon=database at 592,124
+keyrock:  external "Keyrock" sub="OpenID Connect" icon=key at 776,124
+
+// ── Lifelines ────────────────────────────────────────────
+life_b: 112,188 -- 112,780 style=lifeline layer=back
+life_g: 296,188 -- 296,780 style=lifeline layer=back
+life_f: 480,188 -- 480,780 style=lifeline layer=back
+life_s: 664,188 -- 664,780 style=lifeline layer=back
+life_k: 848,188 -- 848,780 style=lifeline layer=back
+
+// ── Activation bars ──────────────────────────────────────
+bar_f1: bar at 476,220 8x96
+bar_k1: bar at 844,340 8x56
+bar_g:  bar at 292,420 8x336
+bar_f2: bar at 476,500 8x216
+bar_k2: bar at 844,580 8x56
+
+// ── Messages (step numbers follow docs/login.md) ─────────
+m1:  112,228 -> 476,228 "1 · GET /login" style=link label.caps=0 lpos=204,218
+m2:  484,268 -> 664,268 "2 · save verifier" label.caps=0
+m3:  476,308 -> 112,308 "302 → /authorize" style=return label.caps=0 lpos=204,298
+m4:  112,348 -> 844,348 "3 · /authorize + PKCE" style=link label.caps=0 lpos=204,338
+m5:  844,388 -> 112,388 "4 · 302 code + state" style=return label.caps=0 lpos=756,378
+m6:  112,428 -> 292,428 "/oidc/return" style=link label.caps=0
+m7:  300,468 -> 664,468 "5 · state exists?" label.caps=0 lpos=388,458
+m8:  300,508 -> 476,508 "/complete" label.caps=0
+m9:  484,548 -> 664,548 "6 · take verifier" label.caps=0
+m10: 484,588 -> 844,588 "/token + verifier" style=link label.caps=0 lpos=572,578
+m11: 844,628 -> 484,628 "access 7m · refresh 9d" style=return label.caps=0 lpos=756,618
+m12: 484,668 -> 664,668 "7 · store tokens" label.caps=0
+m13: 476,708 -> 300,708 "session id" style=return label.caps=0
+m14: 292,748 -> 112,748 "Set-Cookie hx_ticket" style=primary label.caps=0
+
+// ── Legend ───────────────────────────────────────────────
+legend at 40,804 title="Reading the diagram" focal="Holds the tokens" store="Session store" external="Identity provider" link="Request from the browser or to Keyrock" return="Redirect or response" primary="The sign-in result"
+
+// ── Summary cards ────────────────────────────────────────
+steps: node "Signing in, step by step" kicker="The path in docs/login.md" at 40,872 512xauto
+  | list=num list.color=accent "The person clicks *Sign in*; **atlas-web** sends the browser to `atlas-bff /login`."
+  | list=num list.color=accent "**atlas-bff** makes a random `code_verifier` and `state`, keeps the verifier in **satchel** under the state, and redirects to `Keyrock /authorize` with the SHA-256 `code_challenge`."
+  | list=num list.color=accent "The person signs in at **Keyrock** with password and passkey."
+  | list=num list.color=accent "Keyrock redirects to **gatehouse** at `/oidc/return` with a one-time `code` and the `state`."
+  | list=num list.color=accent "gatehouse checks the `state` exists in satchel, then calls `atlas-bff /complete`."
+  | list=num list.color=accent "atlas-bff takes the verifier and calls `Keyrock /token`; it gets an access token (7 min) and a refresh token (9 days)."
+  | list=num list.color=accent "atlas-bff stores both under a new session and returns its id; gatehouse sets the `hx_ticket` cookie and redirects to atlas-web."
+after: node "After sign-in" kicker="Every request from then on" at 568,872 352xauto
+  | list=dot "**atlas-web** calls **atlas-bff** with the `hx_ticket` cookie (HttpOnly, SameSite=Strict)."
+  | list=dot "atlas-bff looks the session up in **satchel**, attaches the access token and calls **atlas-api**."
+  | list=dot "When the access token has expired, atlas-bff first uses the refresh token at `Keyrock /token`."
+  | ---
+  | style=code "Tokens never reach the browser."
+
+text "Source: docs/login.md" at 40,1100 style=small color=muted

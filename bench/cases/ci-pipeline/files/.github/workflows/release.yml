@@ -1,0 +1,64 @@
+name: release
+on:
+  push:
+  pull_request:
+
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci && npm run lint && npm run typecheck
+
+  prove:
+    needs: tidy
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        runtime: [node-20, node-22, bun-1]
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/setup-runtime ${{ matrix.runtime }} && npm test
+
+  pack:
+    needs: tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci && npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: site-dist, path: dist }
+
+  walkthrough:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: site-dist, path: dist }
+      - run: npx playwright install --with-deps && npm run e2e
+
+  canary:
+    needs: [prove, walkthrough]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
+    runs-on: ubuntu-latest
+    environment: staging          # https://stg.pelican.dev
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: site-dist, path: dist }
+      - run: npx wrangler deploy --env staging
+
+  probe:
+    needs: canary
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail https://stg.pelican.dev/healthz && npx playwright test smoke/ --base-url https://stg.pelican.dev
+
+  ship:
+    needs: probe
+    runs-on: ubuntu-latest
+    environment: production       # required reviewers: the harbormasters team
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: site-dist, path: dist }
+      - run: npx wrangler deploy --env production

@@ -1,0 +1,68 @@
+// Faster product reads: Option A (cache) vs Option B (command log + read store).
+// Source: docs/catalog-read-options.md. Today's components keep the same place in both panels.
+
+text "Catalog · design decision" at 40,44 style=eyebrow
+title: text "Faster product reads: two options" at 40,80 style=h1
+text "Same start, same goal: product reads from catalog-api go from a 900 ms p95 to under 100 ms." at 40,108 style=dek
+
+// ── Option A ────────────────────────────────────────────────
+zoneA: zone "Option A · a cache in front of the database" at 40,136 584x464 title.align=left title.caps=1
+
+a_reads: external "Product reads" sub="p95 900 ms today" tag="EXT" at 64,184
+a_bo:    external "Back office" sub="product edits" tag="EXT" at 64,312
+a_api:   node "catalog-api" sub="cache-aside" tag="API" at 264,248
+a_hot:   focal "hotshelf" sub="Redis · TTL 45 min" tag="KV" tag.tr="NEW" at 456,184
+a_cron:  optional "Nightly flush" sub="cron · 03:00" tag="JOB" tag.tr="NEW" at 456,376
+a_db:    store "catalog-db" sub="Postgres" tag="DB" at 456,504
+
+a_reads -> a_api.left@0.3 "READ"
+a_bo -> a_api.left@0.7 "WRITE"
+a_api.top -> a_hot.left "GET · SET"
+a_api.bottom -> a_db.left "MISS · WRITE"
+a_cron.top -> a_hot.bottom "FLUSH ALL"
+
+a_note: text "An edit reaches readers only when the 45-min TTL runs out." at 64,444 width=168 style=note
+136,424 -> a_bo.bottom style=leader
+
+// ── Option B ────────────────────────────────────────────────
+zoneB: zone "Option B · commands through a log, two read stores" at 656,136 584x464 title.align=left title.caps=1
+
+b_reads: external "Product reads" sub="p95 900 ms today" tag="EXT" at 680,184
+b_bo:    external "Back office" sub="product edits" tag="EXT" at 680,312
+b_api:   node "catalog-api" sub="reads shelfview only" tag="API" at 880,248
+b_shelf: focal "shelfview" sub="Elasticsearch" tag="DOC" tag.tr="NEW" at 1072,184
+b_log:   node "catalog.commands" sub="Kafka topic" tag="LOG" tag.tr="NEW" at 880,376
+b_proj:  node "shelf-projector" sub="applies in order" tag="SVC" tag.tr="NEW" at 1072,376
+b_db:    store "catalog-db" sub="Postgres · record" tag="DB" at 1072,504
+
+b_reads -> b_api.left@0.3 "READ"
+b_bo -> b_api.left@0.7 "WRITE"
+b_api.top -> b_shelf.left "READ DOC"
+b_api.bottom -> b_log.top "COMMAND"
+b_log.right -> b_proj.left
+b_proj.top -> b_shelf.bottom "UPSERT DOC"
+b_proj.bottom -> b_db.top "APPLY"
+
+b_note: text "An edit reaches readers about a second later, through the log." at 680,444 width=168 style=note
+752,424 -> b_bo.bottom style=leader
+
+legend at 40,624 title="Reading the diagram" external="Caller" node="Service or topic" focal="The new read store" store="System of record" optional="Scheduled job"
+
+// ── Head to head ────────────────────────────────────────────
+cmp: table "Head to head" at 40,704 align=center grid=1 title.align=left
+  |= "" "Option A · hotshelf cache" "Option B · log + shelfview"
+  | "Read p95" "Hits are fast; every miss still pays the 900 ms join" "Every read is one denormalised document"
+  | "Freshness" "Up to 45 min stale; emptied nightly at 03:00" "About 1 s behind each write"
+  | "Write path" "Unchanged: catalog-api → catalog-db" "catalog-api → catalog.commands → shelf-projector"
+  | "New components" "1 · hotshelf" "3 · topic, shelf-projector, shelfview"
+  | "Effort" "About 1 week" "About 6 weeks"
+  | "Also gives us" "—" "Product search"
+
+check: node "Check before choosing" kicker="What the numbers hide" at 792,704 448xauto
+  | list=num list.color=accent "**Option A** gets p95 under 100 ms only if at least 95 % of reads hit **hotshelf**: every miss still costs about 900 ms."
+  | list=num list.color=accent "The 03:00 flush empties **hotshelf**, so the first reads of each day all miss."
+  | ---
+  | list=num "In **Option B**, catalog-api accepts a write before it is applied: the back office sees its own edit about a second later."
+  | list=num "**Option B** adds three things to run and watch: the topic, **shelf-projector** and **shelfview**."
+
+text "Source: docs/catalog-read-options.md · Today: back office → catalog-api → catalog-db, every read joins prices, stock and translations." at 40,936 style=small color=muted

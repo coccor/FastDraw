@@ -1,0 +1,82 @@
+// How a checkout request moves: browser -> edge-gw -> basket-api -> bus -> letterbox -> Postmark -> inbox.
+// Source: docs/checkout.md. One vertical spine; lookups left, calls out right, async work below the dashed line.
+
+eyebrow: text "Checkout · request flow" at 40,44 style=eyebrow
+title: text "How a checkout becomes a confirmation email" at 40,80 style=h1
+dek: text "One POST /checkout gets a 201 Created; the email follows from an event, after the answer." at 40,108 style=dek
+
+// ---- the request/async boundary
+40,560 -- 920,560 stroke=muted/0.6 dash=4,3 layer=back
+text "DURING THE REQUEST" at 40,548 style=eyebrow color=muted
+text "AFTER THE 201 · EACH CONSUMER ON ITS OWN" at 40,576 style=eyebrow color=muted
+
+// ---- names beside the spine (left side, where no line runs)
+text "Browser" at 404,152 style=h4 anchor=end
+text "POST /checkout" at 404,168 style=small anchor=end color=muted
+text "basket id · Idempotency-Key" at 404,182 style=small anchor=end color=muted
+text "Postmark" at 404,820 style=h4 anchor=end
+text "sends it" at 404,836 style=small anchor=end color=muted
+text "Confirmation email" at 396,912 style=h4 anchor=end color=accent
+text "in the customer's inbox" at 396,928 style=small anchor=end color=muted
+
+// ---- the spine
+browser: icon at 420,136 40x40 icon=browser
+gw: security "edge-gw" sub="Envoy" at 368,232 144x56
+api: node "basket-api" kicker="Does the work, in order" at 300,336 280xauto
+  | r3 list=num n=3 "Look up the key in **dedupe**"
+  | style=small "{muted:found → return the stored response, stop}"
+  | r4 list=num "Read the basket and prices"
+  | r5 list=num "Charge the card through **tillpoint**"
+  | style=small "{muted:declined → 402, nothing published}"
+  | r6 list=num "Write the order, save the response, publish"
+  | r7 list=num "Answer the browser: **201 Created** + order no."
+bus: store "bus" sub="NATS JetStream" icon=queue at 368,600 144x56
+letter: node "letterbox" sub="renders the email" at 368,696 144x56
+postmark: icon at 420,800 40x40 icon=paper-plane-tilt
+inbox: ellipse at 412,888 56x56 fill=accent/0.08 stroke=accent sw=1 icon=envelope-open icon.size=22 icon.color=accent
+
+main: browser -> gw sw=2.4
+gw -> api "2 · FORWARD" sw=2.4
+api -> bus "ORDER.PLACED" sw=2.4
+bus -> letter sw=2.4
+letter -> postmark sw=2.4
+postmark -> inbox style=primary sw=2.4
+
+// ---- side work: thin and pale
+authz: node "authz" sub="session cookie" at 600,232 128x56
+gw -> authz "1 · VALID?" stroke=muted/0.6 sw=1
+text "invalid → 401" at 664,308 style=small anchor=middle color=muted
+
+dedupe: icon at 252,376 24x24 icon=database stroke=muted
+basketdb: icon at 252,404 24x24 icon=database stroke=muted
+ordersdb: icon at 252,444 24x24 icon=database stroke=muted
+text "dedupe {muted:· Redis, 24 h TTL}" at 240,392 style=small anchor=end
+text "basket-db {muted:· Postgres}" at 240,420 style=small anchor=end
+text "orders-db {muted:· Postgres}" at 240,460 style=small anchor=end
+side: api.r3 -> dedupe stroke=muted/0.6 sw=1
+api.r4 -> basketdb stroke=muted/0.6 sw=1
+api.r6 -> ordersdb stroke=muted/0.6 sw=1
+
+till: node "tillpoint" sub="payments · gRPC" at 640,424 128x56
+adyen: icon "Adyen" at 824,432 40x40 icon=payment stroke=muted
+api.r5 -> till stroke=muted/0.6 sw=1
+till -> adyen stroke=muted/0.6 sw=1
+
+ledger: optional "ledger-sync" sub="posts the sale" at 640,600 128x56
+netsuite: icon "NetSuite" at 824,608 40x40 icon=bank stroke=muted
+async: bus -> ledger style=return
+ledger -> netsuite stroke=muted/0.6 sw=1
+
+legend at 40,976 title="Reading the diagram" like.main="The checkout path" like.side="Lookups and calls on the way" like.async="Event picked up later" security="Checks the session" dot.muted="Data store"
+
+// ---- cards: what the drawing cannot show
+twice: node "Never charged twice" kicker="Idempotency-Key" at 40,1040 456xauto
+  | list=dot "The browser sends an **Idempotency-Key** header with every checkout."
+  | list=dot "**basket-api** looks the key up in **dedupe** before anything else; if it is there, the stored response goes back and nothing is charged."
+  | list=dot "After a successful order the response is stored under the key for 24 hours, so a retry gets the same order number."
+early: node "Where a checkout stops early" kicker="Exits" at 512,1040 408xauto
+  | list=dot "**401** at edge-gw when authz rejects the session cookie."
+  | list=dot "The stored response when the key is already in dedupe."
+  | list=dot "**402** when tillpoint declines the card: no order, and nothing on the bus, so no email."
+
+text "Source: docs/checkout.md" at 40,1200 style=small color=muted

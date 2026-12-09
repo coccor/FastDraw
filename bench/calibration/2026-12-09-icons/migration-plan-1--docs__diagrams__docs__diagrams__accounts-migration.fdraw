@@ -1,0 +1,101 @@
+// Moving accounts from MySQL (legacy-db) to Postgres (core-db), phase by phase.
+// Source: docs/accounts-migration.md
+
+kick:  text "Migration plan · accounts" at 40,48 style=eyebrow
+title: text "Moving accounts from MySQL to Postgres" at 40,80 style=h1
+dek:   text "Five phases, each behind a flagpole flag. The grid shows where accounts-svc reads and writes in each one." at 40,108 style=dek
+
+// ── Phase numbers and guides
+n1: text "Phase 01" at 250,152 anchor=middle style=eyebrow
+n2: text "Phase 02" at 398,152 anchor=middle style=eyebrow
+n3: text "Phase 03" at 546,152 anchor=middle style=eyebrow
+n4: text "Phase 04" at 694,152 anchor=middle style=eyebrow color=accent
+n5: text "Phase 05" at 842,152 anchor=middle style=eyebrow
+250,160 -- 250,184 stroke=soft layer=back
+398,160 -- 398,184 stroke=soft layer=back
+546,160 -- 546,184 stroke=soft layer=back
+694,160 -- 694,184 stroke=accent layer=back
+842,160 -- 842,184 stroke=soft layer=back
+
+// ── Rail: one segment per phase, contiguous
+r1: rect at 176,196 148x48 radius=0 fill=ink/0.05 stroke=none layer=back
+r2: rect at 324,196 148x48 radius=0 fill=ink/0.09 stroke=none layer=back
+r3: rect at 472,196 148x48 radius=0 fill=ink/0.05 stroke=none layer=back
+r4: rect at 620,196 148x48 radius=0 fill=accent/0.08 stroke=none layer=back
+r5: rect at 768,196 148x48 radius=0 fill=ink/0.09 stroke=none layer=back
+620,196 -- 768,196 stroke=accent layer=back
+620,244 -- 768,244 stroke=accent layer=back
+
+// ── Medallions
+m1: ellipse at 214,184 72x72 fill=paper stroke=ink sw=1 icon=copy icon.size=24
+m2: ellipse at 362,184 72x72 fill=paper stroke=ink sw=1 icon=arrows-clockwise icon.size=24
+m3: ellipse at 510,184 72x72 fill=paper stroke=ink sw=1 icon=sliders-horizontal icon.size=24
+m4: ellipse at 658,184 72x72 fill=accent/0.08 stroke=accent sw=1 icon=pencil-simple icon.size=24 icon.color=accent
+m5: ellipse at 806,184 72x72 fill=paper stroke=ink sw=1 icon=archive icon.size=24
+
+// ── Phase titles and one-line descriptions
+t1: text "Snapshot" at 250,288 anchor=middle style=h3
+t2: text "Change capture" at 398,288 anchor=middle style=h3
+t3: text "Reads move" at 546,288 anchor=middle style=h3
+t4: text "Writes move" at 694,288 anchor=middle style=h3 color=accent
+t5: text "Cleanup" at 842,288 anchor=middle style=h3
+d1: text "bulkhead copies the whole table once" at 180,308 width=140 align=center style=small color=muted
+d2: text "ripple replays the binlog, seconds behind" at 328,308 width=140 align=center style=small color=muted
+d3: text "tenants move 10 → 50 → 100%, a week apart" at 476,308 width=140 align=center style=small color=muted
+d4: text "flag can turn back for 21 days, nothing lost" at 624,308 width=140 align=center style=small color=muted
+d5: text "table read-only, archived, then dropped" at 772,308 width=140 align=center style=small color=muted
+
+// ── Grid: where accounts live in each phase
+gh: text "Where accounts-svc reads and writes {muted:· bold is core-db}" at 40,376 style=h4
+b1: rect at 40,388 876x36 radius=0 fill=ink/0.03 stroke=none layer=back
+b3: rect at 40,460 876x36 radius=0 fill=ink/0.03 stroke=none layer=back
+c4: rect at 620,388 148x144 radius=0 fill=accent/0.06 stroke=none layer=back
+40,532 -- 916,532 style=rule
+
+l1: text "Reads from" at 48,410 style=eyebrow
+l2: text "Writes to" at 48,446 style=eyebrow
+l3: text "ripple copies" at 48,482 style=eyebrow
+l4: text "Legacy table" at 48,518 style=eyebrow
+
+a1: text "{muted:legacy-db}" at 250,410 anchor=middle size=11
+a2: text "{muted:legacy-db}" at 398,410 anchor=middle size=11
+a3: text "**core-db** {muted:10 → 100%}" at 546,410 anchor=middle size=11
+a4: text "**core-db**" at 694,410 anchor=middle size=11
+a5: text "**core-db**" at 842,410 anchor=middle size=11
+
+w1: text "{muted:legacy-db}" at 250,446 anchor=middle size=11
+w2: text "{muted:legacy-db}" at 398,446 anchor=middle size=11
+w3: text "{muted:legacy-db}" at 546,446 anchor=middle size=11
+w4: text "{accent:**core-db**}" at 694,446 anchor=middle size=11
+w5: text "**core-db**" at 842,446 anchor=middle size=11
+
+p1: text "{muted:—}" at 250,482 anchor=middle size=11
+p2: text "legacy → core" at 398,482 anchor=middle size=11
+p3: text "legacy → core" at 546,482 anchor=middle size=11
+p4: text "**core → legacy**" at 694,482 anchor=middle size=11
+p5: text "{muted:stopped}" at 842,482 anchor=middle size=11
+
+s1: text "source of truth" at 250,518 anchor=middle size=11
+s2: text "source of truth" at 398,518 anchor=middle size=11
+s3: text "source of truth" at 546,518 anchor=middle size=11
+s4: text "fallback copy" at 694,518 anchor=middle size=11
+s5: text "{muted:read-only → dropped}" at 842,518 anchor=middle size=11
+
+legend at 40,556 title="Reading the diagram" ring.ink="Phase" ring.accent="Writes move: the phase to watch"
+
+// ── Summary cards
+stop: node "What turns a phase back" kicker="Stop conditions" at 40,628 320xauto title.align=left
+  | list=dot "**diffwatch** compares a sample of reads from both databases in phase 3; more than **0.02%** mismatches stops the rollout."
+  | list=dot list.color=accent "In phase 4, **ripple** copies every core-db change back to legacy-db for 21 days, so turning the flag back loses nothing."
+  | list=dot "legacy-db's table is exported to cold storage before it is dropped, a month after it goes read-only."
+who: node "Who does what" kicker="Tools" at 376,628 296xauto title.align=left
+  | "**accounts-svc** {muted:· the only reader and writer}"
+  | "**bulkhead** {muted:· bulk loader}" "phase 1"
+  | "**ripple** {muted:· change capture}" "phases 2–4"
+  | "**diffwatch** {muted:· compares reads}" "phase 3"
+  | "**flagpole** {muted:· feature flags}" "every phase"
+why: node "Why now" kicker="Deadline" at 688,628 228xauto title.align=left
+  | "**legacy-db** runs MySQL 5.7, which reaches end of life in March."
+  | "**core-db** runs Postgres 16."
+
+foot: text "Source: docs/accounts-migration.md · equal spacing shows order, not elapsed time" at 40,788 style=small color=muted

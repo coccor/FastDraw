@@ -1,0 +1,38 @@
+title: text "How Snapshot fits together" at 40,52 style=h1
+text "Two apps and a worker share one Postgres and one R2 bucket; Clerk signs people in." at 40,80 style=dek
+
+// Third party: sign-in
+clerk: cloud "Clerk" sub="session tokens" tag="AUTH" at 232,112 152x56
+
+// Request path
+browser: external "Browser" sub="team members" tag="EXT" at 40,228 112x64
+lens: node "lens" sub="apps/lens · Next.js 15" tag="WEB" at 232,224 152x72
+relay: focal "relay" sub="Fastify" kicker="apps/relay · :4000" at 468,224 168x144
+  | style=small "/api · Clerk session"
+  | style=small "/internal · x-worker-key"
+  | ---
+  | "only writer of **photos**"
+
+// The one database, with the queue inside it
+pg: store "Postgres" kicker="one database" at 720,184 200x208
+  | style=small "DATABASE_URL"
+tables: store "albums · photos" sub="@snapshot/db · drizzle" at 736,252 168x56
+queue: optional "develop queue" sub="pgboss schema · no Redis" at 736,324 168x56
+
+// Media and processing
+r2: cloud "Cloudflare R2" sub="snapshot-media bucket" tag="S3" at 232,448 152x72
+darkroom: node "darkroom" sub="workers/darkroom · sharp" tag="WRK" at 720,440 200x72
+
+// Connectors
+browser -> lens "HTTPS" style=link
+lens -> relay "BEARER" style=primary
+lens.top -> clerk.bottom "GET TOKEN" style=link
+relay.top@508 -> clerk.right "VERIFY TOKEN" style=link
+relay.right@280 -> tables.left "QUERY"
+relay.right@352 -> queue.left "SEND JOB" style=primary
+queue.bottom -> darkroom.top "WORK ×4" style=return
+relay.bottom@512 -> r2.right@464 "PUT ORIGINAL"
+darkroom.left@488 <-> r2.right@488 "ORIGINAL · THUMB"
+darkroom.left@456 -> relay.bottom@592 "POST READY" style=link
+
+legend at 40,560 title="Reading the diagram" focal="Owns the data" node="Our service" store="Data in Postgres" optional="Job queue" cloud="Hosted service" external="Person" primary="Upload path" link="HTTP call" return="Job pickup"

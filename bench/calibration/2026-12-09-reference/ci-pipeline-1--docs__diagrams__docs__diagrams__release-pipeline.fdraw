@@ -1,0 +1,67 @@
+// The release workflow in .github/workflows/release.yml, as one left-to-right path.
+// Order of attention: the spine (heavy ink) first; the parallel test matrix at normal weight;
+// the branch stop and the artifact rail last, thin and pale. Accent only on ship.
+
+eyebrow: text "CI · release.yml" at 40,44 style=eyebrow
+title: text "How a commit reaches production" at 40,80 style=h1
+dek: text "Every push is linted, tested and walked through in a browser; main and release/* then go to staging and, once approved, production." at 40,108 style=dek
+
+// ---- the boundary the branch check draws
+652,136 -- 652,440 stroke=muted/0.6 dash=4,3 layer=back
+text "Every push and pull request" at 640,148 style=eyebrow anchor=end color=muted
+text "main and release/* only" at 664,148 style=eyebrow color=muted
+
+// ---- the parallel test matrix, above the spine
+prove: node "prove" sub="npm test on node-20 · node-22 · bun-1" tag.tr="×3" at 200,168 288x64
+tidy.top -> prove.left
+prove.right -> gate.top
+
+// ---- the spine
+tidy: node "tidy" sub="lint · typecheck" at 40,284 120x64
+pack: node "pack" sub="npm run build" at 200,284 120x64
+walk: node "walkthrough" sub="playwright e2e" at 360,284 128x64
+gate: decision "main or\nrelease/*?" at 528,276 104x80
+canary: node "canary" sub="deploy staging" at 672,284 120x64
+probe: node "probe" sub="healthz · smoke" at 832,284 120x64
+text "approval" at 1012,272 style=h4 anchor=middle
+text "harbormasters" at 1012,286 style=small anchor=middle color=muted
+appr: ellipse at 992,296 40x40 fill=paper stroke=ink sw=1 icon=user-check icon.size=18 icon.color=ink
+ship: focal "ship" sub="deploy production" at 1064,284 136x64
+
+spine: tidy -> pack sw=2.4 stroke=ink
+pack -> walk sw=2.4 stroke=ink
+walk -> gate sw=2.4 stroke=ink
+gate -> canary sw=2.4 stroke=ink
+canary -> probe sw=2.4 stroke=ink
+probe -> appr sw=2.4 stroke=ink
+appr -> ship style=primary sw=2.4
+
+// ---- other branches stop after the checks
+stop: ellipse at 564,396 32x32 fill=paper stroke=muted/0.6 sw=1 icon=stop-circle icon.size=16 icon.color=muted
+text "other branches end here" at 580,446 style=small anchor=middle color=muted
+side: gate.bottom -> stop.top stroke=muted/0.6 sw=1 "no"
+
+// ---- the build artifact: made once in pack, reused downstream
+pack.bottom -- 260,480 stroke=muted/0.6 sw=1 dash=4,3
+rail: 260,480 -- 1132,480 stroke=muted/0.6 sw=1 dash=4,3
+rail@424 -> walk.bottom stroke=muted/0.6 sw=1 dash=4,3
+rail@732 -> canary.bottom stroke=muted/0.6 sw=1 dash=4,3
+rail@1132 -> ship.bottom stroke=muted/0.6 sw=1 dash=4,3
+text "site-dist · built once by pack, then tested, staged and shipped unchanged" at 272,500 style=small color=muted
+
+legend at 40,532 title="Reading the diagram" like.spine="A job the release waits on" like.rail="The site-dist artifact, downloaded" like.side="Where other branches stop" focal="The job that reaches users"
+
+// ---- cards: what the drawing cannot show
+stops: node "What stops a release" kicker="Gates" at 40,604 640xauto
+  | list=num list.color=accent "**tidy** fails on any lint or type error, and nothing else runs."
+  | list=num list.color=accent "**prove** runs the tests on node-20, node-22 and bun-1; one failing runtime keeps canary from starting."
+  | list=num list.color=accent "**walkthrough** runs the Playwright e2e suite against the built site-dist."
+  | list=num list.color=accent "**probe** checks `/healthz` and runs the smoke tests against staging; a failure leaves production untouched."
+  | list=num list.color=accent "**ship** waits in the production environment until a member of the harbormasters team approves."
+envs: node "Where it deploys" kicker="Environments" at 696,604 544xauto
+  | list=dot "**Staging** is https://stg.pelican.dev, deployed by `wrangler deploy --env staging`."
+  | list=dot "**Production** is deployed by `wrangler deploy --env production`, with required reviewers."
+  | list=dot "Both deploy the same site-dist that pack built and walkthrough tested; nothing is rebuilt."
+  | list=dot "Pull requests and other branches run the checks only."
+
+text "Source: .github/workflows/release.yml" at 40,752 style=small color=muted

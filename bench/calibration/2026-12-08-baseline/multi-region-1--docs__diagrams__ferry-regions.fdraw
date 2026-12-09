@@ -1,0 +1,63 @@
+// ferry: active-passive across eu-west-1 and eu-central-1, and what failover changes.
+// Source: docs/regions.md
+
+text "Deployment · ferry" at 40,40 style=eyebrow
+title: text "ferry in two regions" at 40,72 style=h1
+text "eu-west-1 serves everything; eu-central-1 follows its data and waits for a person to flip it." at 40,100 style=dek
+
+// Traffic and control
+cf: cloud "Cloudflare LB" sub="api.ferry.io · 1 pool per region" tag="DNS" at 368,128 224x64
+sy: optional "switchyard" sub="internal tool" tag="TOOL" at 704,128 176x64
+
+// Regions
+west: zone "eu-west-1 · active" at 40,248 424x280 title.align=left title.caps=1
+central: zone "eu-central-1 · standby" at 496,248 424x280 title.align=left title.caps=1
+
+w_api: node "ferry-api" sub="ALB → ECS Fargate" tag="ECS" tag.tr="×16" at 64,288 376x64
+w_search: store "ferry-search" sub="OpenSearch" at 64,408 112x64
+w_s3: store "ferry-uploads" sub="S3" at 196,408 112x64
+w_db: focal "Aurora" sub="writer" at 328,408 112x64
+
+c_api: node "ferry-api" sub="ALB → ECS Fargate" tag="ECS" tag.tr="×2" at 520,288 376x64
+c_db: store "Aurora" sub="read-only 2nd" at 520,408 112x64
+c_s3: store "ferry-uploads" sub="S3 replica" at 652,408 112x64
+c_search: optional "ferry-search" sub="empty index" at 784,408 112x64
+
+// Traffic
+cf.bottom@0.4 -> w_api.top "live pool" style=link
+cf.bottom@0.6 -> c_api.top "pool off" style=return
+sy.left -> cf.right "flips pools"
+
+// In-region calls
+w_api.bottom@0.15 -> w_search.top
+w_api.bottom@0.5 -> w_s3.top
+w_api.bottom@0.85 -> w_db.top
+c_api.bottom@0.15 -> c_db.top
+c_api.bottom@0.5 -> c_s3.top
+c_api.bottom@0.85 -> c_search.top
+
+// Cross-region copies
+repl: w_db.right -> c_db.left "<1s" style=primary dash=5,4
+w_s3.bottom -> c_s3.bottom "s3 crr" style=return via=252,504;708,504 lpos=372,494
+
+legend at 40,552 title="Reading the diagram" focal="The only writer" store="Data store" optional="Idle until failover" node="Service" cloud="Edge" link="Live traffic" like.repl="Aurora Global DB" return="Off or copied"
+
+// Summary cards
+steps: node "Failover, step by step" kicker="A person decides" at 40,624 360xauto
+  | list=num list.color=accent "Cloudflare health checks fail and **alert the on-call**. Nothing switches by itself."
+  | list=num list.color=accent "The on-call flips the active region in **switchyard**: it disables the eu-west-1 pool and enables eu-central-1's."
+  | ---
+  | style=code "then: lighthouse runbook"
+  | list=num list.color=accent "**Promote** the Aurora secondary in eu-central-1 to writer."
+  | list=num list.color=accent "Start the **reindex** job: it rebuilds ferry-search from the database."
+  | list=num list.color=accent "Scale **ferry-api** in eu-central-1 from 2 to 16 tasks."
+gaps: node "What is degraded after the flip" kicker="Until lighthouse finishes" at 416,624 284xauto
+  | list=dot "**Search answers empty** for about 40 minutes, until reindex finishes: the index is never copied."
+  | list=dot "Only **2 tasks** serve all traffic until ECS scales up."
+  | list=dot "Writes fail until the Aurora secondary is promoted; it takes no writes before."
+copied: node "What is copied ahead" kicker="Always on" at 716,624 204xauto
+  | list=dot "**Aurora**: Global Database, usually under a second behind."
+  | list=dot "**ferry-uploads**: S3 cross-region replication."
+  | list=dot "**ferry-search**: not copied."
+
+text "Source: docs/regions.md · ECS task counts are the steady state; eu-central-1 runs 2 until lighthouse scales it." at 40,824 style=small color=muted

@@ -1,0 +1,74 @@
+// Incident response: who does what, from the page to the follow-up actions.
+// Source: docs/incidents.md. One lane per role; the SEV1/SEV2 path is the heavy line.
+
+eyebrow: text "Operations · incident response" at 40,44 style=eyebrow
+title: text "Who does what when an alert fires" at 40,80 style=h1
+dek: text "From Klaxon's page to the reliability-council's follow-ups: six roles, one path for SEV1 and SEV2." at 40,108 style=dek
+
+// ---- lanes
+40,136 -- 920,136 style=rule layer=back
+40,208 -- 920,208 style=rule layer=back
+40,368 -- 920,368 style=rule layer=back
+40,440 -- 920,440 style=rule layer=back
+40,512 -- 920,512 style=rule layer=back
+40,584 -- 920,584 style=rule layer=back
+40,656 -- 920,656 style=rule layer=back
+152,136 -- 152,656 style=rule layer=back
+
+text "Klaxon" at 52,168 style=eyebrow
+text "alerting system" at 52,184 style=small color=muted
+text "On-call engineer" at 52,312 style=eyebrow
+text "the primary, or whoever the team lead hands it to" at 52,328 style=small color=muted width=92
+text "Team lead" at 52,400 style=eyebrow
+text "of the service's team" at 52,416 style=small color=muted width=92
+text "Incident commander" at 52,472 style=eyebrow width=92
+text "weekly rotation" at 52,500 style=small color=muted
+text "Scribe" at 52,544 style=eyebrow
+text "named by the IC" at 52,560 style=small color=muted
+text "Reliability council" at 52,616 style=eyebrow width=92
+text "meets Thursdays" at 52,644 style=small color=muted
+
+// ---- steps
+alert: node "Alert fires" sub="pages the primary" at 168,148 136x48
+ack: node "Acknowledge" sub="within 4 minutes" at 168,292 136x48
+lead: node "Takes or assigns" sub="paged by Klaxon" at 168,380 136x48 stroke=muted/0.6 title.color=muted
+triage: diamond "Severity?" at 324,284 96x64
+sev3: node "TRIAGE-B ticket" sub="fix in working hours\nno incident, no IC" at 308,216 128x56 stroke=muted/0.6 title.color=muted
+declare: node "Declare incident" sub="in #inc" at 480,292 152x48
+ic: node "Take command" sub="run call · assign work" at 480,452 152x48
+scribe: node "Keep the timeline" sub="status page every 20 min" at 480,524 152x48
+resolved: focal "Declare resolved" sub="the IC decides" at 652,452 144x48
+pm: node "Write postmortem" sub="within 3 business days" at 652,292 144x48
+council: node "Review postmortem" sub="Thursday meeting\nowns follow-up actions" at 744,596 176x56
+
+// ---- the SEV1 / SEV2 path
+main: alert -> ack "pages" sw=2.4 stroke=ink
+ack -> triage sw=2.4 stroke=ink
+triage -> declare "SEV1/2" sw=2.4 stroke=ink
+declare -> ic sw=2.4 stroke=ink
+ic -> scribe
+ic -> resolved style=primary sw=2.4
+resolved -> pm sw=2.4 stroke=ink
+pm.right -> council.top sw=2.4 stroke=ink
+
+// ---- off the path
+side: ack -> lead "no ack · 4 min" stroke=muted/0.6 sw=1
+lead.right -> triage.bottom stroke=muted/0.6 sw=1
+triage.top -> sev3.bottom "SEV3" stroke=muted/0.6 sw=1
+
+legend at 40,680 title="Reading the diagram" like.main="The path of a SEV1 or SEV2 incident" like.side="Escalation, and SEV3 (no incident)" focal="Where the IC ends it"
+
+// ---- cards
+who: node "Who does what" kicker="Roles" at 40,744 488xauto
+  | list=dot "**Klaxon** pages the primary on-call, and the team lead if the primary has not acknowledged within 4 minutes. There is no secondary on-call."
+  | list=dot "**The engineer who has it** (the primary, the lead, or someone the lead hands it to) triages, sets the severity, declares SEV1 and SEV2 in #inc, and writes the postmortem if they fixed it."
+  | list=dot "**The IC** runs the call, assigns work, names the scribe and decides when it is resolved."
+  | list=dot "**The scribe** keeps the timeline and posts on the status page every 20 minutes until resolved."
+  | list=dot "**The reliability-council** reviews the postmortem on Thursday and owns the follow-up actions."
+sev: node "Severity decides the path" kicker="Triage" at 544,744 376xauto
+  | list=num list.color=accent "**SEV1 or SEV2:** declare an incident in #inc; the IC takes command."
+  | list=num list.color=accent "**SEV3** (one feature degraded, a workaround exists): a ticket in the TRIAGE-B queue, fixed in working hours."
+  | ---
+  | style=code "SEV3: no incident, no IC, no postmortem"
+
+text "Source: docs/incidents.md" at 40,912 style=small color=muted

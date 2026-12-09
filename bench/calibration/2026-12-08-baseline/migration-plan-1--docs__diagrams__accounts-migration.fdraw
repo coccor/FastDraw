@@ -1,0 +1,106 @@
+// Accounts: MySQL (legacy-db) to Postgres (core-db), five phases.
+// Source: docs/accounts-migration.md. Steps rail on top, "who serves what" grid under it.
+
+eyebrow: text "Migration plan · accounts table" at 40,40 style=eyebrow
+title: text "Moving accounts from MySQL to Postgres" at 40,72 style=h1
+dek: text "Five phases, each behind a flag in **flagpole**. Only **accounts-svc** reads or writes accounts." at 40,98 style=dek
+
+// ---- phase numbers and guides
+text "01" at 236,128 style=eyebrow anchor=middle color=muted
+text "02" at 388,128 style=eyebrow anchor=middle color=muted
+text "03" at 540,128 style=eyebrow anchor=middle color=muted
+text "04" at 692,128 style=eyebrow anchor=middle color=accent
+text "05" at 844,128 style=eyebrow anchor=middle color=muted
+236,136 -- 236,148 style=rule
+388,136 -- 388,148 style=rule
+540,136 -- 540,148 style=rule
+692,136 -- 692,148 stroke=accent/0.6
+844,136 -- 844,148 style=rule
+
+// ---- rail
+rail1: rect at 160,156 152x48 radius=0 fill=ink/0.05 stroke=none layer=back group=rail
+rail2: rect at 312,156 152x48 radius=0 fill=ink/0.09 stroke=none layer=back group=rail
+rail3: rect at 464,156 152x48 radius=0 fill=ink/0.05 stroke=none layer=back group=rail
+rail4: rect at 616,156 152x48 radius=0 fill=accent/0.08 stroke=none layer=back group=rail
+rail5: rect at 768,156 152x48 radius=0 fill=ink/0.05 stroke=none layer=back group=rail
+616,156 -- 768,156 stroke=accent sw=1 layer=back
+616,204 -- 768,204 stroke=accent sw=1 layer=back
+
+// ---- medallions
+m1: ellipse at 208,152 56x56 fill=paper stroke=ink sw=1 icon=copy icon.size=22 icon.color=ink
+m2: ellipse at 360,152 56x56 fill=paper stroke=ink sw=1 icon=sync icon.size=22 icon.color=ink
+m3: ellipse at 512,152 56x56 fill=paper stroke=ink sw=1 icon=users icon.size=22 icon.color=ink
+m4: ellipse at 664,152 56x56 fill=accent/0.08 stroke=accent sw=1 icon=pencil-simple icon.size=22 icon.color=accent
+m5: ellipse at 816,152 56x56 fill=paper stroke=ink sw=1 icon=archive icon.size=22 icon.color=ink
+
+// ---- phase names
+text "Snapshot" at 236,240 style=h3 anchor=middle weight=600
+text "Change capture" at 388,240 style=h3 anchor=middle weight=600
+text "Reads move" at 540,240 style=h3 anchor=middle weight=600
+text "Writes move" at 692,240 style=h3 anchor=middle weight=600 color=accent
+text "Cleanup" at 844,240 style=h3 anchor=middle weight=600
+text "copy the table once" at 236,258 style=small anchor=middle color=muted
+text "follow the binlog" at 388,258 style=small anchor=middle color=muted
+text "tenant by tenant" at 540,258 style=small anchor=middle color=muted
+text "the flag flips writes" at 692,258 style=small anchor=middle color=muted
+text "retire legacy-db's table" at 844,258 style=small anchor=middle color=muted
+
+// ---- grid: cells served by core-db are tinted
+rect at 464,296 152x48 radius=0 fill=link/0.05 stroke=none layer=back group=grid
+rect at 616,296 152x48 radius=0 fill=link/0.10 stroke=none layer=back group=grid
+rect at 768,296 152x48 radius=0 fill=link/0.10 stroke=none layer=back group=grid
+rect at 616,344 152x48 radius=0 fill=link/0.10 stroke=none layer=back group=grid
+rect at 768,344 152x48 radius=0 fill=link/0.10 stroke=none layer=back group=grid
+
+40,296 -- 920,296 style=rule
+40,344 -- 920,344 style=rule
+40,392 -- 920,392 style=rule
+40,440 -- 920,440 style=rule
+
+text "Reads from" at 40,324 style=eyebrow
+text "Writes to" at 40,372 style=eyebrow
+text "Copying" at 40,420 style=eyebrow
+text "Safety net" at 40,468 style=eyebrow
+
+// reads
+text "legacy-db" at 236,316 anchor=middle size=11 weight=600
+text "unchanged" at 236,332 style=small anchor=middle color=muted
+text "legacy-db" at 388,316 anchor=middle size=11 weight=600
+text "unchanged" at 388,332 style=small anchor=middle color=muted
+text "core-db, ramping" at 540,316 anchor=middle size=11 weight=600
+text "10 → 50 → 100% of tenants" at 540,332 style=small anchor=middle color=muted
+text "core-db" at 692,316 anchor=middle size=11 weight=600
+text "all tenants" at 692,332 style=small anchor=middle color=muted
+text "core-db" at 844,316 anchor=middle size=11 weight=600
+text "all tenants" at 844,332 style=small anchor=middle color=muted
+
+// writes
+text "legacy-db" at 236,372 anchor=middle size=11 weight=600
+text "legacy-db" at 388,372 anchor=middle size=11 weight=600
+text "legacy-db" at 540,372 anchor=middle size=11 weight=600
+text "core-db" at 692,364 anchor=middle size=11 weight=600 color=accent
+text "can flip back" at 692,380 style=small anchor=middle color=muted
+text "core-db" at 844,372 anchor=middle size=11 weight=600
+
+// copying
+text "bulkhead, once" at 236,412 anchor=middle size=11 weight=600
+text "replica → core-db" at 236,428 style=small anchor=middle color=muted
+text "ripple" at 388,412 anchor=middle size=11 weight=600
+text "legacy → core, secs behind" at 388,428 style=small anchor=middle color=muted
+text "ripple" at 540,412 anchor=middle size=11 weight=600
+text "legacy → core" at 540,428 style=small anchor=middle color=muted
+text "ripple, reversed" at 692,412 anchor=middle size=11 weight=600
+text "core → legacy, 21 days" at 692,428 style=small anchor=middle color=muted
+text "ripple stopped" at 844,412 anchor=middle size=11 weight=600
+text "nothing copies" at 844,428 style=small anchor=middle color=muted
+
+// safety net
+text "From a replica; accounts-svc does not change" at 168,458 width=136 align=center style=small color=muted
+text "Starts at the snapshot's binlog position" at 320,458 width=136 align=center style=small color=muted
+text "**diffwatch**: over 0.02% mismatched reads stops the rollout" at 472,458 width=136 align=center style=small color=muted
+text "Turn the flag back with nothing lost, for 21 days" at 624,458 width=136 align=center style=small color=muted
+text "Read-only, exported to cold storage, dropped a month later" at 776,458 width=136 align=center style=small color=muted
+
+legend at 40,516 title="Reading the diagram" swatch.link/0.10="Served by core-db (Postgres 16)" box.ink/0.3="Served by legacy-db (MySQL 5.7, end of life in March)" swatch.accent/0.10="Writes move: the step to watch"
+
+footer: text "Each step of phase 3 is a week apart. Source: docs/accounts-migration.md" at 40,588 style=small color=muted

@@ -1,0 +1,56 @@
+// Incident response, from docs/incidents.md: one lane per role.
+text "Process · Incident response" at 40,44 style=eyebrow
+title: text "Who does what when an alert fires" at 40,76 style=h1
+text "From page to postmortem, one lane per role. There is no secondary on-call: the team lead is the fallback." at 40,100 style=dek
+
+// Lanes
+40,120 -- 920,120 style=rule
+40,208 -- 920,208 style=rule
+40,384 -- 920,384 style=rule
+40,472 -- 920,472 style=rule
+40,560 -- 920,560 style=rule
+40,648 -- 920,648 style=rule
+40,736 -- 920,736 style=rule
+176,120 -- 176,736 style=rule
+band2: rect at 40,208 880x176 radius=0 layer=back fill=ink/0.03 stroke=none
+band4: rect at 40,472 880x88 radius=0 layer=back fill=ink/0.03 stroke=none
+band6: rect at 40,648 880x88 radius=0 layer=back fill=ink/0.03 stroke=none
+
+text "Klaxon" at 52,162 style=eyebrow
+text "alerting system" at 52,176 style=small color=muted
+text "On-call engineer" at 52,294 style=eyebrow
+text "primary, or the" at 52,308 style=small color=muted
+text "lead's pick" at 52,320 style=small color=muted
+text "Team lead" at 52,426 style=eyebrow
+text "service's team" at 52,440 style=small color=muted
+text "Incident cmdr" at 52,514 style=eyebrow
+text "weekly rotation" at 52,528 style=small color=muted
+text "Scribe" at 52,602 style=eyebrow
+text "named by the IC" at 52,616 style=small color=muted
+text "Reliability" at 52,686 style=eyebrow
+text "council" at 52,698 style=eyebrow
+text "Thursday meeting" at 52,712 style=small color=muted
+
+// Steps
+page:    node "Page primary" sub="alert fires" at 192,136 136x56
+triage:  node "Triage" sub="set severity" at 384,224 136x56
+declare: node "Declare incident" sub="in #inc" at 576,224 136x56
+ticket:  optional "TRIAGE-B ticket" sub="working hours · no IC" at 384,312 136x56
+pm:      node "Write postmortem" sub="whoever fixed it\n≤ 3 business days" at 768,312 136x64
+lead:    node "Take it or assign" sub="to someone on the team" at 192,400 136x56
+ic:      focal "Take command" sub="run call · assign work" at 576,488 136x56
+scribe:  node "Keep timeline" sub="status page every 20 min\nuntil resolved" at 564,572 160x64
+council: node "Review postmortem" sub="owns follow-up actions" at 760,664 152x56
+
+// Flow
+page.right -> triage.top "ack ≤ 4 min"
+page.bottom -> lead.top "no ack" lside=left
+lead.right -> triage.left via=356,428;356,252
+triage.right -> declare.left "SEV1/2"
+triage.bottom -> ticket.top "SEV3"
+declare.bottom -> ic.top style=primary
+ic.bottom -> scribe.top
+ic.right -> pm.left "resolved" via=740,516;740,344
+pm.bottom -> council.top
+
+legend at 40,760 title="Reading the diagram" node="A step, in the lane of who does it" focal="The incident commander, in charge until resolved" optional="SEV3: no incident, no IC" primary="Declared incident handed to the IC"

@@ -1,0 +1,54 @@
+// Order lifecycle, drawn from src/orders/lifecycle.ts (transitions[] and final[]).
+title: text "Order lifecycle" at 40,52 style=h1
+dek: text "Every state an order can be in, and the event that moves it. Anything not drawn is refused by transition()." at 40,80 style=dek
+
+// Bands
+recovery: zone "Wait / recovery" at 40,120 192x696 title.align=left title.caps=1
+terminals: zone "Terminal outcomes" at 712,120 208x696 title.align=left title.caps=1
+text "Primary phases" at 352,134 style=eyebrow
+
+// Start
+start: ellipse at 284,178 12x12 fill=ink stroke=none
+
+// Primary rail
+draft:     node "Draft" sub="draft" at 352,152 176x64
+awaiting:  node "Awaiting payment" sub="awaiting_payment" at 352,264 176x64
+paid:      node "Paid" sub="paid" at 352,400 176x64
+packing:   node "Packing" sub="packing" at 352,512 176x64
+shipped:   node "Shipped" sub="shipped" at 352,624 176x64
+delivered: focal "Delivered" sub="delivered" at 352,736 176x64
+
+// Wait / recovery
+pf: optional "Payment failed" sub="payment_failed\nretry while attempts < 4" at 56,264 160x64
+rr: optional "Return requested" sub="return_requested\nwithin 45 days" at 56,736 160x64
+
+// Terminal outcomes (final[])
+cancelled:  node "Cancelled" sub="cancelled" tag.tr="FINAL" at 728,152 176x424 fill=ink/0.04 stroke=muted
+writtenoff: node "Written off" sub="written_off" tag.tr="FINAL" at 728,624 176x64 fill=ink/0.04 stroke=muted
+refunded:   node "Refunded" sub="refunded" tag.tr="FINAL" at 728,736 176x64 fill=ink/0.04 stroke=muted
+
+// Transitions
+start -> draft
+draft -> awaiting "submit" label.caps=0
+awaiting -> paid "payment_ok" label.caps=0 lpos=490,356
+paid -> packing "pick" label.caps=0
+packing -> shipped "hand_to_carrier" label.caps=0
+shipped -> delivered "carrier_delivered" style=primary label.caps=0
+
+awaiting.left@284 -> pf.right@284 "payment_error" label.caps=0
+pf.right@308 -> awaiting.left@308 "retry_payment" label.caps=0 lside=below
+giveup: pf.bottom -> cancelled.left@376 "give_up" label.caps=0 via=136,376 hop=1 lpos=628,366
+text "automatic after attempt 4" at 540,392 style=small color=muted
+
+draft.right@184 -> cancelled.left@184 "customer_cancel" label.caps=0
+awaiting.right@296 -> cancelled.left@296 "customer_cancel" label.caps=0
+packing.right@544 -> cancelled.left@544 "customer_cancel" label.caps=0
+text "payment voided, not refunded" at 540,560 style=small color=muted
+
+shipped.right@656 -> writtenoff.left@656 "carrier_lost" label.caps=0
+text "carrier insurance pays" at 540,672 style=small color=muted
+
+delivered.left@768 -> rr.right@768 "request_return" label.caps=0
+rr.bottom -> refunded.bottom "return_received" label.caps=0 via=136,840;816,840
+
+legend at 40,864 title="Reading the diagram" like.draft="Phase on the main path" focal="Delivered: where a good order lands" optional="Waits on the bank or the customer" like.cancelled="Final: no event leaves it" primary="Last step of the happy path" arrow="Event, as passed to transition()"

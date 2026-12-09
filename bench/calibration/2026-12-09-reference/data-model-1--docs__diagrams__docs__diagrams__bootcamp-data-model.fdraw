@@ -1,0 +1,66 @@
+// Data model of db/schema.sql: the bootcamp platform.
+// Eight entities; the three join tables (squad_members, pairings, track_courses) are drawn as M:N lines named after them.
+
+eyebrow: text "db/schema.sql · data model" at 40,40 style=eyebrow
+title: text "Bootcamp platform: who learns what, together" at 40,72 style=h1
+dek: text "Learners work in squads; a squad belongs to a cohort; a cohort follows one track of courses." at 40,100 style=dek
+
+// ---- column 2: the people spine, learner to track
+learners: table "learners" kicker="Entity" at 380,136 200x0
+  | id "id {badge: PK}" "bigint"
+  | "email {badge: UQ}" "text"
+  | "full_name" "text"
+squads: table "squads" kicker="Entity · hub" at 380,316 200x0 stroke=accent fill=accent/0.04
+  | id "id {badge: PK}" "bigint"
+  | "cohort_id {badge: FK}" "bigint"
+  | "name" "text"
+cohorts: table "cohorts" kicker="Entity" at 380,496 200x0
+  | id "id {badge: PK}" "bigint"
+  | "track_id {badge: FK}" "bigint"
+  | "starts_on" "date"
+tracks: table "tracks" kicker="Entity" at 380,772 200x0
+  | id "id {badge: PK}" "bigint"
+  | "name" "text"
+
+// ---- column 3: the curriculum, course to submission
+submissions: table "submissions" kicker="Entity" at 720,316 200x0
+  | id "id {badge: PK}" "bigint"
+  | "squad_id {badge: FK}" "bigint"
+  | "module_id {badge: FK}" "bigint"
+  | "url" "text"
+  | "grade" "int {muted:0–100}"
+  | "submitted_at" "timestamptz"
+modules: table "modules" kicker="Entity" at 720,568 200x0
+  | id "id {badge: PK}" "bigint"
+  | "course_id {badge: FK}" "bigint"
+  | "title" "text"
+  | "position" "int"
+courses: table "courses" kicker="Entity" at 720,772 200x0
+  | id "id {badge: PK}" "bigint"
+  | "slug {badge: UQ}" "text"
+  | "title" "text"
+
+// ---- column 1: mentors
+mentors: table "mentors" kicker="Entity" at 40,316 200x0
+  | id "id {badge: PK}" "bigint"
+  | "full_name" "text"
+
+// ---- relationships
+r1: learners.bottom@480 -- squads.top@480 style=relation "squad_members" label.caps=0 label.start="M" label.end="N"
+squads.bottom@480 -- cohorts.top@480 style=relation label.start="N" label.end="1"
+cohorts.bottom@480 -- tracks.top@480 style=relation label.start="N" label.end="1"
+mentors.right@372 -- squads.left@372 style=relation "pairings" label.caps=0 label.start="M" label.end="N"
+squads.right@372 -- submissions.left@372 style=relation "hands in" label.start="1" label.end="N"
+submissions.bottom@820 -- modules.top@820 style=relation label.start="N" label.end="1"
+modules.bottom@820 -- courses.top@820 style=relation label.start="N" label.end="1"
+tracks.right@816 -- courses.left@816 style=relation "track_courses" label.caps=0 label.start="M" label.end="N"
+text "ordered by position" at 650,836 style=small anchor=middle color=muted
+
+// ---- what the drawing cannot show
+notes: node "Reading the model" kicker="Notes" at 40,496 200xauto
+  | list=dot "Work is handed in by the **squad**, not the learner."
+  | list=dot "A course's place in a track is `track_courses.position`; a module's place in its course is `modules.position`."
+  | list=dot "**grade** stays empty until the work is marked."
+  | list=dot "Every key is a `bigint` identity; every column but grade is not null."
+
+legend at 40,916 title="Reading the diagram" like.squads="The hub: learners, mentors, cohorts and submissions all meet at a squad" like.r1="Relationship; 1, N and M give how many at each end"

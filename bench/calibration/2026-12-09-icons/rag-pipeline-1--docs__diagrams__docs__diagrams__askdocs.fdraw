@@ -1,0 +1,65 @@
+// askdocs: how documents get in, and how a question gets answered. Source: docs/askdocs.md
+text "Internal docs Q&A in Slack" at 40,40 style=eyebrow
+title: text "How askdocs works" at 40,76 style=h1
+text "Pages are loaded every night; a question is answered from the 6 best chunks, with links." at 40,104 style=dek
+
+// ── zones ────────────────────────────────────────────────
+zload:  zone "Loading · nightly 02:00" at 40,136 416x116 title.align=left title.caps=1
+zshare: zone "Shared by both" at 40,288 648x116 title.align=left title.caps=1
+zask:   zone "Answering a question" at 40,464 880x148 title.align=right title.caps=1
+
+// ── loading ──────────────────────────────────────────────
+crawler:  node "crawler" sub="Confluence · Git" icon=download at 56,168 152x64
+splitter: node "splitter" sub="800 tok · 100 overlap" icon=scissors at 288,168 152x64
+
+// ── shared ───────────────────────────────────────────────
+docstore: store "docstore" sub="Postgres" icon=database at 56,320 152x64
+embedder: node "embedder" sub="bge-m3 · gpu-pool" icon=cpu at 288,320 152x64
+vectors:  store "vectors" sub="Qdrant" icon=database at 520,320 152x64
+
+// ── answering ────────────────────────────────────────────
+bot:      node "askdocs-bot" sub="Slack" icon=slack-logo at 56,496 152x64
+api:      focal "answer-api" icon=api at 288,496 152x64
+reranker: node "reranker" sub="cross-encoder" icon=filter at 520,496 152x64
+claude:   cloud "Claude" sub="LLM" icon=ai at 752,496 152x64
+
+// ── loading flow ─────────────────────────────────────────
+crawler -> splitter "pages"
+splitter.bottom -> embedder.top "chunks"
+embedder.left -> docstore.right "text + url"
+embedder.right -> vectors.left "vectors"
+
+// ── answering flow ───────────────────────────────────────
+bot.right@520 -> api.left@520 "question" style=primary
+api.top@364 -> embedder.bottom@364 "embed q" lpos=396,456
+api.top@424 -> vectors.bottom@596 "top 40" via=424,432;596,432
+api.top@312 -> docstore.bottom@184 "fetch 6" via=312,432;184,432
+api.right@528 -> reranker.left@528 "score 40"
+api.bottom -> claude.bottom "prompt" style=link via=364,588;828,588
+api.left@544 -> bot.right@544 "answer" style=return lside=below
+bot.top@96 -> docstore.bottom@96 "feedback" style=return
+
+// ── note ─────────────────────────────────────────────────
+idnote: text "One chunk id ties each vector to its text and source URL." at 520,184 width=200 style=note
+560,212 -> vectors.top style=leader
+
+legend at 40,636 title="Reading the diagram" focal="Where a question is handled" node="Our service" store="Holds data" cloud="Hosted model" primary="Question in" return="Answer, feedback" link="API call out"
+
+// ── summary cards ────────────────────────────────────────
+cload: node "Loading the documents" kicker="Every night at 02:00" at 40,712 292xauto
+  | list=num "**crawler** pulls every page changed since the last run from Confluence and the `docs/` folders of our Git repositories."
+  | list=num "**splitter** cuts each page into chunks of 800 tokens, overlapping by 100."
+  | list=num "**embedder** (bge-m3 on gpu-pool) turns each chunk into a vector."
+  | list=num "The vector goes to **vectors** (Qdrant); the text and source URL go to **docstore** (Postgres), under the same chunk id."
+cask: node "Answering a question" kicker="The path a question takes" at 348,712 348xauto
+  | list=num list.color=accent "Someone asks **askdocs-bot** in Slack; it passes the question to **answer-api**."
+  | list=num list.color=accent "answer-api embeds the question with the same **embedder** and gets the 40 nearest chunks from **vectors**."
+  | list=num list.color=accent "**reranker**, a cross-encoder, scores the 40 against the question and keeps the best 6."
+  | list=num list.color=accent "answer-api fetches their text and URLs from **docstore**, builds the prompt and calls **Claude**."
+  | list=num list.color=accent "The answer goes back to the Slack thread with the source links as citations."
+cfb: node "Feedback" kicker="After the answer" at 712,712 208xauto
+  | list=dot "A thumbs up or down on an answer is saved in docstore's `feedback` table."
+  | ---
+  | style=code "docstore.feedback"
+
+text "Source: docs/askdocs.md" at 40,936 style=small color=muted

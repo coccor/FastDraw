@@ -1,0 +1,80 @@
+// Checkout request flow, from docs/checkout.md
+// Built-in look (diagram-design default). doc-inline preset: 960 wide.
+
+text "Checkout · POST /checkout" at 40,44 style=eyebrow
+title: text "How a checkout reaches the confirmation email" at 40,76 style=h1
+text "One request from the browser, charged once, answered with 201; the email follows from an event." at 40,102 style=dek
+
+// ── Zones ─────────────────────────────────────────────
+platform: zone "Our platform" at 168,136 512x576 title.align=left title.caps=1
+vendors:  zone "Third parties" at 768,256 152x456 title.align=left title.caps=1
+
+// ── Boxes ─────────────────────────────────────────────
+browser: external "Browser" sub="basket id +\nIdempotency-Key" tag="EXT" at 40,288 96x64
+
+dedupe:  store "dedupe" sub="Redis · 24 h TTL" tag="KV" at 184,168 120x64
+edge:    security "edge-gw" sub="Envoy" tag="EDGE" at 184,288 120x64
+authz:   node "authz" sub="session cookie" tag="AUTH" at 184,408 120x64
+
+basketdb: store "basket-db" sub="Postgres" tag="DB" at 352,168 144x64
+api:      focal "basket-api" sub="checkout handler" tag="API" at 352,288 144x64
+bus:      node "bus" sub="NATS JetStream" tag="BUS" at 352,528 144x160
+
+till:      node "tillpoint" sub="payments · gRPC" tag="SVC" at 544,288 120x64
+ordersdb:  store "orders-db" sub="Postgres" tag="DB" at 544,408 120x64
+letterbox: optional "letterbox" sub="renders email" tag="WRK" at 544,528 120x64
+ledger:    optional "ledger-sync" sub="books the sale" tag="WRK" at 544,624 120x64
+
+adyen:    cloud "Adyen" sub="card charge" tag="PSP" at 784,288 120x64
+postmark: cloud "Postmark" sub="email delivery" tag="MAIL" at 784,528 120x64
+netsuite: cloud "NetSuite" sub="finance" tag="ERP" at 784,624 120x64
+
+// ── Request path ──────────────────────────────────────
+browser.right@308 -> edge.left@308 style=link
+edge.bottom -> authz.top "SESSION?" style=link
+edge.right@308 -> api.left@308
+api.top@380 <-> dedupe.right "KEY"
+api.top@460 -> basketdb.bottom@460 "READ"
+api.right@308 -> till.left@308 "PAY" style=primary
+till.right@308 -> adyen.left@308 "CHARGE CARD" style=link
+api.bottom@468 -> ordersdb.left "WRITE"
+api.bottom@380 -> bus.top@380 "ORDER.PLACED"
+
+// ── Response ──────────────────────────────────────────
+api.left@336 -> edge.right@336 "201" style=return lside=below
+edge.left@336 -> browser.right@336 style=return
+
+// ── After the response: consumers ─────────────────────
+bus.right@560 -> letterbox.left style=return
+bus.right@656 -> ledger.left style=return
+letterbox.right -> postmark.left "SEND EMAIL" style=link
+ledger.right -> netsuite.left "POST SALE" style=link
+
+// ── Notes ─────────────────────────────────────────────
+n1: text "Key seen before? The stored reply goes back and nothing is charged twice." at 40,180 width=124 style=note
+n2: text "Card declined? basket-api answers 402 and publishes nothing." at 704,172 width=200 style=note
+160,224 -> dedupe.left style=leader
+760,200 -> till.top style=leader
+
+// ── Legend ────────────────────────────────────────────
+legend at 40,736 title="Reading the diagram" focal="Handles the checkout" security="Gateway" store="Holds data" node="Service" optional="Async consumer" cloud="Third party" external="Customer" primary="The charge" link="Call across a boundary" return="Response or event"
+
+// ── Summary cards ─────────────────────────────────────
+steps: node "The request, step by step" kicker="Synchronous · before the 201" at 40,812 488xauto
+  | list=num list.color=accent "The browser sends `POST /checkout` with the basket id and an Idempotency-Key header to **edge-gw**."
+  | list=num list.color=accent "edge-gw asks **authz** whether the session cookie is valid; an invalid session gets 401 right there."
+  | list=num list.color=accent "**basket-api** looks the key up in **dedupe**. On a hit it returns the stored response and stops."
+  | list=num list.color=accent "basket-api reads the basket and prices from **basket-db**."
+  | list=num list.color=accent "basket-api calls **tillpoint** over gRPC, which charges the card through **Adyen** and returns the payment reference."
+  | list=num list.color=accent "basket-api writes the order to **orders-db**, stores the response in dedupe under the key and publishes `order.placed` on **bus**."
+  | list=num list.color=accent "basket-api answers the browser with 201 Created and the order number."
+after: node "After the response" kicker="Asynchronous · from order.placed" at 544,812 376xauto
+  | list=dot "**letterbox** picks up `order.placed`, renders the confirmation email and sends it through **Postmark**."
+  | list=dot "**ledger-sync** picks up the same event on its own and posts the sale to **NetSuite**."
+  | ---
+  | style=code "Where a checkout stops early"
+  | list=dot "**401** at edge-gw when authz rejects the session."
+  | list=dot "**Replay** of the stored response when dedupe already holds the key: no second charge."
+  | list=dot "**402** when tillpoint declines: no order is written and nothing is published."
+
+text "Source: docs/checkout.md · letterbox and ledger-sync consume order.placed independently of each other." at 40,1044 style=small color=muted

@@ -1,0 +1,55 @@
+eyebrow: text "Snapshot · architecture" at 40,44 style=eyebrow
+title: text "How a photo becomes a thumbnail" at 40,80 style=h1
+dek: text "Three apps, one Postgres and one R2 bucket: relay owns the data, darkroom does the slow work off the request." at 40,108 style=dek
+
+// ---- third party above the spine: sign-in
+clerk: external "Clerk" sub="session tokens" at 120,136 144x52
+
+// ---- the spine: one upload, left to right
+user: icon "Team member" at 60,292 40x40 icon=user
+lens: node "lens" sub="Next.js 15 · apps/lens" tag="WEB" at 120,280 144x64
+relay: focal "relay" kicker="apps/relay · Fastify :4000" at 320,272 200xauto
+  | style=small "/api {muted:· Clerk session}"
+  | style=small "/internal {muted:· x-worker-key}"
+pg: store "Postgres" sub="albums · photos\npgboss.develop queue" at 600,276 144x72
+darkroom: node "darkroom" sub="pg-boss · sharp" tag="JOB" at 808,280 112x64
+
+main1: user -> lens sw=2.4
+lens.right -> relay.left@312 "/api" sw=2.4 style=link
+relay.right@312 -> pg.left "ROW + JOB" sw=2.4 stroke=ink
+pg.right -> darkroom.left "DEVELOP" sw=2.4 stroke=ink
+ready: darkroom.top -> relay.top@0.8 "PHOTO READY" style=primary sw=2.4 via=864,220;480,220
+
+// ---- sign-in: thin, off the spine
+side1: lens.top -> clerk.bottom "TOKEN" stroke=muted/0.6 sw=1
+relay.top@0.2 -> clerk.right "VERIFY" stroke=muted/0.6 sw=1
+
+// ---- storage below the spine
+r2: cloud "Cloudflare R2" sub="snapshot-media · originals/ · thumbs/" at 320,440 600x56
+relay.bottom@0.5 -> r2.top@420 "PUT ORIGINAL"
+darkroom.bottom <-> r2.top@864 "THUMB"
+
+legend at 40,524 title="Reading the diagram" focal="relay: the only writer of the tables" store="Our database" cloud="Hosted storage" external="Third party" like.main1="One upload" like.ready="Job done, back to relay" like.side1="Sign-in"
+
+// ---- cards: what the drawing cannot show
+steps: node "One upload, step by step" kicker="The path" at 40,592 320xauto
+  | list=num list.color=accent "**lens** posts the file to relay's `/api` with the Clerk session token."
+  | list=num list.color=accent "**relay** writes the original to R2, inserts a `processing` photo row and sends a `develop` job."
+  | list=num list.color=accent "**darkroom** takes jobs four at a time, resizes to 400px with sharp and puts the thumbnail in R2."
+  | list=num list.color=accent "darkroom posts to `/internal/photos/:id/ready`; relay sets the photo `ready`."
+rules: node "Rules the code keeps" kicker="Boundaries" at 376,592 288xauto
+  | list=dot "Only **relay** imports `@snapshot/db`, so it is the one writer of albums and photos."
+  | list=dot "**darkroom** uses Postgres only for the pg-boss queue; it never touches the tables."
+  | list=dot "The queue lives in the same database, in the `pgboss` schema: no Redis."
+  | list=dot "`/internal` answers only requests carrying `WORKER_KEY`."
+code: node "Where the code lives" kicker="Workspaces" at 680,592 240xauto
+  | style=code "apps/lens" "web"
+  | style=code "apps/relay" "API"
+  | style=code "workers/darkroom" "jobs"
+  | ---
+  | style=code "packages/db" "Drizzle"
+  | style=code "packages/storage" "R2 · S3 API"
+  | ---
+  | style=small "npm run dev {muted:starts all, via turbo}"
+
+text "Source: apps/, workers/ and packages/ of this repository" at 40,784 style=small color=muted

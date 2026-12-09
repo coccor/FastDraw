@@ -1,0 +1,47 @@
+// askdocs: how documents get in (nightly) and how a Slack question gets answered.
+// Source: docs/askdocs.md
+
+text "RAG · internal docs" at 40,40 style=eyebrow
+title: text "How askdocs answers from our docs" at 40,72 style=h1
+text "Pages are chunked and embedded nightly; a Slack question is matched against them, reranked and answered by Claude." at 40,96 width=880 style=dek
+
+// Zones
+load: zone "Loading · nightly 02:00" at 40,120 424x112 title.align=left title.caps=1
+ask:  zone "Answering · on demand in Slack" at 40,440 880x160 title.align=right title.caps=1
+
+// Loading
+crawler:  node "crawler" sub="Confluence · Git docs/" tag="JOB" at 56,152 152x64
+splitter: node "splitter" sub="800 tok · 100 overlap" tag="JOB" at 288,152 152x64
+
+// Shared by both flows
+docstore: store "docstore" sub="Postgres · feedback" tag="DB" at 56,296 152x64
+emb:      node "embedder" sub="bge-m3 · gpu-pool" tag="ML" at 288,296 152x64
+vectors:  store "vectors" sub="Qdrant" tag="DB" at 520,296 152x64
+
+// Answering
+bot:      external "askdocs-bot" sub="Slack thread" tag="EXT" at 56,480 152x64
+api:      focal "answer-api" sub="builds the prompt" tag="API" at 288,480 152x64
+reranker: node "reranker" sub="cross-encoder" tag="ML" at 520,480 152x64
+claude:   cloud "Claude" sub="writes the answer" tag="LLM" at 752,480 152x64
+
+// Loading flow
+crawler -> splitter "pages"
+splitter -> emb "chunks"
+emb -> vectors "vectors" lside=below
+emb -> docstore "text + url"
+
+// Answering flow
+bot.right@500 -> api.left@500 "1 · ask" style=link
+api.top@364 -> emb.bottom@364
+api.top@416 -> vectors.bottom@596 "2 · embed, top 40" via=416,392;596,392
+api.right -> reranker.left "3 · keep 6"
+api.top@312 -> docstore.bottom@168 "4 · fetch 6" via=312,392;168,392
+api.bottom -> claude.bottom "4 · prompt" style=primary via=364,576;828,576
+api.left@524 -> bot.right@524 "5 · answer" style=return
+bot.top@100 -> docstore.bottom@100 "feedback" style=return
+
+// Callout
+n1: text "One embedder for both flows, so questions and chunks land in the same vector space." at 536,160 width=320 style=note
+n1 -> emb.right@312 style=leader
+
+legend at 40,624 880x0 title="Reading the diagram" focal="Where the answer is assembled" node="Job or model service" store="Holds data" cloud="Hosted model" external="Slack, outside askdocs" link="Slack request" primary="Prompt with 6 chunks" return="Answer or feedback"

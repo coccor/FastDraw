@@ -1,0 +1,54 @@
+// Incident response: who does what. Source: docs/incidents.md
+title: text "Incident response: who does what" at 40,52 style=h1
+text "One lane per role, from the first page to the postmortem review." at 40,80 style=dek
+
+// Lanes: dividers and the label column
+40,112 -- 920,112 style=rule
+40,192 -- 920,192 style=rule
+40,272 -- 920,272 style=rule
+40,368 -- 920,368 style=rule
+40,464 -- 920,464 style=rule
+40,560 -- 920,560 style=rule
+40,640 -- 920,640 style=rule
+152,112 -- 152,640 style=rule
+
+text "Klaxon" at 52,140 style=eyebrow
+text "alerting system" at 52,156 style=caption color=muted
+text "Team lead" at 52,220 style=eyebrow
+text "no secondary on-call" at 52,236 style=caption color=muted
+text "On-call" at 52,304 style=eyebrow
+text "engineer" at 52,316 style=eyebrow
+text "the primary, or whoever" at 52,332 style=caption color=muted
+text "the lead hands it to" at 52,344 style=caption color=muted
+text "Incident" at 52,400 style=eyebrow
+text "commander" at 52,412 style=eyebrow
+text "weekly rotation" at 52,428 style=caption color=muted
+text "Scribe" at 52,492 style=eyebrow
+text "named by the IC" at 52,508 style=caption color=muted
+text "Reliability" at 52,588 style=eyebrow
+text "council" at 52,600 style=eyebrow
+text "meets Thursdays" at 52,616 style=caption color=muted
+
+// Steps, each in the lane of who does it
+alert:    node "Alert fires" sub="pages primary on-call" at 360,124 152x56
+lead:     node "Take or reassign" sub="to someone on the team" at 168,204 144x56
+ticket:   node "Ticket in TRIAGE-B" sub="working hours · no IC" at 168,292 144x56
+triage:   node "Triage" sub="set the severity" at 360,292 152x56
+declare:  node "Declare incident" sub="in #inc" at 600,292 144x56
+pm:       node "Write postmortem" sub="≤ 3 business days" at 776,292 136x56
+ic:       focal "Take command" sub="runs the call\nassigns the work\ndecides when resolved" at 600,376 144x76
+scribe:   node "Keep the timeline" sub="status page every 20 min" at 600,492 144x56
+council:  node "Review postmortem" sub="owns follow-up actions" at 776,572 136x56
+
+// Flow
+alert.left -> lead.top "no ack · 4 min"
+alert.bottom@468 -> triage.top@468 "acks ≤ 4 min"
+lead.right -> triage.top@404 "assigned"
+triage.left -> ticket.right "SEV3"
+triage.right -> declare.left "SEV1 · SEV2" style=primary
+declare.bottom -> ic.top
+ic.bottom -> scribe.top "names" lpos=696,484
+ic.right -> pm.bottom@808 "resolved"
+pm.bottom@880 -> council.top@880
+
+legend at 40,664 title="Reading the diagram" node="A step, in the lane of who does it" focal="Who is in charge once declared" primary="The path to a declared incident" arrow="Next step or handoff"

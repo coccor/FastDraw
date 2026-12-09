@@ -1,0 +1,61 @@
+// askdocs: how documents get in (nightly) and how a question gets answered.
+// Source: docs/askdocs.md
+
+eyebrow: text "Internal tools · askdocs" at 40,44 style=eyebrow
+title: text "How askdocs answers questions about our docs" at 40,80 style=h1
+dek: text "Each night new pages are split, embedded and stored; in Slack, answer-api picks the best 6 and asks Claude." at 40,108 style=dek
+
+// ---- tiers
+load: zone "Loading documents · nightly 02:00" at 40,136 760x116 title.align=left title.caps=1
+ask: zone "Answering a question" at 40,268 492x460 title.align=left title.caps=1
+
+// ---- loading: the nightly spine, left to right, then down into the shared parts
+src: icon "Confluence + Git docs/" at 200,184 32x32 icon=files
+crawler: node "crawler" sub="pages changed since last run" at 340,172 184x56
+splitter: node "splitter" sub="800 tokens · 100 overlap" at 616,172 176x56
+
+ing1: src -> crawler stroke=ink sw=2.4
+crawler -> splitter stroke=ink sw=2.4
+splitter.bottom -> embedder.top stroke=ink sw=2.4 "chunks"
+embedder.bottom -> vectors.top stroke=ink sw=2.4
+side1: splitter.right -> docstore.right via=816,200;816,592 "text+URL"
+
+// ---- the parts answer-api calls, top to bottom in the order it calls them
+embedder: node "embedder" sub="bge-m3 · gpu-pool" tag="GPU" at 616,300 176x56
+vectors: store "vectors" sub="Qdrant" icon=database at 616,388 176x56
+reranker: node "reranker" sub="cross-encoder" at 616,476 176x56
+docstore: store "docstore" sub="Postgres" icon=database at 616,564 176x56
+claude: external "Claude" sub="writes the answer" icon=ai at 616,652 176x56
+
+// ---- answering: Slack in, answer-api out to each part
+user: icon "Slack user" at 64,500 32x32 icon=user
+bot: node "askdocs-bot" sub="Slack" at 140,488 136x56
+api: focal "answer-api" sub="runs each\nquestion" at 392,300 128x408
+
+q1: user -> bot stroke=ink sw=2.4
+q2: bot.right@504 -> api.left@504 stroke=ink sw=2.4 "question"
+ret: api.left@528 -> bot.right@528 style=return "answer+links"
+
+api.right@328 -> embedder.left "1 embed"
+api.right@416 -> vectors.left "2 top 40"
+api.right@504 -> reranker.left "3 keep 6"
+api.right@592 -> docstore.left "4 fetch 6"
+api.right@680 -> claude.left "5 prompt"
+
+legend at 40,752 880x40 title="Reading the diagram" like.ing1="Main path: loading and asking" like.ret="Answer back to the thread" focal="The service that answers" store="Holds chunks" external="Outside service"
+
+// ---- cards: what the drawing cannot show
+c1: node "Loading, every night at 02:00" kicker="Documents in" at 40,820 420xauto
+  | list=num "**crawler** pulls every page changed since the last run from Confluence and the `docs/` folders of our Git repos."
+  | list=num "**splitter** cuts each page into 800-token chunks with 100 tokens of overlap."
+  | list=num "**embedder** (bge-m3 on gpu-pool) turns each chunk into a vector."
+  | list=num "The vector goes to **vectors**, the text and source URL to **docstore**, under the same chunk id."
+c2: node "Answering, in the Slack thread" kicker="A question out" at 476,820 444xauto
+  | list=num list.color=accent "**askdocs-bot** passes the question to **answer-api**, which embeds it with the same embedder."
+  | list=num list.color=accent "It takes the 40 nearest chunks from **vectors**; **reranker** keeps the best 6."
+  | list=num list.color=accent "It fetches their text and URLs from **docstore**, builds the prompt and calls **Claude**."
+  | list=num list.color=accent "The answer, with the source links as citations, goes back to the thread."
+  | ---
+  | style=small "thumbs up / down → docstore `feedback` table"
+
+text "Source: docs/askdocs.md" at 40,1000 style=small color=muted

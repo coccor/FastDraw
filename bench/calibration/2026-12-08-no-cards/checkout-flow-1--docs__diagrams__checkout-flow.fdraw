@@ -1,0 +1,48 @@
+// Checkout request flow, from docs/checkout.md
+text "Request flow" at 40,44 style=eyebrow
+title: text "How a checkout moves through the system" at 40,76 style=h1
+text "One POST /checkout with an Idempotency-Key, from the browser to the 201 and on to the confirmation email" at 40,102 style=dek
+
+// zones
+platform: zone "Our platform" at 168,136 548x540 title.align=left title.caps=1
+third: zone "Third parties" at 788,136 132x540 title.align=left title.caps=1
+
+// client
+browser: external "Browser" sub="POST /checkout" tag="USER" at 40,168 104x64
+
+// request path
+edge: security "edge-gw" sub="Envoy" tag="EDGE" at 188,168 112x64
+authz: node "authz" sub="invalid → 401" tag="AUTH" at 188,300 112x64
+basket: focal "basket-api" kicker="API" sub="checkout handler" at 372,168 144x288
+  | style=small "its own stores:"
+dedupe: store "{badge: 3} {badge: 6} dedupe" sub="Redis · 24h TTL" at 384,248 120x56
+basketdb: store "{badge: 4} basket-db" sub="Postgres" at 384,316 120x56
+ordersdb: store "{badge: 6} orders-db" sub="Postgres" at 384,384 120x56
+till: node "tillpoint" sub="decline → 402" tag="PAY" at 588,168 112x64
+adyen: external "Adyen" sub="card charge" tag="EXT" at 808,168 96x64
+
+// after the response
+bus: store "bus" sub="order.placed" tag="NATS" at 372,492 144x64
+letterbox: optional "letterbox" sub="renders email" at 588,492 112x64
+ledger: optional "ledger-sync" sub="sale record" at 588,588 112x64
+postmark: external "Postmark" sub="sends email" tag="EXT" at 808,492 96x64
+netsuite: external "NetSuite" sub="accounting" tag="EXT" at 808,588 96x64
+
+// connectors
+browser -> edge style=link
+edge -> authz "1 SESSION?"
+edge -> basket "2 FORWARD"
+basket -> till "5 gRPC" label.caps=0
+till -> adyen "CHARGE" style=link
+basket -> bus "6 PUBLISH"
+basket.left@420 -> browser.bottom "7 201 CREATED" style=return
+bus -> letterbox style=return
+bus.bottom -> ledger.left style=return
+letterbox -> postmark "SEND" style=link
+ledger -> netsuite "POST SALE" style=link
+
+// note
+dupnote: text "Key already in dedupe? basket-api returns the stored response and stops: no second charge." at 552,300 width=164 style=note
+552,308 -> dedupe.right style=leader layer=front
+
+legend at 40,700 title="Reading the diagram" focal="Owns the checkout" security="Gateway" node="Service" store="Data store or stream" optional="Async consumer" external="Outside our systems" link="HTTP / API call" return="Response or async event" arrow="Internal call"

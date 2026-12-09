@@ -1,0 +1,101 @@
+// How the accounts table moves from legacy-db (MySQL) to core-db (Postgres), phase by phase.
+// Source: docs/accounts-migration.md
+// Order of attention: the five phases on one spine; what can stop or undo a phase below it, pale;
+// then the index of where reads, writes and copies go in each phase. Accent: phase 4, where writes move.
+
+eyebrow: text "Data platform · accounts" at 40,44 style=eyebrow
+title: text "Moving accounts from MySQL to Postgres" at 40,80 style=h1
+dek: text "The accounts table leaves legacy-db (MySQL 5.7, end of life in March) for core-db (Postgres 16), in five phases, each behind a flag." at 40,108 style=dek width=880
+
+// ---- names above the spine
+text "PHASE 1" at 216,164 style=eyebrow anchor=middle color=muted
+text "Snapshot" at 216,182 style=h4 anchor=middle
+text "bulkhead · copies once" at 216,198 style=small anchor=middle color=muted
+text "PHASE 2" at 372,164 style=eyebrow anchor=middle color=muted
+text "Change capture" at 372,182 style=h4 anchor=middle
+text "ripple · reads binlog" at 372,198 style=small anchor=middle color=muted
+text "PHASE 3" at 528,164 style=eyebrow anchor=middle color=muted
+text "Reads move" at 528,182 style=h4 anchor=middle
+text "10 → 50 → 100% of tenants" at 528,198 style=small anchor=middle color=muted
+text "PHASE 4" at 684,164 style=eyebrow anchor=middle color=accent
+text "Writes move" at 684,182 style=h4 anchor=middle color=accent
+text "accounts-svc → core-db" at 684,198 style=small anchor=middle color=muted
+text "PHASE 5" at 840,164 style=eyebrow anchor=middle color=muted
+text "Cleanup" at 840,182 style=h4 anchor=middle
+text "legacy table dropped" at 840,198 style=small anchor=middle color=muted
+
+// ---- the spine: the five phases
+p1: ellipse at 188,212 56x56 fill=paper stroke=ink sw=1 icon=copy icon.size=22 icon.color=ink
+p2: ellipse at 344,212 56x56 fill=paper stroke=ink sw=1 icon=arrows-clockwise icon.size=22 icon.color=ink
+p3: ellipse at 500,212 56x56 fill=paper stroke=ink sw=1 icon=arrows-split icon.size=22 icon.color=ink
+p4: ellipse at 656,212 56x56 fill=accent/0.08 stroke=accent sw=1 icon=pencil-line icon.size=22 icon.color=accent
+p5: ellipse at 812,212 56x56 fill=paper stroke=ink sw=1 icon=archive icon.size=22 icon.color=ink
+
+spine: p1 -> p2 stroke=ink sw=2.4
+p2 -> p3 stroke=ink sw=2.4
+p3 -> p4 style=primary sw=2.4
+p4 -> p5 stroke=ink sw=2.4
+
+// ---- what can stop or undo a phase: small, thin, pale, under the spine
+stop: ellipse at 508,300 40x40 fill=paper stroke=muted/0.6 sw=1 icon=hand-palm icon.size=16 icon.color=muted
+text "Rollout stops" at 528,360 style=small anchor=middle color=muted
+text "diffwatch > 0.02% mismatch" at 528,374 style=small anchor=middle color=muted
+side: p3.bottom -> stop.top stroke=muted/0.6 sw=1
+
+undo: ellipse at 664,300 40x40 fill=paper stroke=muted/0.6 sw=1 icon=arrow-counter-clockwise icon.size=16 icon.color=muted
+text "Flag can turn back" at 684,360 style=small anchor=middle color=muted
+text "nothing lost · 21 days" at 684,374 style=small anchor=middle color=muted
+p4.bottom -> undo.top stroke=muted/0.6 sw=1
+
+// ---- index: where accounts live in each phase
+text "Where accounts live in each phase" at 40,412 style=h3
+40,428 -- 920,428 style=rule
+
+text "READS" at 40,452 style=eyebrow color=muted
+text "legacy-db" at 216,452 style=paragraph anchor=middle color=muted
+text "legacy-db" at 372,452 style=paragraph anchor=middle color=muted
+text "**core-db** {muted:· by tenant}" at 528,452 style=paragraph anchor=middle
+text "**core-db**" at 684,452 style=paragraph anchor=middle
+text "**core-db**" at 840,452 style=paragraph anchor=middle
+40,464 -- 920,464 style=rule
+
+text "WRITES" at 40,488 style=eyebrow color=muted
+text "legacy-db" at 216,488 style=paragraph anchor=middle color=muted
+text "legacy-db" at 372,488 style=paragraph anchor=middle color=muted
+text "legacy-db" at 528,488 style=paragraph anchor=middle color=muted
+text "core-db" at 684,488 style=paragraph anchor=middle color=accent weight=600
+text "**core-db**" at 840,488 style=paragraph anchor=middle
+40,500 -- 920,500 style=rule
+
+text "COPY" at 40,524 style=eyebrow color=muted
+text "legacy → core, once" at 216,524 style=paragraph anchor=middle
+text "legacy → core, live" at 372,524 style=paragraph anchor=middle
+text "legacy → core, live" at 528,524 style=paragraph anchor=middle
+text "core → legacy, live" at 684,524 style=paragraph anchor=middle
+text "none" at 840,524 style=paragraph anchor=middle color=muted
+40,536 -- 920,536 style=rule
+
+text "LEGACY TABLE" at 40,560 style=eyebrow color=muted
+text "in use" at 216,560 style=paragraph anchor=middle color=muted
+text "in use" at 372,560 style=paragraph anchor=middle color=muted
+text "in use" at 528,560 style=paragraph anchor=middle color=muted
+text "kept in step" at 684,560 style=paragraph anchor=middle color=muted
+text "read-only, archived" at 840,560 style=paragraph anchor=middle
+40,572 -- 920,572 style=rule
+
+legend at 40,596 title="Reading the diagram" like.spine="Phases, in order; each one is a flag in flagpole" like.side="What stops a rollout or turns it back" ring.accent="Phase 4: the switch-over"
+
+// ---- cards: what the drawing cannot show
+how: node "How each phase runs" kicker="Tools" at 40,656 476xauto
+  | list=num "**bulkhead** copies the whole table once, from a legacy-db replica to core-db. accounts-svc does not change."
+  | list=num "**ripple** reads legacy-db's binlog from the snapshot's position and applies every change to core-db, a few seconds behind."
+  | list=num "**flagpole** sends the reads of 10%, then 50%, then 100% of tenants to core-db, a week apart, while **diffwatch** compares a sample of reads from both."
+  | list=num list.color=accent "accounts-svc writes to core-db; **ripple** turns around and copies every change back to legacy-db for 21 days."
+  | list=num "**ripple** stops. The legacy table is made read-only, exported to cold storage and dropped a month later."
+guard: node "When to stop or turn back" kicker="Guard rails" at 532,656 388xauto
+  | list=dot "More than **0.02%** mismatched reads in diffwatch stops the phase 3 rollout."
+  | list=dot "For 21 days after writes move, legacy-db still gets every change, so the phase 4 flag can be turned back with nothing lost."
+  | list=dot "accounts-svc is the only service that reads or writes accounts, so no other service has to change."
+  | list=dot "Deadline: MySQL 5.7 reaches end of life in March."
+
+footer: text "Source: docs/accounts-migration.md" at 40,880 style=small color=muted

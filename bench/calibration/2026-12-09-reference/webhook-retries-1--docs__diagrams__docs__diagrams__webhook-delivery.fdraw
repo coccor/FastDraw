@@ -1,0 +1,85 @@
+// How webhooks reach customers, with retries and what happens when they keep failing.
+// Source: docs/webhooks.md. Order of attention: the delivery path first (heavy line, names above),
+// the failure band below it (thin, pale), the accent only on Delivered.
+
+eyebrow: text "Platform · webhooks" at 40,44 style=eyebrow
+title: text "How we deliver webhooks" at 40,80 style=h1
+dek: text "Each event is signed and POSTed to the customer; a failed delivery is retried four times over about 21 hours, then parked." at 40,108 style=dek width=880
+
+// ---- the customer's side
+cust: zone "Customer" at 448,176 144x136 stroke=accent/0.5 dash=4,4 title.align=left title.caps=1
+
+// ---- names above the path
+text "outbox" at 84,210 style=h4 anchor=middle
+text "same transaction" at 84,226 style=small anchor=middle color=muted
+text "Their endpoint" at 520,210 style=h4 anchor=middle
+text "HTTPS URL" at 520,226 style=small anchor=middle color=muted
+text "Delivered" at 840,210 style=h4 anchor=middle color=accent
+text "any 2xx answer" at 840,226 style=small anchor=middle color=muted
+
+// ---- the signing key
+key: icon at 252,136 24x24 icon=key stroke=muted
+text "keyring" at 284,153 style=small color=muted
+
+// ---- the delivery path
+outbox: icon at 64,240 40x40 icon=database
+disp: node "hooks-dispatcher" sub="signs with Ed25519\nheader Ferrule-Sig" at 168,228 192x64
+endpoint: icon at 500,240 40x40 icon=globe
+done: ellipse at 812,232 56x56 fill=accent/0.08 stroke=accent sw=1 icon=check-circle icon.size=22 icon.color=accent
+
+main1: outbox -> disp "new rows" sw=2.4
+disp -> endpoint "POST · 15 s" style=link sw=2.4 lpos=404,250
+endpoint -> done "2xx" style=primary sw=2.4
+key.bottom -> disp.top@264 stroke=muted/0.6 sw=1 "private key"
+
+// ---- retries: small, thin, pale, under the path
+text "Retries" at 496,374 style=eyebrow anchor=end color=muted
+text "Each retry is another signed POST with the same 15 s timeout. A 2xx at any retry marks the delivery delivered." at 240,388 style=small color=muted width=256 align=right
+
+r1: ellipse at 512,392 16x16 fill=paper stroke=muted sw=1
+r2: ellipse at 592,392 16x16 fill=paper stroke=muted sw=1
+r3: ellipse at 672,392 16x16 fill=paper stroke=muted sw=1
+r4: ellipse at 752,392 16x16 fill=paper stroke=muted sw=1
+side1: endpoint.bottom -> r1.top stroke=muted/0.6 sw=1 "no 2xx"
+r1 -> r2 stroke=muted/0.6 sw=1
+r2 -> r3 stroke=muted/0.6 sw=1
+r3 -> r4 stroke=muted/0.6 sw=1
+text "2 min" at 520,428 style=small anchor=middle
+text "20 min" at 600,428 style=small anchor=middle
+text "3 h" at 680,428 style=small anchor=middle
+text "18 h" at 760,428 style=small anchor=middle
+text "retry 1" at 520,442 style=eyebrow anchor=middle color=muted
+text "retry 2" at 600,442 style=eyebrow anchor=middle color=muted
+text "retry 3" at 680,442 style=eyebrow anchor=middle color=muted
+text "retry 4" at 760,442 style=eyebrow anchor=middle color=muted
+
+// ---- when the 4th retry fails
+text "Parked" at 840,356 style=h4 anchor=middle
+text "parking-lot" at 840,370 style=small anchor=middle color=muted
+park: ellipse at 820,380 40x40 fill=paper stroke=muted sw=1 icon=pause icon.size=16 icon.color=muted
+r4 -> park stroke=muted/0.6 sw=1
+
+console: icon at 640,520 32x32 icon=monitor stroke=muted
+text "hooks-console" at 656,572 style=small anchor=middle
+text "customer sees it" at 656,586 style=small anchor=middle color=muted
+off: icon at 824,520 32x32 icon=plugs stroke=muted/0.6
+text "Endpoint disabled" at 840,572 style=small anchor=middle
+text "until turned on" at 840,586 style=small anchor=middle color=muted
+
+park.bottom@832 -> console.top stroke=muted/0.6 sw=1 "no alert" lside=below
+park.bottom@848 -> off.top stroke=muted/0.6 sw=1 "5 in 24 h"
+replay: console.left -> disp.bottom@208 style=return sw=1 "replay · new delivery"
+
+legend at 40,620 title="Reading the diagram" like.main1="The delivery path" like.side1="When an attempt fails" like.replay="A replay, sent again as a new delivery" like.cust="The customer's side"
+
+// ---- cards: what the drawing cannot show
+sig: node "How customers trust the payload" kicker="Signing" at 40,688 452xauto
+  | list=num "Every subscribed event is written to the **outbox** in the same transaction as the change, so no event is lost or invented."
+  | list=num "**hooks-dispatcher** signs the JSON payload with our Ed25519 private key from **keyring** and sends the signature in the `Ferrule-Sig` header."
+  | list=num "The customer checks that signature with our public key before trusting the body."
+fail: node "When deliveries keep failing" kicker="Parking and disabling" at 508,688 412xauto
+  | list=dot "A non-2xx status, a timeout or a refused connection all count as a failure."
+  | list=dot "After the 4th retry fails, about 21 h 22 min after the first attempt, the delivery is parked. Nobody is notified."
+  | list=dot "Five parked deliveries to one endpoint within 24 hours disable it until the customer turns it on again."
+
+text "Source: docs/webhooks.md" at 40,856 style=small color=muted

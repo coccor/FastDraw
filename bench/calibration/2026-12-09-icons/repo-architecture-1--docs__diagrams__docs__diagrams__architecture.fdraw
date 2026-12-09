@@ -1,0 +1,45 @@
+text "Snapshot · architecture" at 40,28 style=eyebrow
+title: text "How a photo moves through Snapshot" at 40,60 style=h1
+text "Two apps, one worker, one Postgres and one R2 bucket. relay is the only door to the tables." at 40,88 style=dek
+
+// boxes
+clerk: external "Clerk" sub="sign-in · sessions" icon=key at 136,128 160x56
+team: icon "Your team" at 56,244 40x40 icon=users
+lens: node "lens" sub="apps/lens · Next.js" icon=browser at 136,232 160x64
+relay: focal "relay" sub="apps/relay · Fastify" icon=server at 384,232 216x64
+pg: store "Postgres" sub="tables + pgboss queue" icon=database at 736,232 184x64
+darkroom: node "darkroom" sub="workers · sharp" icon=image at 384,392 160x64
+r2: store "Cloudflare R2" sub="snapshot-media" icon=bucket at 736,392 184x64
+
+// arrows
+team -> lens
+lens -> relay "/API + TOKEN" style=link
+lens.top@216 -> clerk "GET TOKEN"
+relay.top@440 -> clerk.right "VERIFY"
+relay.right@256 -> pg.left@256 "ROWS + JOB"
+relay.bottom@584 -> r2.left@420 "ORIGINAL" lpos=618,352
+darkroom.right@404 -> pg.left@280 "TAKE JOB" lpos=712,352 style=return via=680,404;680,280 hop=1
+darkroom.right@440 <-> r2.left@440 "THUMB" lside=below
+darkroom -> relay "/INTERNAL READY" style=link
+
+note: text "darkroom never touches the tables:\nit reports back to relay instead." at 152,408 style=note
+304,420 -> darkroom style=leader
+
+legend at 40,480 title="Reading the diagram" focal="Only writer of the tables" node="Our code" store="Holds data" external="Third party" link="HTTP call" return="Pulled from the queue"
+
+steps: node "An upload, step by step" kicker="The main path" at 40,560 480xauto
+  | list=num list.color=accent "**lens** posts the photo to relay's `/api/albums/:id/photos` with the Clerk session token; relay checks it with **Clerk**."
+  | list=num list.color=accent "**relay** puts the original in **R2** under `originals/` and saves the photo row as {muted:processing}."
+  | list=num list.color=accent "relay sends a `develop` job to **pg-boss**, whose queue lives in the same Postgres: no Redis anywhere."
+  | ---
+  | style=code "From here on: the queue, not a request"
+  | list=num list.color=accent "**darkroom** takes jobs four at a time, makes a 400px thumbnail with sharp and writes it to `thumbs/`."
+  | list=num list.color=accent "darkroom calls `/internal/photos/:id/ready` with the worker key, and relay marks the photo {muted:ready}."
+owns: node "Who touches what" kicker="Ownership" at 536,560 384xauto
+  | list=dot "**relay** is the only service that imports `packages/db`, so it alone reads and writes the tables."
+  | list=dot "**darkroom** connects to Postgres only for the pg-boss queue."
+  | list=dot "relay and darkroom both reach R2 through `packages/storage`."
+  | list=dot "**lens** never talks to the data: every call goes to relay's `/api`."
+  | ---
+  | style=code "npm run dev  ·  needs Postgres + R2 keys in .env"
+text "Drawn from the code in apps/, workers/ and packages/ · edit docs/diagrams/architecture.fdraw in FastDraw" at 40,784 style=small color=muted

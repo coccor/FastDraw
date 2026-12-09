@@ -1,0 +1,68 @@
+// ferry in two regions: active-passive deployment and the manual failover.
+// Source: docs/regions.md
+// Order of attention: the live path (heavy ink) into eu-west-1 first; the standby region thin and muted;
+// the accent only on the four numbered failover steps, explained in the card underneath.
+
+eyebrow: text "Platform · ferry · regions" at 40,44 style=eyebrow
+title: text "How ferry runs in two regions, and how it fails over" at 40,80 style=h1
+dek: text "eu-west-1 serves all traffic; eu-central-1 stands by until a person flips it." at 40,108 style=dek
+
+// ---- the edge
+users: icon "Users" at 156,176 40x40 icon=users
+cf: cloud "Cloudflare LB" sub="api.ferry.io · 2 pools" tag="EDGE" tag.tr="1" tag.tr.fill=accent tag.tr.color=paper at 384,164 192x64
+oncall: icon "On-call" at 764,176 40x40 icon=user stroke=muted
+
+live1: users -> cf sw=2.4 stroke=ink
+cf.right -> oncall stroke=muted/0.6 sw=1 "health alert"
+
+// ---- regions
+west: zone "eu-west-1 · active" at 40,272 420x384 title.align=left title.caps=1
+east: zone "eu-central-1 · standby" at 500,272 420x384 title.align=left title.caps=1 stroke=muted/0.6
+
+walb: node "Load balancer" sub="ALB" at 172,320 156x56
+wapi: node "ferry-api" sub="ECS Fargate · 16 tasks" tag="ECS" at 148,416 204x64
+wsearch: store "ferry-search" sub="OpenSearch" at 60,536 116x72
+ws3: store "ferry-uploads" sub="S3" at 192,536 116x72
+wdb: store "Aurora" sub="writer" at 324,536 116x72
+
+ealb: node "Load balancer" sub="ALB" at 632,320 156x56 stroke=muted
+eapi: node "ferry-api" sub="ECS Fargate · 2 tasks" tag="ECS" tag.tr="4" tag.tr.fill=accent tag.tr.color=paper at 608,416 204x64 stroke=muted
+edb: store "Aurora" sub="read-only copy" tag.tr="2" tag.tr.fill=accent tag.tr.color=paper at 520,536 116x72 stroke=muted
+es3: store "ferry-uploads" sub="S3 replica" at 652,536 116x72 stroke=muted
+esearch: store "ferry-search" sub="empty" tag.tr="3" tag.tr.fill=accent tag.tr.color=paper at 784,536 116x72 stroke=muted dash=4,3
+
+// ---- live path
+cf.bottom@0.25 -> walb.top sw=2.4 stroke=ink "pool on"
+walb -> wapi sw=2.4 stroke=ink
+wapi.bottom@0.5 -> wsearch.top
+wapi.bottom@0.5 -> ws3.top
+wapi.bottom@0.5 -> wdb.top
+
+// ---- standby path
+off: cf.bottom@0.75 -> ealb.top style=return "pool off"
+ealb -> eapi stroke=muted/0.6 sw=1
+eapi.bottom@0.5 -> edb.top stroke=muted/0.6 sw=1
+eapi.bottom@0.5 -> es3.top stroke=muted/0.6 sw=1
+eapi.bottom@0.5 -> esearch.top stroke=muted/0.6 sw=1
+
+// ---- copies between regions
+repl: wdb.right -> edb.left style=return "< 1 s"
+crr: ws3.bottom -> es3.bottom style=return via=250,640;710,640 "S3 replication" lpos=590,634
+
+legend at 40,680 title="Reading the diagram" like.live1="Live traffic" like.off="Disabled pool, replication" swatch.accent="Failover step (card below)" like.esearch="Not copied: empty until reindex"
+
+// ---- cards
+steps: node "Failover is manual" kicker="On failover · in this order" at 40,760 488xauto
+  | list=num list.color=accent "The on-call opens **switchyard** and flips the active region: it disables the eu-west-1 pool and enables eu-central-1's."
+  | ---
+  | style=code "then the lighthouse runbook:"
+  | list=num list.color=accent "Promotes the **Aurora** secondary in eu-central-1 to writer."
+  | list=num list.color=accent "Starts **reindex**, which rebuilds ferry-search from the database in about 40 minutes. Search answers empty until it finishes."
+  | list=num list.color=accent "Raises **ferry-api** in eu-central-1 from 2 to 16 tasks."
+copies: node "What is already there" kicker="Before failover" at 544,760 376xauto
+  | list=dot "**Aurora Global Database** keeps the secondary usually less than a second behind the writer."
+  | list=dot "**ferry-uploads** is copied to eu-central-1 by S3 cross-region replication."
+  | list=dot "**ferry-search** is not copied; each region has its own domain."
+  | list=dot "Cloudflare's health checks alert the on-call but never switch pools: a person decides."
+
+text "Source: docs/regions.md" at 40,948 style=small color=muted

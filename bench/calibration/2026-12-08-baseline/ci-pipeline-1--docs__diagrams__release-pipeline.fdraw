@@ -1,0 +1,56 @@
+// CI/CD pipeline from .github/workflows/release.yml
+title: text "From push to production" at 40,56 style=h1
+text "Every push and PR is linted, tested and built; only main and release/* go on to staging and production." at 40,84 style=dek
+
+// ---- CI: runs on every push and pull request
+ci: zone "Runs on every push and PR" at 40,112 880x232 title.align=left title.caps=1
+
+trigger: terminal "push or PR" at 56,256 96x48
+tidy:    step "tidy" sub="lint · typecheck" at 184,248 144x64
+prove:   step "prove" sub="npm test × node-20, node-22, bun-1" at 420,152 216x64
+pack:    step "pack" sub="build → site-dist" at 360,248 144x64
+walk:    step "walkthrough" sub="Playwright e2e on dist" at 536,248 144x64
+gate:    decision "main or\nrelease/*?" at 712,236 120x88
+stop:    ellipse at 880,272 16x16 fill=none stroke=ink overlap=ok
+stopdot: ellipse at 883,275 10x10 fill=ink stroke=none overlap=ok
+text "CI only" at 888,304 style=small anchor=middle
+
+trigger -> tidy
+tidy.top -> prove.left
+tidy -> pack
+pack -> walk
+prove.right -> gate.top
+walk -> gate
+gate.right -> stop.left "no"
+
+// ---- CD: main and release/* only
+cd: zone "main and release/* only" at 40,376 880x144 title.align=left title.caps=1
+
+canary: step "canary" kicker="env: staging" sub="wrangler deploy" at 684,420 160x72
+probe:  step "probe" sub="/healthz · smoke tests" at 440,420 160x72
+ship:   focal "ship" kicker="env: production" sub="harbormasters approve" at 172,420 184x72
+live:   ellipse at 92,448 16x16 fill=none stroke=ink overlap=ok
+livedot: ellipse at 95,451 10x10 fill=ink stroke=none overlap=ok
+text "live" at 100,480 style=small anchor=middle
+
+gate.bottom -> canary.top "yes" style=primary lpos=796,364
+canary -> probe
+probe -> ship
+ship -> live
+
+legend at 40,544 title="Reading the diagram" terminal="Trigger" step="Job" decision="Branch check (if:)" focal="Production deploy, held for approval" primary="Taken only on main and release/*"
+
+// ---- summary cards
+gates: node "What has to pass before production" kicker="Gates" at 40,616 472xauto
+  | list=num list.color=accent "**tidy** must pass before anything else runs; **prove** and **pack** then run side by side."
+  | list=num list.color=accent "**canary** waits for both **prove** (all three runtimes) and **walkthrough**, and only on main or a release/* branch."
+  | list=num list.color=accent "**probe** checks https://stg.pelican.dev: /healthz, then the Playwright smoke suite."
+  | list=num list.color=accent "**ship** pauses on the production environment until a **harbormasters** reviewer approves."
+artifact: node "One build, three consumers" kicker="Artifact" at 528,616 392xauto
+  | style=code "site-dist  (dist/)"
+  | ---
+  | list=dot "Built once by **pack** and uploaded."
+  | list=dot "Downloaded by **walkthrough** for e2e, then by **canary** and **ship** for deploy."
+  | list=dot "What reaches production is the exact build that was tested."
+
+text "Source: .github/workflows/release.yml · every job runs on ubuntu-latest" at 40,776 style=small color=muted
