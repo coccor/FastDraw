@@ -1,1 +1,1 @@
-{ "name": "@snapshot/lens", "dependencies": { "next": "15.1.0", "@clerk/nextjs": "6.9.0" } }
+{ "name": "@snapshot/lens", "dependencies": { "next": "15.5.29", "@clerk/nextjs": "6.9.0" } }
