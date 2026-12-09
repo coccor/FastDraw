@@ -8,6 +8,7 @@ import { buildScene } from '../src/scene.ts';
 import { renderSvg } from '../src/render.ts';
 import { check } from '../src/check.ts';
 import { splitRuns } from '../src/runs.ts';
+import { sizesReport } from '../src/sizes.ts';
 import { parseLook, color } from '../src/look.ts';
 // @ts-expect-error a plain JS tool
 import { generate } from '../tools/bundle-looks.mjs';
@@ -69,9 +70,11 @@ test("the skill's version check asks for a fastdraw that is on npm, by a word th
   const older = (a: number[], b: number[]) => { for (let k = 0; k < 3; k++) if ((a[k] ?? 0) !== (b[k] ?? 0)) return (a[k] ?? 0) < (b[k] ?? 0); return false; };
   assert.ok(older(need, have), `newer than ${need.join('.')}, package ${have.join('.')}`);
   const skill = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
-  const word = skill.match(/if `fastdraw guide` does not mention `([^`]+)`/)?.[1];
+  const word = skill.match(/if `fastdraw sizes` does not list `([^`]+)`/)?.[1];
   assert.ok(word, 'the skill names a word');
-  assert.ok(readFileSync(new URL('../guide/guide.md', import.meta.url), 'utf8').includes(word), word);
+  // sizes, not guide: the word sits early in its output (the guide's runs past what some shells keep),
+  // and the skill's allowed-tools already cover it, with no pipe
+  assert.ok(sizesReport(defaultLook()).includes(word), word);
 });
 
 test('look <name> uses a bundled look; an unknown name or missing file is an error naming the choices', () => {
