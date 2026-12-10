@@ -1,0 +1,5 @@
+// An element may be named below: a point at below.top follows that element, a point at below+N everything above
+below: node "B" at 40,40 144x64
+other: node "O" at 240,200 144x64
+84,below.top+10 -- 400,below.top+10
+84,below+10 -- 400,below+10

@@ -114,42 +114,53 @@ const placeOf = (e: El): Place => e.kind === 'shape' ? { x: e.el.x, y: e.el.y, w
   : { x: 0, y: 0, w: 0, h: 0, ...(e.el.a.yAnchor ? { a: e.el.a.pt } : {}), ...(e.el.b.yAnchor ? { b: e.el.b.pt } : {}) };
 const elsOf = (sc: Scene): El[] => [...sc.shapes.map((el) => ({ kind: 'shape' as const, el })), ...sc.texts.map((el) => ({ kind: 'text' as const, el })),
   ...sc.conns.map((el) => ({ kind: 'conn' as const, el }))];
-// a source with a position placed from what is above, which an edit may need to settle
-const anchored = (src: string) => /\bbelow\b|\.(?:top|bottom)\b/.test(src);
+// a source with a position placed from what is above (at 80,below+24, bottom=below+40, a point 84,fig.top+8), which an
+// edit may need to settle; a line's end on a side (a.bottom -> b.top) is not one
+const anchored = (src: string) => /,(?:below|[A-Za-z_][\w-]*\.(?:top|bottom))\b|\bbottom=/.test(src);
+// within half a point: a text's baseline can fall on one (prose is 12.5pt), and written down it is that close
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+const r2 = (v: number) => String(Math.round(v * 100) / 100);
+// at x,y written as plain numbers, to two decimals, so a text whose baseline is on a half point lands on it
+function plainAt(t: Tok[], x: number, y: number): Tok[] {
+  const out = setAt(t, x, y), i = out.findIndex((k) => k.t === 'word' && k.v === 'at');
+  if (i >= 0 && out[i + 1]) out[i + 1] = { t: 'word', v: `${r2(x)},${r2(y)}` };
+  return out;
+}
 
-// After an edit, a position placed from what is above (at x,below+24, bottom=, 84,fig.top+8) can land somewhere
-// else: what it followed was deleted, moved past it in the file, or moved with it while "below" now finds another
-// element. `want` says where the elements on those lines must be. One that missed gets its number written again
-// against what it follows now, or plain numbers when it follows nothing, but only once what it follows is in place:
-// those after it that only followed it land by themselves when the scene is built again. After 60 rounds what still
-// misses is written as plain numbers, which always land.
+// After an edit, a position placed from what is above can land somewhere else: what it followed was deleted, moved
+// past it in the file, or moved with it while "below" now finds another element. `want` says where elements must be,
+// by id (no statement is added or taken out here, so an element without a name keeps its id). One that missed gets
+// its number written again against what it follows now, or plain numbers when it follows nothing, but only once what
+// it follows is in place: those after it that only followed it land by themselves when the scene is built again. It
+// stops when a pass changes nothing; after 60 passes what still misses is written as plain numbers, which land.
 type Dep = { below: boolean; ref?: string };
-function depsOf(src: string, e: El): Dep[] {
+function depsOf(toks: Tok[], e: El): Dep[] {
   if (e.kind === 'conn') return [e.el.a, e.el.b].flatMap((p) => (p.yAnchor?.ref ? [{ below: p.yAnchor.below, ref: p.yAnchor.ref }] : []));
-  const toks = stmtToks(src, e.el.line) ?? [], out: Dep[] = [];
+  const out: Dep[] = [];
   if (e.el.yBase !== undefined) out.push({ below: toks.some((k) => k.t === 'word' && /^-?[\d.]+,below\b/.test(k.v)), ref: e.el.yRef });
   if (e.kind === 'shape' && e.el.hBase !== undefined) out.push({ below: /^below\b/.test(bottomProp(toks) ?? ''), ref: e.el.hRef });
   return out;
 }
-function settle(src: string, sc: Scene, want: Map<number, Place>): string {
+function settle(src: string, sc: Scene, want: Map<string, Place>): string {
   if (!want.size) return src;
   for (let pass = 0; pass < 64; pass++) {
     const now = buildScene(src, null, '', sc.look), plain = pass >= 60;
+    const toksAt = new Map(parseStatements(src).map((st) => [st.line, st.toks]));
     const lineOf = new Map<string, number>([...now.shapes, ...now.texts].map((e) => [e.id, e.line]));
     const patches = new Map<number, Patch>();
     let firstMiss = Infinity;
     for (const e of elsOf(now).sort((a, b) => a.el.line - b.el.line)) {
-      const w = want.get(e.el.line);
+      const w = want.get(e.el.id);
       if (!w) continue;
+      const toks = toksAt.get(e.el.line) ?? [];
       // what it follows is in place: nothing above it missed (for below), or the element it follows is above the first miss
-      const ready = () => plain || depsOf(src, e).every((d) => d.below ? firstMiss === Infinity : (lineOf.get(d.ref ?? '') ?? Infinity) < firstMiss);
+      const ready = () => plain || depsOf(toks, e).every((d) => d.below ? firstMiss === Infinity : (lineOf.get(d.ref ?? '') ?? Infinity) < firstMiss);
       if (e.kind === 'conn') {
         const edits: ((t: Tok[]) => Tok[])[] = [];
         for (const which of ['a', 'b'] as const) {
           const end = e.el[which], p = w[which];
           if (!p || !end.yAnchor || (near(end.pt.x, p.x) && near(end.pt.y, p.y))) continue;
-          edits.push((t) => setEnd(t, which, plain ? `${Math.round(p.x)},${Math.round(p.y)}` : pointText(end, p.x, p.y)));
+          edits.push((t) => setEnd(t, which, plain || !end.yAnchor?.ref ? `${r2(p.x)},${r2(p.y)}` : pointText(end, p.x, p.y)));
         }
         if (edits.length && ready()) patches.set(e.el.line, (t) => edits.reduce((acc, f) => f(acc), t));
         continue;
@@ -157,13 +168,13 @@ function settle(src: string, sc: Scene, want: Map<number, Place>): string {
       const at = e.kind === 'shape' ? { x: e.el.x, y: e.el.y } : { x: e.el.ax, y: e.el.ay };
       const s = e.kind === 'shape' ? e.el : undefined;
       const moved = !near(at.x, w.x) || !near(at.y, w.y);
-      const grown = !!s && bottomProp(stmtToks(src, s.line) ?? []) !== undefined && !near(s.h, w.h);
+      const grown = !!s && bottomProp(toks) !== undefined && !near(s.h, w.h);
       if (!moved && !grown) continue;
       const go = ready();
       firstMiss = Math.min(firstMiss, e.el.line);
       if (!go) continue;
       patches.set(e.el.line, (t) => {
-        let out = moved ? setAt(t, w.x, w.y, plain ? undefined : e.el.yBase) : t;
+        let out = !moved ? t : plain || e.el.yBase === undefined ? plainAt(t, w.x, w.y) : setAt(t, w.x, w.y, e.el.yBase);
         const b = bottomProp(out);
         if (s && b !== undefined) {
           out = s.hBase !== undefined && !plain ? setProp(out, 'bottom', withAnchorNumber(b, w.y + w.h - s.hBase))
@@ -173,24 +184,54 @@ function settle(src: string, sc: Scene, want: Map<number, Place>): string {
       });
     }
     if (!patches.size) return src;
-    src = patchSource(src, patches);
+    const next = patchSource(src, patches);
+    if (next === src) return src;
+    src = next;
   }
   return src;
 }
-// Everything keeps its place, for an edit that takes statements out or moves them: a statement is found again by its
-// text, and how many statements with that text come before it
+
+// For an edit that takes statements out or moves them whole: each statement of `before` that is still there, and its
+// line in `after`. The statements before and after the change match as they stand; in between, the longest run that
+// keeps its order, then the rest by their text in order. Two statements with the same text (a table's rules) are told
+// apart by where they are, not by their text.
+function statementLines(before: string, after: string): Map<number, number> {
+  const chunks = (src: string) => {
+    const lines = src.split('\n');
+    return parseStatements(src).sort((x, y) => x.line - y.line).map((st) => ({ line: st.line, text: lines.slice(st.line - 1, st.end).join('\n') }));
+  };
+  const a = chunks(before), b = chunks(after), out = new Map<number, number>();
+  let p = 0, q = 0;
+  while (p < a.length && p < b.length && a[p].text === b[p].text) { out.set(a[p].line, b[p].line); p++; }
+  while (q < a.length - p && q < b.length - p && a[a.length - 1 - q].text === b[b.length - 1 - q].text) { out.set(a[a.length - 1 - q].line, b[b.length - 1 - q].line); q++; }
+  const A = a.slice(p, a.length - q), B = b.slice(p, b.length - q), n = A.length, m = B.length;
+  const run = new Uint32Array((n + 1) * (m + 1)), at = (i: number, j: number) => i * (m + 1) + j;
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+    run[at(i, j)] = A[i].text === B[j].text ? run[at(i + 1, j + 1)] + 1 : Math.max(run[at(i + 1, j)], run[at(i, j + 1)]);
+  }
+  const usedA = new Set<number>(), usedB = new Set<number>();
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (A[i].text === B[j].text) { out.set(A[i].line, B[j].line); usedA.add(i); usedB.add(j); i++; j++; }
+    else if (run[at(i + 1, j)] >= run[at(i, j + 1)]) i++;
+    else j++;
+  }
+  for (let j = 0; j < m; j++) {
+    if (usedB.has(j)) continue;
+    const i = A.findIndex((x, k) => !usedA.has(k) && x.text === B[j].text);
+    if (i >= 0) { out.set(A[i].line, B[j].line); usedA.add(i); }
+  }
+  return out;
+}
+// Everything keeps its place, for an edit that takes statements out or moves them
 function keepAll(before: string, sc: Scene, after: string): string {
   if (!anchored(after)) return after;
-  const keys = (src: string) => {
-    const seen = new Map<string, number>(), out = new Map<string, number>();
-    for (const st of parseStatements(src)) {
-      const t = fmtStmt(st.toks), n = seen.get(t) ?? 0;
-      seen.set(t, n + 1); out.set(`${n}:${t}`, st.line);
-    }
-    return out;
-  };
-  const was = new Map([...keys(before)].map(([k, line]) => [line, k])), now = keys(after), want = new Map<number, Place>();
-  for (const e of elsOf(sc)) { const line = now.get(was.get(e.el.line) ?? ''); if (line !== undefined) want.set(line, placeOf(e)); }
+  const lines = statementLines(before, after), now = buildScene(after, null, '', sc.look);
+  const idAt = new Map(elsOf(now).map((e) => [e.el.line, e.el.id]));
+  const want = new Map<string, Place>();
+  for (const e of elsOf(sc)) {
+    const id = idAt.get(lines.get(e.el.line) ?? -1);
+    if (id !== undefined) want.set(id, placeOf(e));
+  }
   return settle(after, sc, want);
 }
 
@@ -244,11 +285,11 @@ export function moveElements(src: string, sc: Scene, ids: string[], dx: number, 
   const out = patchSource(src, patches);
   // every moved element, and every line carried with them, lands d further on, whatever "below" finds after the move
   if (!anchored(out)) return out;
-  const want = new Map<number, Place>(), sh = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
+  const want = new Map<string, Place>(), sh = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
   for (const e of elsOf(sc)) {
     if (!moved.has(e.el.id) && !(e.kind === 'conn' && patches.has(e.el.line))) continue;
     const p = placeOf(e);
-    want.set(e.el.line, { ...p, x: p.x + dx, y: p.y + dy, a: sh(p.a), b: sh(p.b) });
+    want.set(e.el.id, { ...p, x: p.x + dx, y: p.y + dy, a: sh(p.a), b: sh(p.b) });
   }
   return settle(out, sc, want);
 }
@@ -502,6 +543,13 @@ export function reattach(src: string, c: Conn, which: 'a' | 'b', raw: string): s
 }
 
 export function reorder(src: string, sc: Scene, ids: string[], where: 'front' | 'back'): string {
+  // on a page placed from the top down the file's order is also its layout: there, front and back move a statement
+  // only past the farthest element of its stack that it overlaps, which changes what is seen as much as the end or
+  // the top of the file would, and leaves what "below" finds for the rest of the page as it was
+  if (anchored(src)) {
+    const moves = stepMoves(sc, ids, where === 'front' ? 'forward' : 'backward', true);
+    return moves.length ? keepAll(src, sc, moveStatementsPast(src, moves)) : src;
+  }
   let cur = src;
   // re-find lines after every move, since moving a statement shifts the others
   for (const id of ids) {
@@ -528,6 +576,11 @@ const overlaps = (a: Box, b: Box) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y
 // One step forward or backward: past the next element in the same stack that overlaps it (so every
 // step changes what is seen), or past the very next one when nothing above or below overlaps.
 export function reorderStep(src: string, sc: Scene, ids: string[], dir: 'forward' | 'backward'): string {
+  const moves = stepMoves(sc, ids, dir, false);
+  return moves.length ? keepAll(src, sc, moveStatementsPast(src, moves)) : src;
+}
+// farthest: past the farthest element it overlaps, and nowhere when it overlaps none
+function stepMoves(sc: Scene, ids: string[], dir: 'forward' | 'backward', farthest: boolean) {
   const all: El[] = [
     ...sc.shapes.map((el) => ({ kind: 'shape' as const, el })),
     ...sc.texts.map((el) => ({ kind: 'text' as const, el })),
@@ -546,11 +599,12 @@ export function reorderStep(src: string, sc: Scene, ids: string[], dir: 'forward
       const past = (dir === 'forward' ? stack.slice(at + 1) : stack.slice(0, at).reverse()).filter((o) => !chosen.has(o.el.id) && o.el.line !== e.el.line);
       if (!past.length) continue;
       const box = boxOf(e);
-      const anchor = past.find((o) => overlaps(box, boxOf(o))) ?? past[0];
+      const anchor = farthest ? [...past].reverse().find((o) => overlaps(box, boxOf(o))) : past.find((o) => overlaps(box, boxOf(o))) ?? past[0];
+      if (!anchor) continue;
       moves.push({ line: e.el.line, anchor: anchor.el.line, where: dir === 'forward' ? 'after' : 'before' });
     }
   }
-  return moves.length ? keepAll(src, sc, moveStatementsPast(src, moves)) : src;
+  return moves;
 }
 
 export type Layering = 'front' | 'forward' | 'backward' | 'back';
@@ -561,7 +615,7 @@ export function align(src: string, sc: Scene, ids: string[], mode: AlignMode): s
   if (els.length < 2) return src;
   const u = unionBox(els.map(boxOf));
   let cur = src;
-  const want = new Map<number, Place>();
+  const want = new Map<string, Place>();
   for (const e of els) {
     const b = boxOf(e);
     let dx = 0, dy = 0;
@@ -569,7 +623,7 @@ export function align(src: string, sc: Scene, ids: string[], mode: AlignMode): s
     else if (mode === 'top') dy = u.y - b.y; else if (mode === 'bottom') dy = u.y + u.h - (b.y + b.h); else dy = u.y + u.h / 2 - (b.y + b.h / 2);
     cur = moveElements(cur, sc, [e.el.id], Math.round(dx), Math.round(dy));
     const p = placeOf(e);
-    want.set(e.el.line, { ...p, x: p.x + Math.round(dx), y: p.y + Math.round(dy) });
+    want.set(e.el.id, { ...p, x: p.x + Math.round(dx), y: p.y + Math.round(dy) });
   }
   // each was moved against the scene before any moved: one placed from another lands where it should only now
   return anchored(cur) ? settle(cur, sc, want) : cur;

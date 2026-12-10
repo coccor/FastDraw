@@ -363,6 +363,8 @@ pub struct End {
 pub struct YAnchor {
     pub id: String,
     pub top: bool,
+    /// it follows everything written above its line (84,below+10), not an element (an element may be named below)
+    pub below: bool,
     pub n: f64,
     pub up_to: usize,
 }
@@ -1770,9 +1772,9 @@ pub fn parse_end(raw: &str) -> Option<End> {
     )
     .captures(raw)
     {
-        let (id, top) = match m[2].split_once('.') {
-            None => ("below".to_string(), false),
-            Some((id, edge)) => (id.to_string(), edge == "top"),
+        let (id, top, below) = match m[2].split_once('.') {
+            None => ("below".to_string(), false, true),
+            Some((id, edge)) => (id.to_string(), edge == "top", false),
         };
         return Some(End {
             kind: EndKind::Point,
@@ -1780,7 +1782,7 @@ pub fn parse_end(raw: &str) -> Option<End> {
                 x: to_number(&m[1]),
                 y: 0.0,
             },
-            y_anchor: Some(YAnchor { id, top, n: anchor_number(m.get(3), m.get(4)), up_to: 0 }),
+            y_anchor: Some(YAnchor { id, top, below, n: anchor_number(m.get(3), m.get(4)), up_to: 0 }),
             ..base
         });
     }
@@ -2038,9 +2040,11 @@ impl Builder {
 
     /// An element with a position, in file order, once its box is final.
     fn place(&mut self, e: Placed) {
+        // as the TypeScript: the new one unless it is not as low (a NaN bottom keeps the one before)
         let low = match self.lows.last() {
-            Some(&a) if self.placed_box(e).2 < self.placed_box(a).2 => a,
-            _ => e,
+            Some(&a) if self.placed_box(e).2 >= self.placed_box(a).2 => e,
+            Some(&a) => a,
+            None => e,
         };
         self.placed.push(e);
         self.lows.push(low);
@@ -2070,7 +2074,7 @@ impl Builder {
                     continue;
                 };
                 let raw = e.raw.clone();
-                let below = ya.id == "below";
+                let below = ya.below;
                 let found = if below {
                     self.lowest(ya.up_to)
                 } else {
@@ -2271,7 +2275,7 @@ impl Builder {
             return;
         };
         for e in [&mut a, &mut b] {
-            if let Some(ya) = e.y_anchor.as_mut().filter(|ya| ya.id == "below") {
+            if let Some(ya) = e.y_anchor.as_mut().filter(|ya| ya.below) {
                 ya.up_to = self.placed.len();
             }
         }

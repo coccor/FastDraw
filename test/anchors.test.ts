@@ -192,3 +192,49 @@ test('widening an anchored paragraph keeps its whole number', () => {
   const t = buildScene(src, null).texts[0];
   assert.match(widenText(src, t, 'e', { x: t.x + 304, y: t.y }), /at 40,below\+12 /);
 });
+
+test('deleting one of several identical rules leaves the others where they were', () => {
+  const src = ['a: text "Row 1" at 80,80 style=h4', '80,below+10 -- 960,below+10 style=rule', 'b: text "Row 2" at 80,below+22 style=h4',
+    '80,below+10 -- 960,below+10 style=rule', 'c: text "Row 3" at 80,below+22 style=h4', '80,below+10 -- 960,below+10 style=rule'].join('\n');
+  const sc = buildScene(src, null);
+  const out = deleteElements(src, sc, [sc.conns[1].id]);
+  const after = buildScene(out, null);
+  assert.equal(after.conns.length, 2);
+  assert.deepEqual(after.conns.map((c) => c.pts[0].y), [sc.conns[0].pts[0].y, sc.conns[2].pts[0].y]);
+  // the rules are not written again
+  assert.equal(out.split('\n').filter((l) => l === '80,below+10 -- 960,below+10 style=rule').length, 2);
+  // on the example page, a rule of a Reference table
+  const sc2 = buildScene(page, null), lines = page.split('\n');
+  const n = lines.findIndex((l, i) => i > 200 && l.startsWith('80,below+10 -- 960,below+10')) + 1;
+  const r = sc2.conns.find((c) => c.line === n)!;
+  const before = places(page), kept = places(deleteElements(page, sc2, [r.id]));
+  for (const [id, p] of before) if (!id.startsWith('line#')) assert.equal(kept.get(id), p, id);
+});
+
+test('Send to back on a page placed from the top down changes a few lines, not the page', () => {
+  const sc = buildScene(page, null);
+  const out = reorder(page, sc, ['drawing_svg_l2'], 'back');
+  const a = page.split('\n'), b = out.split('\n');
+  assert.equal(a.length, b.length);
+  const changed = a.filter((l, i) => l !== b[i]).length;
+  assert.ok(changed <= 4, `${changed} lines changed`);
+  assert.deepEqual(places(out), places(page));
+});
+
+test('a statement written again on fewer lines does not hand its place to the next one', () => {
+  const src = 'a: node "A" at 40,40 144x64\nb: node "B" at 240,below+20 144x40\n    fill=accent\nc: node "C" at 40,below+20 144x40\nd: node "D" at 240,below+20 144x40\n';
+  const sc = buildScene(src, null);
+  const out = moveElements(src, sc, ['b', 'c'], 0, 8);
+  assert.equal(shape(out, 'b').y, shape(src, 'b').y + 8);
+  assert.equal(shape(out, 'c').y, shape(src, 'c').y + 8);
+  assert.equal(shape(out, 'd').y, shape(src, 'c').y + 8 + 40 + 20);
+});
+
+test('a text that loses what it followed keeps a baseline on a half point', () => {
+  const sc = buildScene(page, null);
+  const dot = sc.texts.find((t) => t.id === 'parts_dot1')!;
+  const item = sc.texts.find((t) => t.line === dot.line + 1)!;
+  const out = deleteElements(page, sc, ['parts_dot1']);
+  const moved = buildScene(out, null).texts.find((t) => t.text === item.text)!;
+  assert.equal(moved.ay, item.ay);
+});
