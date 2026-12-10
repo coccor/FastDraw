@@ -340,6 +340,8 @@ export function App() {
   // not when it was handled; a slow redraw after the first press would otherwise push the second past the limit
   const lastClick = useRef<{ id: string; t: number }>({ id: '', t: 0 });
   const pendingEdit = useRef<{ id: string; p: Pt } | null>(null);
+  // the pointer whose press holds the canvas (captured), and where it was pressed
+  const held = useRef<{ id: number; x: number; y: number } | null>(null);
   srcRef.current = src;
   // read by the browser tests
   useEffect(() => { (window as unknown as { __fastdraw: unknown }).__fastdraw = { source: () => srcRef.current }; }, []);
@@ -1056,7 +1058,9 @@ export function App() {
 
   // ---- pointer handling ---------------------------------------------------
   const onDown = (e: React.PointerEvent) => {
-    if (!e.isPrimary) return; // a second finger is not a second click, and the canvas has no gestures for it
+    // while one pointer holds the canvas, another (a second finger, a palm under a pen) is no second click: the canvas
+    // has no gestures for it
+    if (held.current && held.current.id !== e.pointerId) return;
     if (src === null) return;
     if (editing) finishEdit(true);
     setMenuOpen(false); setCtx(null);
@@ -1064,6 +1068,7 @@ export function App() {
     const p = world(e);
     const t = e.target as Element;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    held.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     if (e.button === 1 || space.current || (tool === 'hand' && e.button === 0)) { drag.current = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; return; }
     if (e.button !== 0) return;
     if (tool === 'arrow' || tool === 'line' || tool.startsWith('conn:')) {
@@ -1167,7 +1172,7 @@ export function App() {
   };
 
   const onMove = (e: React.PointerEvent) => {
-    if (!e.isPrimary) return;
+    if (held.current && held.current.id !== e.pointerId) return;
     const d = drag.current;
     if (!d) {
       const id = tool === 'select' ? (e.target as Element).closest?.('[data-id]')?.getAttribute('data-id') ?? null : null;
@@ -1293,8 +1298,17 @@ export function App() {
     if (d.type === 'conn') setGhost({ kind: 'line', a: d.start, b: p });
   };
 
+  // the capture ends without a release when the system cancels the press (an edge swipe, palm rejection): what the
+  // press started ends with it, so the next release does not finish it on another element
+  const onLost = (e: React.PointerEvent) => {
+    if (held.current?.id !== e.pointerId) return; // a release came first and finished it
+    held.current = null; drag.current = null; pendingEdit.current = null;
+    setDraft(null); setGhost(null); setGuides({}); setInk(null);
+  };
   const onUp = (e: React.PointerEvent) => {
-    if (!e.isPrimary) return;
+    const h = held.current;
+    if (h && h.id !== e.pointerId) return;
+    held.current = null;
     const d = drag.current;
     drag.current = null;
     setGhost(null); setGuides({}); setInk(null);
@@ -1302,8 +1316,10 @@ export function App() {
     if (!d || src === null) return;
     const p = world(e);
     if (d.type === 'move' || d.type === 'resize' || d.type === 'rotate' || d.type === 'end' || d.type === 'seg' || d.type === 'label' || d.type === 'vertex') {
-      // a press that became a drag was no click: a press straight after it starts another drag, not an edit
-      if (draft !== null) { commit(draft); lastClick.current = { id: '', t: 0 }; } else setDraft(null);
+      // a press that moved the pointer was no click: a press straight after it starts another drag, not an edit. By
+      // distance, as a pen or a finger moves a pixel on any tap, and not by the draft, which a busy page may not show yet
+      if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) >= 3) lastClick.current = { id: '', t: 0 };
+      if (draft !== null) commit(draft); else setDraft(null);
       return;
     }
     if (d.type === 'marquee') {
@@ -1620,7 +1636,7 @@ export function App() {
 
   return (
     <div className="app" onPointerDown={closePopups}>
-      <svg ref={svgRef} className="canvas" style={{ cursor, background: col(shown.look, shown.look.canvas.paper ?? 'paper') }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
+      <svg ref={svgRef} className="canvas" style={{ cursor, background: col(shown.look, shown.look.canvas.paper ?? 'paper') }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={onLost}
         onPointerLeave={() => setHover(null)} onContextMenu={onContext}>
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
           <PageLayers sc={shown} view={view} />
