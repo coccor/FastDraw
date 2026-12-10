@@ -791,19 +791,36 @@ test('after typing, the next press keeps the typing: a field for the next elemen
   expect(errors).toEqual([]);
 });
 
-test('a press that commits a field selects by what it lands on only while the lines stay where they were (round 78)', async ({ page }) => {
+test('a selection keeps no line-named id once statements move: a row emptied, a line reordered (rounds 78, 79)', async ({ page }) => {
   const errors = noPageErrors(page);
-  // lines written without an id are named by their line: _c6, then orders -> n _c7
-  await paste(page, 'users: table "users" at 40,100\n  | id "id" "uuid"\n  | "legacy"\norders: table "orders" at 600,100\n  | "id"\nusers.id -> orders\norders -> n "second"\nedge: zone "Edge" at 20,380 900x200\nn: node "N" at 300,420\n');
+  // lines written without an id are named by their line: _c7, then orders -> n _c8
+  await paste(page, 'users: table "users" at 40,100\n  | id "id" "uuid"\n  | "legacy"\n  | "old"\norders: table "orders" at 600,100\n  | "id"\nusers.id -> orders\norders -> n "second"\nedge: zone "Edge" at 20,380 900x200\nn: node "N" at 300,420\n');
   const press = async (id: string) => page.mouse.click(...Object.values(await corner(page, id)) as [number, number]);
-  const line = (await page.locator('polyline[data-id="_c6"]').boundingBox())!;
-  const onLine = { x: line.x + line.width / 2, y: line.y + line.height / 2 };
+  const mid = async (id: string) => { const r = (await page.locator(`polyline[data-id="${id}"]`).boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
   // a row emptied in the panel takes out line 3; the press on the first line then selects nothing, rather than the
-  // line to n, which is line 6 (_c6) now
+  // line to n, which is line 7 (_c7) now
+  let onLine = await mid('_c7');
   await press('users');
   await page.locator('.panel').getByLabel('Row 2', { exact: true }).fill('');
   await page.mouse.click(onLine.x, onLine.y);
   expect(await source(page)).not.toContain('legacy');
+  await expect(page.locator('.panel')).toHaveCount(0);
+  await page.keyboard.press('Delete');
+  expect(lineOf(await source(page), 'orders -> n')).toBe('orders -> n "second"');
+  // the same with a table that has its own id: the press selects it
+  await press('users');
+  await page.locator('.panel').getByLabel('Row 2', { exact: true }).fill('');
+  await press('orders');
+  expect(await source(page)).not.toContain('old');
+  await expect(page.locator('.panel').getByRole('textbox', { name: 'Table name' })).toHaveValue('orders');
+  // a line brought to the front moves to the end of the file, and the line to n takes its name (_c5): the selection
+  // empties rather than following the name
+  await page.keyboard.press('Escape');
+  onLine = await mid('_c5');
+  await page.mouse.click(onLine.x, onLine.y);
+  await expect(page.locator('.panel')).toHaveCount(1);
+  await page.keyboard.press('Control+Shift+BracketRight');
+  expect((await source(page)).trimEnd().split('\n').pop()).toBe('users.id -> orders');
   await expect(page.locator('.panel')).toHaveCount(0);
   await page.keyboard.press('Delete');
   expect(lineOf(await source(page), 'orders -> n')).toBe('orders -> n "second"');

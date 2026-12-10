@@ -4,6 +4,7 @@ import { parseLook, color, isBundledLook, isWebLook, fallbackFamily, bundledLook
 import { buildScene, lookPath, captionBox, textWidth as measure, turnOf, turnPt, MARGIN, isCard, CARD_PAD } from '../../src/scene.ts';
 import type { Scene, Pt, Box, Conn, Shape } from '../../src/scene.ts';
 import type { RowSpec } from '../../src/edit.ts';
+import { parseStatements } from '../../src/parse.ts';
 import { check } from '../../src/check.ts';
 import { importMermaid, looksLikeMermaid, mermaidBlocks, MermaidError } from '../../src/mermaid.ts';
 import { renderBody, col, pageMarks, PT, ZOOM_100 } from '../../src/render.ts';
@@ -58,6 +59,8 @@ type Drag =
   | { type: 'seg'; id: string; index: number; base: string; scene: Scene }
   | { type: 'vertex'; id: string; index: number; base: string; scene: Scene }
   | { type: 'label'; id: string; base: string; scene: Scene; dx: number; dy: number };
+// The name of an element written without an id: its kind and its line (src/scene.ts).
+const LINE_NAMED = /^_[a-z]+\d+$/;
 // The resize cursor for a handle (n, ne, e, ...) on a box turned by `turn` degrees: the arrow nearest the way it moves.
 const CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
 const HANDLE_ANGLE: Record<string, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 };
@@ -871,6 +874,17 @@ export function App() {
     return () => window.clearInterval(t);
   }, []);
 
+  // An element written without an id is named by its line (_c7). When statements start on other lines than before
+  // (a row taken out, a line reordered, an undo, an agent's write), such an id in the selection may name a neighbour
+  // now: it is dropped before it is drawn, so a Delete or a colour that follows reaches nothing rather than the wrong
+  // one. Statements added at the end move nothing.
+  const starts = useRef<number[]>([]);
+  useLayoutEffect(() => {
+    const now = src === null ? [] : parseStatements(src).map((st) => st.line), was = starts.current;
+    starts.current = now;
+    if (was.some((l, i) => now[i] !== l)) setSel((cur) => (cur.some((id) => LINE_NAMED.test(id)) ? cur.filter((id) => !LINE_NAMED.test(id)) : cur));
+  }, [src]);
+
   // drop selection entries that no longer exist
   useEffect(() => {
     const alive = sel.filter((id) => ops.find(scene, id));
@@ -1066,10 +1080,8 @@ export function App() {
       // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
       // the select tool selects what it lands on; any other press only commits.
       if (e.button !== 0 || tool !== 'select') return;
-      // an element written without an id is named by its line (_c7): when the commit added or took out lines (a row
-      // emptied, a text cleared), the ids drawn under the pointer and in the selection may name other elements now:
-      // the press selects nothing, so a Delete or a colour that follows reaches nothing rather than the wrong one
-      if (src.split('\n').length !== srcRef.current?.split('\n').length) { setSel([]); return; }
+      // (an id drawn under the pointer that names another element after the commit is dropped with the selection's
+      // other line-named ids, below)
       const t = e.target as Element, id = t.closest('[data-id]')?.getAttribute('data-id') ?? t.getAttribute('data-zone');
       const grp = id ? (e.altKey ? [id] : ops.withGroups(scene, [id])) : [];
       // from the selection as the commit left it, not as this handler saw it
@@ -1393,7 +1405,9 @@ export function App() {
     setText: (text: string) => { const e = ops.find(scene, sel[0]); if (src !== null && e) commit(ops.editText(src, e, text)); },
     setProps: (kv: Record<string, string | null>) => src !== null && commit(ops.setManyProps(src, scene, sel, kv)),
     setStyle: (n: string) => src !== null && commit(ops.setStyle(src, scene, sel, n)),
-    reorder: (w: ops.Layering) => src !== null && commit(w === 'front' || w === 'back' ? ops.reorder(src, scene, sel, w) : ops.reorderStep(src, scene, sel, w)),
+    // a line-named element (_c7) moved to another line has another name, and a neighbour may take its old one: it
+    // leaves the selection (where statements start may not change, when lines of one length trade places)
+    reorder: (w: ops.Layering) => src !== null && commit(w === 'front' || w === 'back' ? ops.reorder(src, scene, sel, w) : ops.reorderStep(src, scene, sel, w), sel.filter((id) => !LINE_NAMED.test(id))),
     align: (m: ops.AlignMode) => src !== null && commit(ops.align(src, scene, sel, m)),
     remove: () => src !== null && sel.length > 0 && commit(ops.deleteElements(src, scene, sel), []),
     duplicate: () => { if (src === null || !sel.length) return; const r = ops.duplicateElements(src, scene, sel); commit(r.src, r.ids); },
