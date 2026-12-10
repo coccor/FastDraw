@@ -1,0 +1,16 @@
+// The parts: what a .fdraw file goes through on its way to a picture, and where check reads it.
+
+look_in: store "Look" sub="look.ts · parseLook" icon=palette at 276,40 172x64
+file:    store "Diagram file" sub=".fdraw text" icon=file-text at 40,168 172x64
+builder: focal "Scene builder" sub="scene.ts · buildScene" icon=tree-structure at 276,168 172x64
+render:  node "Renderer" sub="render.ts · renderSvg" icon=paint-brush at 512,168 172x64
+image:   store "Image file" sub=".png or .svg" icon=file-image at 748,168 172x64
+checker: node "Checker" sub="check.ts · check" icon=list-checks at 512,296 172x64
+report:  node "Report" sub="file:line level message" icon=terminal at 748,296 172x64
+
+file -> builder
+look_in -> builder
+builder -> render "SCENE"
+render -> image "SVG"
+builder.bottom -> checker.left "SCENE"
+checker -> report "ISSUES"

@@ -18,6 +18,8 @@ This guide is the language: how to write a `.fdraw` file, check it and render it
 
    Do not open anything before they choose.
 
+When the person wants to understand how something works (a code base or a part of it, a feature they plan to build, a flow across several parts) rather than have one picture, write a Markdown document of short sections, each with a small diagram, and tables or lists at the end, as the skill's "Explaining how something works" says. Each diagram goes through steps 3 to 5; ask what to do next once, when the document is done.
+
 When you change an existing diagram: do not move, resize or restyle anything that is already there unless asked. Place only what you add, in free space.
 
 When the diagram already exists as Mermaid (a `.mmd` file, or a ` ```mermaid ` block in a Markdown file) and the person wants it in FastDraw, start from `fastdraw import <file> --dir docs/diagrams` instead of redrawing it. It reads flowcharts, sequence, ER, state and class diagrams. The result has the look's styles and nothing overlapping, but its layout is worked out by rule, so treat it as a first draft: go on from step 4 (check, render, look at the PNG) and improve the composition. Mermaid's colours (`classDef`, `style`) are not carried over; give the one or two boxes that matter the accent style yourself.

@@ -1,0 +1,36 @@
+// How check finds problems: check (check.ts) reads the scene and measures five kinds of thing.
+
+builder: node "Scene builder" sub="scene.ts · buildScene" icon=tree-structure at 40,40 176x64
+checker: focal "Checker" sub="check.ts · check" icon=list-checks at 392,40 176x64
+report:  node "Report" sub="file:line level message" icon=terminal at 744,40 176x64
+
+boxes: node "Boxes" at 40,168 160xauto
+  | list=dot "overlap another box"
+  | list=dot "off the 4pt grid {muted:hint}"
+  | list=dot "edges 1 to 3pt from lining up {muted:hint}"
+text_k: node "Text in boxes" at 220,168 160xauto
+  | list=dot "name or sub= wider than the box"
+  | list=dot "colour too close to the fill"
+  | list=dot "no room for a tag, kicker or value"
+lines: node "Lines" at 400,168 160xauto
+  | list=dot "pass through a box"
+  | list=dot "a diagonal step"
+  | list=dot "run on top of another line"
+  | list=dot "parallel, under 8pt apart {muted:hint}"
+labels: node "Labels" at 580,168 160xauto
+  | list=dot "touch a box or a zone's border"
+  | list=dot "sit on a line"
+  | list=dot "overlap another label"
+  | list=dot "wider than their line"
+writing: node "Writing" at 760,168 160xauto
+  | list=dot "a key one slip from a known one {muted:hint}"
+  | list=dot "** with no closing ** {muted:hint}"
+  | list=dot "braces that name no style or colour {muted:hint}"
+
+builder -> checker "SCENE"
+checker -> report "ISSUES"
+checker.bottom@0.5 -- boxes.top route=ortho
+checker.bottom@0.5 -- text_k.top route=ortho
+checker.bottom@0.5 -- lines.top route=ortho
+checker.bottom@0.5 -- labels.top route=ortho
+checker.bottom@0.5 -- writing.top route=ortho

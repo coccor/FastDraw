@@ -1,0 +1,36 @@
+// Drawing the SVG: the order renderBody (render.ts) paints a scene in, first at the bottom.
+
+l6: rect at 160,40 760x56 radius=0 fill=#ffffff stroke=ink/0.12
+l5: rect at 160,96 760x56 radius=0 fill=#ffffff stroke=ink/0.12
+l4: rect at 160,152 760x56 radius=0 fill=#ffffff stroke=ink/0.12
+l3: rect at 160,208 760x56 radius=0 fill=#ffffff stroke=ink/0.12
+l1: rect at 160,320 760x56 radius=0 fill=#ffffff stroke=ink/0.12
+l2: rect at 160,264 760x56 radius=0 fill=accent/0.08 stroke=accent
+
+text "06" at 180,72 style=eyebrow
+text "Free text" at 240,73 style=h3 size=14
+text "text statements · drawText" at 900,72 style=small anchor=end
+
+text "05" at 180,128 style=eyebrow
+text "Lines in front" at 240,129 style=h3 size=14
+text "layer=front, with their labels" at 900,128 style=small anchor=end
+
+text "04" at 180,184 style=eyebrow
+text "Shapes" at 240,185 style=h3 size=14
+text "boxes, tables, cards, icons · drawShape" at 900,184 style=small anchor=end
+
+text "03" at 180,240 style=eyebrow
+text "Line labels" at 240,241 style=h3 size=14
+text "names and end labels on a paper patch" at 900,240 style=small anchor=end
+
+text "02" at 180,296 style=eyebrow color=accent
+text "Lines" at 240,297 style=h3 size=14
+text "every other connector · drawConn" at 900,296 style=small anchor=end color=accent
+
+text "01" at 180,352 style=eyebrow
+text "Page and back shapes" at 240,353 style=h3 size=14
+text "paper, dots, zones (layer=back)" at 900,352 style=small anchor=end
+
+text "Painted last" at 40,52 style=eyebrow
+84,356 -> 84,72
+text "Painted first" at 40,388 style=eyebrow

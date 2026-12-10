@@ -109,6 +109,17 @@ test('the newer-version check asks npm at most once a day and stays quiet when t
   assert.equal(cacheFile({ LOCALAPPDATA: 'C:/Users/a/AppData/Local' }, 'C:/Users/a', 'win32'), join('C:/Users/a/AppData/Local', 'fastdraw', 'latest.json'));
 });
 
+test('the guide and the AGENTS.md section send an explanation to a section of the skill that exists', () => {
+  const skill = readFileSync(join(root, 'plugins/fastdraw/skills/fastdraw/SKILL.md'), 'utf8');
+  for (const file of ['guide/guide.md', 'agents/AGENTS-snippet.md']) {
+    const text = readFileSync(join(root, file), 'utf8');
+    const name = text.match(/as the skill's "([^"]+)" says/)?.[1];
+    assert.ok(name, `${file} names a section of the skill`);
+    // the skill's FastDraw sections open with a bold name, which may run on past the quoted words
+    assert.ok(skill.includes(`**${name}`), `${file} names "${name}", which the skill has no section for`);
+  }
+});
+
 test('the Claude Code plugin carries the package version, and its skill is the one setup writes', () => {
   const plugin = JSON.parse(readFileSync(join(root, 'plugins/fastdraw/.claude-plugin/plugin.json'), 'utf8'));
   assert.equal(plugin.version, packageVersion(root), 'run: node tools/syncPluginVersion.ts');
