@@ -17,7 +17,7 @@ export function stripComment(s: string): string {
   return s;
 }
 
-function tokenize(s: string): Tok[] {
+export function tokenize(s: string): Tok[] {
   const out: Tok[] = [];
   let i = 0;
   const n = s.length;

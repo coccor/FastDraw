@@ -22,6 +22,9 @@ numbered item or a bullet (`list=num`, `list=dot`). **Fit rows** gives the card 
 edge keeps it fitted, and its long rows wrap to the new width; making it taller or shorter, by its top, bottom or a
 corner, fixes its height. Changing one row in the panel keeps the other rows' properties in the order they were written.
 
+A table shows its name, the text in its header, in the panel's **Name** field, above its rows; Shift+Enter starts a
+second header line, as in `"«interface»\nPaymentMethod"`. Double-clicking the header edits the same name on the canvas.
+
 A double-click on a box, a line's label or a zone's empty inside edits its text in place. Two presses on one
 element count as a double-click when the second comes within 450 ms of the first, timed by when each press
 happened rather than when the page got to it, so a page busy redrawing still counts one. Some presses are counted

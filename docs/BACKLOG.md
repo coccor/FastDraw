@@ -4,14 +4,6 @@ Decided work in order, then work set aside. Remove an item when it ships. Triage
 
 ## Open
 
-### Rename a table from the panel
-
-**Why:** The panel shows every element's name except a table's, which only a double-click on its header reaches.
-
-**Acceptance criteria:**
-- With one table selected, the panel shows its name in a field; a change is one small text edit
-- Other panels are unchanged
-
 ### Before and after images on a PR that changes a diagram (probe)
 
 **Why:** Reviewers of a `.fdraw` change read coordinates. A probe shows whether pictures get looked at before an Action is built.
@@ -77,4 +69,4 @@ Added 2026-12-03 from an ideas round with the owner; not ordered yet. Live editi
 | The Rust crate as the only renderer, via WebAssembly | 2026-11-19, owner: not worth it yet | The owner brings it back |
 | A whole folder through `fastdraw open` and VS Code, paid | 2026-11-26, owner: one diagram free; folder server `src/serve.ts` at 6e47298 | Enough users for a paid tier |
 | Export to draw.io and other tools in core | 2026-11-23, owner: it "takes users away from us"; see `coccor/fastdraw-drawio` | The owner asks for it |
-| Lows: stale `setup` files; unstamped skill; card-row label/value; chip `value=`; `{code: x}` styled; `isBundledLook` type; style lists; `#rrggbbaa` chips; check colours; unplaced legends; Add-a-legend `like.ID`; slab end-label/name; outline gaps (nesting, turns); crafted-input costs; stack test; axis NaN; badge 600; box over lines; control bytes; `{h2:…}`…`{pullquote:…}` runs; Mermaid-as-Markdown; new Unicode letters; `*{{` wraps; `**` hints (braces, captions, escapes); skill icons (vendor looks, captions, `sub=`); version check cut short; icon-caption marks; run widths; timing test; pointer limits (`editor.md`) | Rounds 9–86: rare inputs | One bites |
+| Lows: stale `setup` files; unstamped skill; card-row label/value; chip `value=`; `{code: x}` styled; `isBundledLook` type; style lists; `#rrggbbaa` chips; check colours; unplaced legends; Add-a-legend `like.ID`; slab end-label/name; outline gaps (nesting, turns); crafted-input costs; stack test; axis NaN; badge 600; box over lines; control bytes; `{h2:…}`…`{pullquote:…}` runs; Mermaid-as-Markdown; new Unicode letters; `*{{` wraps; `**` hints (braces, captions, escapes); skill icons (vendor looks, captions, `sub=`); version check cut short; icon-caption marks; run widths; timing test; pointer limits (`editor.md`); an agent's write and a person's edit at once (overwrites, closed in-place edits, presses mid-re-read); a selection or copy of an id-less element follows its line number when lines above move (undo, reorder, look or canvas lines, agents); mixed bring-to-front; panel actions on draft lines; identical rows swap comments | Rounds 9–86: rare inputs, edits at once | One bites |

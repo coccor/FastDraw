@@ -4,6 +4,7 @@ import { parseLook, color, isBundledLook, isWebLook, fallbackFamily, bundledLook
 import { buildScene, lookPath, captionBox, textWidth as measure, turnOf, turnPt, MARGIN, isCard, CARD_PAD } from '../../src/scene.ts';
 import type { Scene, Pt, Box, Conn, Shape } from '../../src/scene.ts';
 import type { RowSpec } from '../../src/edit.ts';
+import { parseStatements } from '../../src/parse.ts';
 import { check } from '../../src/check.ts';
 import { importMermaid, looksLikeMermaid, mermaidBlocks, MermaidError } from '../../src/mermaid.ts';
 import { renderBody, col, pageMarks, PT, ZOOM_100 } from '../../src/render.ts';
@@ -58,6 +59,8 @@ type Drag =
   | { type: 'seg'; id: string; index: number; base: string; scene: Scene }
   | { type: 'vertex'; id: string; index: number; base: string; scene: Scene }
   | { type: 'label'; id: string; base: string; scene: Scene; dx: number; dy: number };
+// The name of an element written without an id: its kind and its line (src/scene.ts).
+const LINE_NAMED = /^_[a-z]+(\d+)$/;
 // The resize cursor for a handle (n, ne, e, ...) on a box turned by `turn` degrees: the arrow nearest the way it moves.
 const CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
 const HANDLE_ANGLE: Record<string, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 };
@@ -1057,8 +1060,37 @@ export function App() {
   // ---- pointer handling ---------------------------------------------------
   const onDown = (e: React.PointerEvent) => {
     if (src === null) return;
+    // A panel field commits when it loses focus, to the selected element. The press below may select another
+    // one first, and the browser moves focus only after it: let go of the field now, while it still shows its own.
+    const typing = document.activeElement;
+    if (typing instanceof HTMLElement && typing.closest('.panel')) typing.blur();
     if (editing) finishEdit(true);
     setMenuOpen(false); setCtx(null);
+    if (srcRef.current !== src) {
+      // a field (the panel's or the one on the canvas) committed, so this handler's text is the one before the
+      // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
+      // the select tool selects what it lands on; any other press only commits.
+      if (e.button !== 0 || tool !== 'select') return;
+      // The canvas under the pointer, and the selection, name elements by the text drawn before the commit. An element
+      // written without an id is named by its line (_c7): when the commit moved statements (a row emptied, a text
+      // cleared, a canvas line dropped), that name may belong to a neighbour now. It counts only while as many
+      // statements start on the same lines up to and including its own; a field commit rewrites statements in place,
+      // so the one just edited keeps its name. A press it does not count for selects nothing, so a Delete or a colour
+      // that follows reaches nothing rather than the wrong element.
+      const was = parseStatements(draft ?? src).map((st) => st.line), now = parseStatements(srcRef.current ?? '').map((st) => st.line);
+      const same = (x: string) => {
+        const l = LINE_NAMED.exec(x), i = l ? was.indexOf(+l[1]) : 0;
+        return !l || (i >= 0 && was.length === now.length && was.slice(0, i + 1).every((n, k) => now[k] === n));
+      };
+      const t = e.target as Element, hit = t.closest('[data-id]')?.getAttribute('data-id') ?? t.getAttribute('data-zone');
+      const id = hit && same(hit) ? hit : null;
+      const grp = id ? (e.altKey ? [id] : ops.withGroups(scene, [id]).filter(same)) : [];
+      // from the selection as the commit left it, not as this handler saw it, less the names that moved
+      setSel((cur) => { const kept = cur.filter(same); return e.shiftKey ? (id && kept.includes(id) ? kept.filter((s) => !grp.includes(s)) : [...new Set([...kept, ...grp])]) : grp; });
+      // it still counts as a first click, so a second press opens the next element's text (on the committed text, by then)
+      if (id && !e.shiftKey) lastClick.current = { id, t: e.timeStamp };
+      return;
+    }
     if (e.button === 2) return;
     const p = world(e);
     const t = e.target as Element;
