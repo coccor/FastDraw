@@ -54,44 +54,80 @@ test('double-click edits the text of a box and of an arrow label', async ({ page
   expect(await diskText(page, SEQ)).toContain('"fetch page"');
 });
 
-// Two presses a few milliseconds apart, the second handled 600ms after the first, as when the page is busy
-// between them (seen in the full suite at 550-1100ms): all four events are made first, so they carry the times
-// they were made at, then dispatched with the wait between the first click and the second.
-async function lateDoubleClick(page: import('@playwright/test').Page, p: { x: number; y: number }) {
+// Pointer events made in the page in the order given (`made`: busy milliseconds before making one), so each carries
+// the time it was made at, then dispatched in `order` (`waits`: busy milliseconds before dispatching one). The page
+// is kept busy rather than waited on, as a slow redraw keeps it.
+type Ptr = { type: 'pointerdown' | 'pointerup'; detail?: number; id?: number; primary?: boolean; made?: number };
+async function pointers(page: import('@playwright/test').Page, p: { x: number; y: number }, evs: Ptr[], order?: number[], waits: Record<number, number> = {}) {
   await page.mouse.move(p.x, p.y);
-  await page.evaluate(({ x, y }) => {
+  await page.evaluate(({ x, y, evs, order, waits }) => {
     const target = document.elementFromPoint(x, y)!;
-    const ev = (type: string, detail: number) => new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, detail });
-    const presses = [ev('pointerdown', 1), ev('pointerup', 1), ev('pointerdown', 2), ev('pointerup', 2)];
-    target.dispatchEvent(presses[0]);
-    target.dispatchEvent(presses[1]);
-    const end = performance.now() + 600;
-    while (performance.now() < end);
-    target.dispatchEvent(presses[2]);
-    target.dispatchEvent(presses[3]);
-  }, p);
+    const busy = (ms: number) => { const end = performance.now() + ms; while (performance.now() < end); };
+    const made = evs.map((e) => {
+      busy(e.made ?? 0);
+      return new PointerEvent(e.type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: e.type === 'pointerdown' ? 1 : 0, pointerId: e.id ?? 1, pointerType: e.id && e.id > 1 ? 'touch' : 'mouse', isPrimary: e.primary ?? true, detail: e.detail ?? 1 });
+    });
+    for (const i of order ?? made.map((_, k) => k)) { busy(waits[i] ?? 0); target.dispatchEvent(made[i]); }
+  }, { ...p, evs, order, waits });
 }
+const CLICK2: Ptr[] = [{ type: 'pointerdown' }, { type: 'pointerup' }, { type: 'pointerdown', detail: 2 }, { type: 'pointerup', detail: 2 }];
 
-test('a double-click counts when its second press is handled late, on a box, a line label and a zone', async ({ page }) => {
+test('a double-click is timed by its presses: one handled late counts, on a box, a line label and a zone; presses far apart, out of order or by a second finger do not', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, 'edge: zone "Edge" at 40,40 760x340\na: node "Alpha" at 120,120\nb: node "Beta" at 520,120\nr: a -> b "writes"\n');
   await clearOfPanel(page);
   const field = page.locator('.textedit');
-  await lateDoubleClick(page, await corner(page, 'a'));
+  const none = async () => { await page.waitForTimeout(300); await expect(field).toHaveCount(0); };
+  const reset = async () => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500); };
+  // the second press handled 600ms after the first, as when the page is busy between them (550-1100ms seen in
+  // the full suite): it still counts
+  await pointers(page, await corner(page, 'a'), CLICK2, undefined, { 2: 600 });
   await expect(field).toHaveValue('Alpha');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  // a line's label: the line selected first, as a double-click on a label is
+  await reset();
+  // a line's label, the line selected first, and long enough before that its click is not the first of these
   const mid = (await page.locator('polyline[data-id="r"]').boundingBox())!;
   await page.mouse.click(mid.x + mid.width / 2, mid.y + mid.height / 2);
+  await page.waitForTimeout(500);
   const label = (await page.locator('rect[data-label="r"]').boundingBox())!;
-  await lateDoubleClick(page, { x: label.x + label.width / 2, y: label.y + label.height / 2 });
+  await pointers(page, { x: label.x + label.width / 2, y: label.y + label.height / 2 }, CLICK2, undefined, { 2: 600 });
   await expect(field).toHaveValue('writes');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await reset();
   // inside a zone, away from what it holds: its title
-  await lateDoubleClick(page, await at(page, 420, 330));
+  const inZone = await at(page, 420, 330);
+  await pointers(page, inZone, CLICK2, undefined, { 2: 600 });
   await expect(field).toHaveValue('Edge');
+  await reset();
+  // a slow click in the zone (released 500ms after it was pressed), then a quick second press: the presses are
+  // 500ms apart, so no double-click, however soon the second follows the release
+  await pointers(page, inZone, [CLICK2[0], { ...CLICK2[1], made: 500 }, CLICK2[2], CLICK2[3]]);
+  await none();
+  await reset();
+  // a second press stamped before the first (a time from another clock) is no double-click
+  await pointers(page, await corner(page, 'a'), [CLICK2[2], { ...CLICK2[0], made: 50 }, CLICK2[1], CLICK2[3]], [1, 2, 0, 3]);
+  await none();
+  await reset();
+  // a second pointer on the same box, as a second finger is, is not a second click (the first is the page's own
+  // pointer, which can be captured)
+  await pointers(page, await corner(page, 'b'), [{ type: 'pointerdown' }, { type: 'pointerdown', id: 3, primary: false }, { type: 'pointerup', id: 3, primary: false }, { type: 'pointerup' }]);
+  await none();
+  expect(errors).toEqual([]);
+});
+
+test('a press straight after a drag starts another drag, not an edit', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, SMALL);
+  await clearOfPanel(page);
+  const x0 = Number(/at (\d+),/.exec(lineOf(await source(page), 'db'))![1]);
+  // pressed inside the box, clear of its text and of the resize handles it has once selected (corners and edge
+  // middles), where a press would count for nothing
+  const inside = async () => { const r = (await page.locator('rect[data-id="db"]').first().boundingBox())!; return { x: r.x + r.width * 0.2, y: r.y + r.height * 0.8 }; };
+  await drag(page, await inside(), 40, 0);
+  await drag(page, await inside(), 40, 0);
+  await page.waitForTimeout(300);
+  await expect(page.locator('.textedit')).toHaveCount(0);
+  const x2 = Number(/at (\d+),/.exec(lineOf(await source(page), 'db'))![1]);
+  const k = await zoom(page);
+  expect(Math.abs(x2 - x0 - 80 / k)).toBeLessThan(12);
   expect(errors).toEqual([]);
 });
 

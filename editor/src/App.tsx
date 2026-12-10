@@ -1056,6 +1056,7 @@ export function App() {
 
   // ---- pointer handling ---------------------------------------------------
   const onDown = (e: React.PointerEvent) => {
+    if (!e.isPrimary) return; // a second finger is not a second click, and the canvas has no gestures for it
     if (src === null) return;
     if (editing) finishEdit(true);
     setMenuOpen(false); setCtx(null);
@@ -1100,7 +1101,7 @@ export function App() {
     if (seg !== null && sel.length === 1) { drag.current = { type: 'seg', id: sel[0], index: +seg, base: src, scene }; return; }
     const lab = t.getAttribute('data-label');
     // within 450ms of the last click, by the presses' own times; never before it (a time from another clock)
-    const soon = (t: number) => e.timeStamp - t >= 0 && e.timeStamp - t < 450;
+    const soon = (t0: number) => e.timeStamp - t0 >= 0 && e.timeStamp - t0 < 450;
     const again = (id: string) => lastClick.current.id === id && soon(lastClick.current.t) && !e.shiftKey;
     if (lab && sel.length === 1 && sel[0] === lab && !again(lab)) {
       const c = scene.conns.find((x) => x.id === lab);
@@ -1166,6 +1167,7 @@ export function App() {
   };
 
   const onMove = (e: React.PointerEvent) => {
+    if (!e.isPrimary) return;
     const d = drag.current;
     if (!d) {
       const id = tool === 'select' ? (e.target as Element).closest?.('[data-id]')?.getAttribute('data-id') ?? null : null;
@@ -1292,13 +1294,18 @@ export function App() {
   };
 
   const onUp = (e: React.PointerEvent) => {
+    if (!e.isPrimary) return;
     const d = drag.current;
     drag.current = null;
     setGhost(null); setGuides({}); setInk(null);
     if (pendingEdit.current) { const { id, p } = pendingEdit.current; pendingEdit.current = null; startEdit(id, p); return; }
     if (!d || src === null) return;
     const p = world(e);
-    if (d.type === 'move' || d.type === 'resize' || d.type === 'rotate' || d.type === 'end' || d.type === 'seg' || d.type === 'label' || d.type === 'vertex') { if (draft !== null) commit(draft); else setDraft(null); return; }
+    if (d.type === 'move' || d.type === 'resize' || d.type === 'rotate' || d.type === 'end' || d.type === 'seg' || d.type === 'label' || d.type === 'vertex') {
+      // a press that became a drag was no click: a press straight after it starts another drag, not an edit
+      if (draft !== null) { commit(draft); lastClick.current = { id: '', t: 0 }; } else setDraft(null);
+      return;
+    }
     if (d.type === 'marquee') {
       const box = { x: Math.min(d.start.x, p.x), y: Math.min(d.start.y, p.y), w: Math.abs(p.x - d.start.x), h: Math.abs(p.y - d.start.y) };
       if (box.w < 3 && box.h < 3) {
