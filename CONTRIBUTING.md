@@ -50,7 +50,7 @@ A new language feature also needs a case in `crates/fastdraw-render/tests/covera
   release is one pull request: `npm version minor --no-git-tag-version` (or `patch`; it also sets
   `plugin.json` and the crate's version), the extension's version in `vscode/package.json` when it changes,
   and the skill's "newer than" check in `SKILL.md` raised to the version before it, naming a style only
-  the new `fastdraw sizes` lists, so agents on an older fastdraw update. A release that adds to the language
+  the new `fastdraw sizes` lists within its first 5,000 characters (a test holds this), so agents on an older fastdraw update. A release that adds to the language
   or the looks is `minor`. Plugin and `npx skills` users read the skill on `main`, so after CI, the review
   and the owner's go, tag the pull request's last commit (up to date with `main`) and push the tags
   (`git tag vX.Y.Z <commit> && git push origin vX.Y.Z`); merge it, with a merge commit, once npm serves the

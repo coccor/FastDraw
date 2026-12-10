@@ -1,7 +1,8 @@
 name: release
 
-# Publishes the npm package when a version tag is pushed:
-#   npm version patch && git push --follow-tags
+# Publishes the npm package when a version tag vX.Y.Z is pushed. The order (one release pull request, the tags
+# on its last commit after the owner's go, the merge once npm serves the version) is in CONTRIBUTING.md,
+# Releases and deployment.
 #
 # Publishing uses npm trusted publishing (OIDC), so there is no npm token in the repository. One-time
 # setup on npmjs.com: package fastdraw > Settings > Trusted publishing > GitHub Actions, with

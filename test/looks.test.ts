@@ -74,7 +74,8 @@ test("the skill's version check asks for a fastdraw that is on npm, by a style f
   assert.ok(word, 'the skill names a word');
   // sizes, not guide: the word sits early in its output (the guide's runs past what some shells keep),
   // and the skill's allowed-tools already cover it, with no pipe
-  assert.ok(sizesReport(defaultLook()).includes(word), word);
+  const at = sizesReport(defaultLook()).indexOf(word);
+  assert.ok(at >= 0 && at < 5000, `${word} at ${at}: a shell that keeps the first 5 KiB must still show it`);
 });
 
 test('look <name> uses a bundled look; an unknown name or missing file is an error naming the choices', () => {

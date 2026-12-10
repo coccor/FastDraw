@@ -1,5 +1,6 @@
-// Run by `npm version`: gives the Claude Code plugin the package's new version, so plugin users get the
-// skill that matches the fastdraw release `npx fastdraw` runs, not whatever is on main. The Rust crate
+// Run by `npm version`: gives the Claude Code plugin the package's new version, which decides when an
+// installed plugin updates; the update then takes the skill on main, so the release is tagged and published
+// before it merges (CONTRIBUTING.md, Releases and deployment). The Rust crate
 // (crates/fastdraw-render) gets it too, in Cargo.toml and Cargo.lock: the crate draws what the npm package of
 // the same version draws, and the release workflow publishes both from one tag.
 import { readFileSync, writeFileSync } from 'node:fs';

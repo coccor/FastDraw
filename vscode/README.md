@@ -72,7 +72,7 @@ the same commit.
 Set `version` in `vscode/package.json` in the release pull request; after the owner's go, push a tag `vscode-v<version>` on its last commit (`CONTRIBUTING.md` § Releases and deployment):
 
 ```
-git tag vscode-v0.1.0 && git push origin vscode-v0.1.0
+git tag vscode-v0.6.0 <commit> && git push origin vscode-v0.6.0
 ```
 
 `.github/workflows/vscode-release.yml` runs the tests, publishes the `.vsix` to the VS Code Marketplace
