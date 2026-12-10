@@ -90,3 +90,9 @@ guidance "tag= is a 3 or 4 letter type marker in the corner of a box (EXT, EDGE,
 guidance "sub= is a short second line of detail: a product name, path, port or protocol. Names of things go in the main text."
 guidance "kicker and dek are optional. Add a kicker only when the diagram belongs to a named category, and a dek only when there is one clear message; most diagrams need neither."
 guidance "Finish with a legend: one statement, 'legend at x,y' followed by style=\"what it means\" for each style you used."
+
+// ---- document pages: an explanation written as one page of text and diagrams ----
+style prose extends paragraph size=12.5 use="a document page: running text; give width= so it wraps"
+style figcaption extends caption size=10.5 use="a document page: the caption under a figure, starting **Fig. 1**"
+style sheet shape=rect radius=0 fill=card stroke=#bfc0c0 sw=1 layer=back
+    use="a document page: one section's sheet"

@@ -108,3 +108,9 @@ guidance "focal, terminal-focal and primary are the accent. Use the accent on at
 guidance "tag= is a 3 or 4 letter type marker in the corner of a box (EXT, EDGE, API, DB). Use it on architecture boxes, not flowchart shapes."
 guidance "sub= is for technical detail in mono type: a product name, path, port or protocol. Names of things go in the main text."
 guidance "Finish with a legend: one statement, 'legend at x,y' followed by style=\"what it means\" for each style you used."
+
+// ---- document pages: an explanation written as one page of text and diagrams ----
+style prose extends paragraph size=12.5 use="a document page: running text; give width= so it wraps"
+style figcaption extends caption size=10 use="a document page: the caption under a figure, starting **Fig. 1**"
+style sheet shape=rect radius=8 fill=card stroke=ink/0.10 sw=0.8 layer=back
+    use="a document page: one section's sheet"

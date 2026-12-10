@@ -3,7 +3,7 @@ import { parseStatements } from '../../src/parse.ts';
 import type { Tok } from '../../src/parse.ts';
 import type { Scene, Shape, TextEl, Conn, End, Box, Pt } from '../../src/scene.ts';
 import { turnOf, turnPt } from '../../src/scene.ts';
-import { patchSource, appendStatements, setAt, setSize, setText, setProp, setKind, setEnd, fmtStmt, freshId, moveStatement, moveStatementsPast, setRows as editRows } from '../../src/edit.ts';
+import { patchSource, appendStatements, setAt, setSize, withAnchorNumber, setText, setProp, setKind, setEnd, fmtStmt, freshId, moveStatement, moveStatementsPast, setRows as editRows } from '../../src/edit.ts';
 import type { Patch, RowSpec } from '../../src/edit.ts';
 
 export type El = { kind: 'shape'; el: Shape } | { kind: 'text'; el: TextEl } | { kind: 'conn'; el: Conn };
@@ -53,7 +53,7 @@ export function rotateElements(src: string, sc: Scene, ids: string[], deg: numbe
     if (e.kind === 'shape') { patches.set(e.el.line, (t) => setProp(t, 'rotate', v)); continue; }
     const { b, t: t0 } = frameOf(e), mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     const at = turnPt({ x: e.el.ax, y: e.el.ay }, mid, d - t0);
-    patches.set(e.el.line, (t) => setProp(setAt(t, Math.round(at.x), Math.round(at.y)), 'rotate', v));
+    patches.set(e.el.line, (t) => setProp(setAt(t, Math.round(at.x), Math.round(at.y), e.el.yBase), 'rotate', v));
   }
   return patchSource(src, patches);
 }
@@ -97,19 +97,34 @@ function riders(sc: Scene, moved: Set<string>): string[] {
   return out;
 }
 
+const bottomProp = (t: Tok[]) => t.find((k) => k.t === 'prop' && k.k === 'bottom')?.v;
+
+// A free point written at x,y: an anchored one (84,fig.top+24, 84,below+10) keeps its anchor and changes its number.
+// shift: how far its anchor moved with it, so a line carried along with its anchor keeps its gap
+function pointText(e: End, x: number, y: number, shift = 0): string {
+  if (!e.yAnchor) return `${Math.round(x)},${Math.round(y)}`;
+  const ref = e.yAnchor.id === 'below' ? 'below' : `${e.yAnchor.id}.${e.yAnchor.edge}`;
+  return `${Math.round(x)},${withAnchorNumber(ref, Math.round(y - (e.pt.y - e.yAnchor.n + shift)))}`;
+}
+
 export function moveElements(src: string, sc: Scene, ids: string[], dx: number, dy: number): string {
   if (!dx && !dy) return src;
   const moved = new Set(ids);
   for (const r of riders(sc, moved)) moved.add(r);
   const patches = new Map<number, Patch>();
+  // an anchored element whose anchor moves too keeps its number: the base it counts from moves with the anchor
+  const base = (e: { yBase?: number; yRef?: string }) => e.yBase === undefined ? undefined : e.yBase + (e.yRef && moved.has(e.yRef) ? dy : 0);
   for (const s of sc.shapes) if (moved.has(s.id)) patches.set(s.line, (t) => {
     // a legend with no size spans the canvas less its offset on both sides, so moving it sideways
     // would change its width: write down the width it has now, and it keeps it wherever it goes
     const freeze = s.shape === 'legend' && dx !== 0 && !t.some((k) => k.t === 'word' && /^\d+(\.\d+)?x(\d+(\.\d+)?|auto)$/.test(k.v));
-    const at = setAt(t, s.x + dx, s.y + dy);
+    let at = setAt(t, s.x + dx, s.y + dy, base(s));
+    // bottom= (a sheet down to an element): moved without what it follows, it keeps its height
+    const b = s.hBase !== undefined && !(s.hRef && moved.has(s.hRef)) ? bottomProp(t) : undefined;
+    if (b !== undefined) at = setProp(at, 'bottom', withAnchorNumber(b, s.y + dy + s.h - s.hBase!));
     return freeze ? setSize(at, s.w, s.h) : at;
   });
-  for (const t of sc.texts) if (moved.has(t.id)) patches.set(t.line, (k) => setAt(k, t.ax + dx, t.ay + dy));
+  for (const t of sc.texts) if (moved.has(t.id)) patches.set(t.line, (k) => setAt(k, t.ax + dx, t.ay + dy, base(t)));
   const connById = new Map(sc.conns.map((c) => [c.id, c]));
   const owner = (e: End): string | undefined => {
     if (e.kind === 'shape') return e.id;
@@ -124,7 +139,7 @@ export function moveElements(src: string, sc: Scene, ids: string[], dx: number, 
       if (e.kind === 'shape' && moved.has(e.id!) && e.v !== undefined && e.v > 1) {
         const d = e.side === 'left' || e.side === 'right' ? dy : dx;
         if (d) edits.push((t) => setEnd(t, w, fmtEnd(e, e.v! + d)));
-      } else if (carried && e.kind === 'point') edits.push((t) => setEnd(t, w, `${Math.round(e.pt.x + dx)},${Math.round(e.pt.y + dy)}`));
+      } else if (carried && e.kind === 'point') edits.push((t) => setEnd(t, w, pointText(e, e.pt.x + dx, e.pt.y + dy, e.yAnchor && moved.has(e.yAnchor.id) ? dy : 0)));
       else if (carried && e.kind === 'conn' && e.v !== undefined && e.v > 1) {
         const l = connById.get(e.id!);
         if (l) { const vert = l.pts[0].x === l.pts[l.pts.length - 1].x; const d = vert ? dy : dx; if (d) edits.push((t) => setEnd(t, w, `${e.id}@${Math.round(e.v! + d)}`)); }
@@ -145,7 +160,12 @@ export function moveElements(src: string, sc: Scene, ids: string[], dx: number, 
 // A card that fits its rows (Wxauto) keeps doing so when only its width changes; giving it a height pins it.
 export function resizeShape(src: string, s: Shape, b: Box): string {
   const h = s.autoH && Math.round(b.h) === Math.round(s.h) ? 'auto' : Math.max(4, b.h);
-  return patchSource(src, new Map([[s.line, (t) => setSize(setAt(t, b.x, b.y), Math.max(4, b.w), h)]]));
+  return patchSource(src, new Map([[s.line, (t) => {
+    const out = setAt(t, b.x, b.y, s.yBase), bp = s.hBase !== undefined ? bottomProp(t) : undefined;
+    // a shape whose bottom follows an element (bottom=) keeps following it: the new height changes its number
+    if (bp !== undefined) return setProp(setSize(out, Math.max(4, b.w), 'auto'), 'bottom', withAnchorNumber(bp, b.y + Math.max(4, b.h) - s.hBase!));
+    return setSize(out, Math.max(4, b.w), h);
+  }]]));
 }
 
 // A card's height: fitted to its rows (Wxauto), or fixed at the height it has now.
@@ -219,6 +239,7 @@ export function duplicateElements(src: string, sc: Scene, ids: string[], dx = 24
     if (toks[0].v.endsWith(':')) toks[0] = { t: 'word', v: id + ':' }; else toks.unshift({ t: 'word', v: id + ':' });
     (['a', 'b'] as const).forEach((w) => {
       const end = c[w];
+      // a copy goes at the end of the file at plain numbers, as its boxes do (see setAt above)
       if (end.kind === 'point') setEnd(toks, w, `${Math.round(end.pt.x + dx)},${Math.round(end.pt.y + dy)}`);
       else if (end.kind !== 'rel') setEnd(toks, w, end.raw.replace(end.id!, rename.get(end.id!)!));
     });
@@ -552,7 +573,7 @@ export function dragSegment(src: string, sc: Scene, c: Conn, i: number, to: Pt):
       edits.push((t) => setEnd(t, w, `${e.id}@${v}`));
     } else if (e.kind === 'point') {
       const p = w === 'a' ? pts[0] : pts[pts.length - 1];
-      edits.push((t) => setEnd(t, w, horiz ? `${Math.round(p.x)},${v}` : `${v},${Math.round(p.y)}`));
+      edits.push((t) => setEnd(t, w, horiz ? pointText(e, p.x, v) : pointText(e, v, p.y)));
     } else return src;
   }
   if (horiz) { A.y = v; B.y = v; } else { A.x = v; B.x = v; }
@@ -623,7 +644,7 @@ export function setTextAlign(src: string, sc: Scene, ids: string[], align: 'left
     patches.set(t.line, (k) => {
       const out = setProp(k, 'align', v);
       if (t.lines) return out;
-      return setProp(setProp(setAt(out, Math.round(b.x), Math.round(b.y)), 'anchor', null), 'width', String(Math.ceil(b.w)));
+      return setProp(setProp(setAt(out, Math.round(b.x), Math.round(b.y), t.yBase), 'anchor', null), 'width', String(Math.ceil(b.w)));
     });
   }
   return patchSource(src, patches);
@@ -636,7 +657,7 @@ export function widenText(src: string, t: TextEl, handle: 'e' | 'w', q: Pt): str
   const fs = Number(t.p.size) || 12;
   const w = Math.max(fs, Math.round(handle === 'e' ? q.x - 4 - t.x : t.x + t.w - (q.x + 4)));
   const x = handle === 'e' ? t.x : t.x + t.w - w;
-  return patchSource(src, new Map([[t.line, (tk: Tok[]) => setProp(setAt(tk, Math.round(x), Math.round(t.ay)), 'width', String(w))]]));
+  return patchSource(src, new Map([[t.line, (tk: Tok[]) => setProp(setAt(tk, Math.round(x), Math.round(t.ay), t.yBase), 'width', String(w))]]));
 }
 
 // A free text scaled by one of its handles dragged to `q`: the text grows or shrinks with its box, its size= and
@@ -650,7 +671,8 @@ export function scaleText(src: string, t: TextEl, handle: string, q: Pt): string
   const w = t.w * k, h = t.h * k, x1 = west ? fx - w : fx, y1 = north ? fy - h : fy;
   const a = t.p.anchor, ax = t.lines ? x1 : x1 + (a === 'middle' ? w / 2 : a === 'end' ? w : 0);
   return patchSource(src, new Map([[t.line, (tk: Tok[]) => {
-    let out = setProp(setAt(tk, Math.round(ax), Math.round(y1 + size)), 'size', String(size));
+    // an anchored text counts from its anchor plus its type size, which changes here
+    let out = setProp(setAt(tk, Math.round(ax), Math.round(y1 + size), t.yBase === undefined ? undefined : t.yBase - fs + size), 'size', String(size));
     if (t.lines) out = setProp(out, 'width', String(Math.round(Number(t.p.width) * k)));
     return out;
   }]]));

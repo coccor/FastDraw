@@ -8,7 +8,7 @@ test-results/
 playwright-report/
 !assets/*.png
 !assets/gallery/*.png
-!examples/document/diagrams/*/*.png
+!examples/document/*.png
 dist/
 /target
 !vscode/media/*.png

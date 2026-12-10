@@ -18,7 +18,7 @@ This guide is the language: how to write a `.fdraw` file, check it and render it
 
    Do not open anything before they choose.
 
-When the person asks for a written explanation of how something works (a code base or a part of it, a feature they plan to build, a flow across several parts) rather than one picture, write a Markdown document of short sections, each with a small diagram, and tables or lists at the end, as the skill's "Explaining how something works" says. Its diagrams go in a folder beside the document, as that section says, instead of where step 3 puts them; each then goes through steps 4 and 5. Ask what to do next once, when the document is done. A request to draw something stays one diagram.
+When the person asks for a written explanation of how something works (a code base or a part of it, a feature they plan to build, a flow across several parts) rather than one picture, write it as one page: a title, then one section per question on its own sheet, each with paragraphs and a small diagram, and tables or lists at the end, all in one `.fdraw` file, as the skill's "Explaining how something works" says. Every y after the title follows what is above it ("Placing from what is above"), so a paragraph can grow without moving anything by hand. The page goes through steps 4 and 5 like any diagram. A request to draw something stays one diagram.
 
 When you change an existing diagram: do not move, resize or restyle anything that is already there unless asked. Place only what you add, in free space.
 
@@ -308,6 +308,12 @@ A chip is a small box that sizes itself to its text, for a status number or a co
 
 Spaces inside the quotes are drawn as written, here and in every other text (labels, `sub=`, table cells): leading spaces indent, and a run of spaces stays a run. So indented code or lined-up columns can be one text per line at the same x, with `font=mono` for the columns to line up: `text "  orders:" at 40,58 font=mono`.
 
+### Placing from what is above
+
+A y can follow what is written above it in the file instead of being a number, so a page of text and pictures keeps its spacing when a paragraph grows. `at 80,below+24` puts the element 24pt under everything written above it (the lowest bottom so far), `at 80,intro.bottom+24` 24pt under the element `intro`, and `at 300,intro.top` level with its top. The number may be left out or be negative (`below-8`). Only elements written earlier in the file count, and a line is not an element. The edge counted from is first moved down to the 4pt grid, so what follows stays on it. For a text the number places the top of its box, not its baseline: `text "…" at 80,below+12 style=prose width=680` starts 12pt under the paragraph above.
+
+A shape can end at what is above it: `bottom=below+40` puts its bottom edge 40pt under everything written above, with its size written `Wxauto`. So a sheet written after its contents wraps them, and grows with them: `sheet at 40,first.top-40 960xauto bottom=below+40`. A line's point takes the same forms: `80,below+10 -- 960,below+10 style=rule`. The editor keeps these when it moves or resizes an element, and changes only the number.
+
 ### Legend
 
 One statement draws a whole legend: a rule line, a heading, and one entry per style, spaced and wrapped for you.
@@ -354,7 +360,7 @@ Shapes whose style is marked "drawn behind everything" (zones) come first, then 
 
 ### Title
 
-A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. Headings further down are `h2` (a section), `h3` (a group, column or card) and `h4` (the smallest, over a list); running text is `paragraph` and a pull quote `pullquote`. A look of your own or from GitHub, and the built-in look of a fastdraw 0.9 or older, may lack these: `fastdraw sizes <look>` shows its styles, and a heading is then `h1` with `size=`, a paragraph a `text` with no style, a pull quote `note`.
+A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. Headings further down are `h2` (a section), `h3` (a group, column or card) and `h4` (the smallest, over a list); running text is `paragraph` and a pull quote `pullquote`. A look of your own or from GitHub, and the built-in look of a fastdraw 0.9 or older, may lack these: `fastdraw sizes <look>` shows its styles, and a heading is then `h1` with `size=`, a paragraph a `text` with no style, a pull quote `note`. A document page has three more: `prose` for its running text, `figcaption` for the line under a figure, and `sheet` behind each section.
 
 ### Plain lines
 

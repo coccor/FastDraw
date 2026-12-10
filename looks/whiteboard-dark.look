@@ -115,3 +115,9 @@ guidance "store, cloud and external are sticky notes (blue, green, pink). sticky
 guidance "Never fill a shape with ink to make it stand out; use the accent."
 guidance "tag= is a 3 or 4 letter type marker in the corner of a box (EXT, EDGE, API, DB). Use it on architecture boxes, not flowchart shapes."
 guidance "Finish with a legend: one statement, 'legend at x,y' followed by style=\"what it means\" for each style you used."
+
+// ---- document pages: an explanation written as one page of text and diagrams ----
+style prose extends paragraph size=13.5 use="a document page: running text; give width= so it wraps"
+style figcaption extends caption size=11 use="a document page: the caption under a figure, starting **Fig. 1**"
+style sheet shape=rect radius=6 fill=#262832 stroke=ink/0.16 sw=1 layer=back
+    use="a document page: one section's sheet"
