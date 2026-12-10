@@ -54,6 +54,29 @@ test('double-click edits the text of a box and of an arrow label', async ({ page
   expect(await diskText(page, SEQ)).toContain('"fetch page"');
 });
 
+test('a double-click counts when the second press is handled late, as on a busy machine', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, SMALL);
+  await clearOfPanel(page);
+  const { x, y } = await corner(page, 'db');
+  await page.mouse.move(x, y);
+  // the two presses happen a few milliseconds apart, but a slow redraw after the first keeps the page busy for
+  // 600ms before the second is handled (seen in the full suite at 550-1100ms): it still counts as the second click
+  await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y)!;
+    const ev = (type: string, detail: number) => new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, detail });
+    const presses = [ev('pointerdown', 1), ev('pointerup', 1), ev('pointerdown', 2), ev('pointerup', 2)];
+    target.dispatchEvent(presses[0]);
+    target.dispatchEvent(presses[1]);
+    const end = performance.now() + 600;
+    while (performance.now() < end);
+    target.dispatchEvent(presses[2]);
+    target.dispatchEvent(presses[3]);
+  }, { x, y });
+  await expect(page.locator('.textedit')).toHaveValue('Orders DB');
+  expect(errors).toEqual([]);
+});
+
 test('an arrow label just dragged is edited by a double-click', async ({ page }) => {
   await paste(page, SMALL);
   const label = page.locator('rect[data-label="r"]');

@@ -336,6 +336,8 @@ export function App() {
   const space = useRef(false);
   const saveTimer = useRef<number | undefined>(undefined);
   const clip = useRef<string[]>([]);
+  // the last click on an element, for a double-click: t is the event's own time (timeStamp), when the press happened,
+  // not when it was handled; a slow redraw after the first press would otherwise push the second past the limit
   const lastClick = useRef<{ id: string; t: number }>({ id: '', t: 0 });
   const pendingEdit = useRef<{ id: string; p: Pt } | null>(null);
   srcRef.current = src;
@@ -1097,16 +1099,16 @@ export function App() {
     const seg = t.getAttribute('data-seg');
     if (seg !== null && sel.length === 1) { drag.current = { type: 'seg', id: sel[0], index: +seg, base: src, scene }; return; }
     const lab = t.getAttribute('data-label');
-    const again = (id: string) => lastClick.current.id === id && performance.now() - lastClick.current.t < 450 && !e.shiftKey;
+    const again = (id: string) => lastClick.current.id === id && e.timeStamp - lastClick.current.t < 450 && !e.shiftKey;
     if (lab && sel.length === 1 && sel[0] === lab && !again(lab)) {
       const c = scene.conns.find((x) => x.id === lab);
       // the press counts as a click too, so a second one straight after edits the label instead of dragging it again
-      if (c?.label) { lastClick.current = { id: lab, t: performance.now() }; drag.current = { type: 'label', id: lab, base: src, scene, dx: c.label.cx - p.x, dy: c.label.baseline - p.y }; return; }
+      if (c?.label) { lastClick.current = { id: lab, t: e.timeStamp }; drag.current = { type: 'label', id: lab, base: src, scene, dx: c.label.cx - p.x, dy: c.label.baseline - p.y }; return; }
     }
     const id = t.closest('[data-id]')?.getAttribute('data-id');
     if (id) {
       // second press on the same element: edit its text once the button is released
-      const now = performance.now();
+      const now = e.timeStamp;
       if (lastClick.current.id === id && now - lastClick.current.t < 450 && !e.shiftKey) { lastClick.current = { id: '', t: 0 }; pendingEdit.current = { id, p }; setSel([id]); return; }
       lastClick.current = { id, t: now };
       const grp = e.altKey ? [id] : ops.withGroups(scene, [id]);
@@ -1300,7 +1302,7 @@ export function App() {
       if (box.w < 3 && box.h < 3) {
         if (!d.zone) return;
         const grp = e.altKey ? [d.zone] : ops.withGroups(scene, [d.zone]);
-        lastClick.current = { id: d.zone, t: performance.now() };
+        lastClick.current = { id: d.zone, t: e.timeStamp };
         setSel(d.add ? (sel.includes(d.zone) ? sel.filter((s) => !grp.includes(s)) : [...new Set([...sel, ...grp])]) : grp);
         return;
       }
