@@ -50,7 +50,7 @@ type Drag =
   // c: the middle the element turns about; a0: the pointer's angle from it when pressed; t0: the turn it had then
   | { type: 'rotate'; id: string; base: string; scene: Scene; c: Pt; a0: number; t0: number }
   // zone: the back-layer shape (a zone) pressed inside, picked if the press ends without a drag
-  | { type: 'marquee'; start: Pt; add: boolean; zone?: string }
+  | { type: 'marquee'; start: Pt; add: boolean; zone?: string; t: number } // t: when it was pressed, for a click in a zone
   | { type: 'draw'; style: string; start: Pt; base: string }
   | { type: 'free'; pts: Pt[] }
   | { type: 'conn'; op: string; from: string; start: Pt; style?: string }
@@ -1099,7 +1099,9 @@ export function App() {
     const seg = t.getAttribute('data-seg');
     if (seg !== null && sel.length === 1) { drag.current = { type: 'seg', id: sel[0], index: +seg, base: src, scene }; return; }
     const lab = t.getAttribute('data-label');
-    const again = (id: string) => lastClick.current.id === id && e.timeStamp - lastClick.current.t < 450 && !e.shiftKey;
+    // within 450ms of the last click, by the presses' own times; never before it (a time from another clock)
+    const soon = (t: number) => e.timeStamp - t >= 0 && e.timeStamp - t < 450;
+    const again = (id: string) => lastClick.current.id === id && soon(lastClick.current.t) && !e.shiftKey;
     if (lab && sel.length === 1 && sel[0] === lab && !again(lab)) {
       const c = scene.conns.find((x) => x.id === lab);
       // the press counts as a click too, so a second one straight after edits the label instead of dragging it again
@@ -1109,7 +1111,7 @@ export function App() {
     if (id) {
       // second press on the same element: edit its text once the button is released
       const now = e.timeStamp;
-      if (lastClick.current.id === id && now - lastClick.current.t < 450 && !e.shiftKey) { lastClick.current = { id: '', t: 0 }; pendingEdit.current = { id, p }; setSel([id]); return; }
+      if (again(id)) { lastClick.current = { id: '', t: 0 }; pendingEdit.current = { id, p }; setSel([id]); return; }
       lastClick.current = { id, t: now };
       const grp = e.altKey ? [id] : ops.withGroups(scene, [id]);
       let ids = sel;
@@ -1123,7 +1125,7 @@ export function App() {
     const zone = t.getAttribute('data-zone') ?? undefined;
     if (zone && again(zone)) { lastClick.current = { id: '', t: 0 }; pendingEdit.current = { id: zone, p }; setSel([zone]); return; }
     if (!e.shiftKey) setSel([]);
-    drag.current = { type: 'marquee', start: p, add: e.shiftKey, zone };
+    drag.current = { type: 'marquee', start: p, add: e.shiftKey, zone, t: e.timeStamp };
   };
 
   const onContext = (e: React.MouseEvent) => {
@@ -1302,7 +1304,7 @@ export function App() {
       if (box.w < 3 && box.h < 3) {
         if (!d.zone) return;
         const grp = e.altKey ? [d.zone] : ops.withGroups(scene, [d.zone]);
-        lastClick.current = { id: d.zone, t: e.timeStamp };
+        lastClick.current = { id: d.zone, t: d.t };
         setSel(d.add ? (sel.includes(d.zone) ? sel.filter((s) => !grp.includes(s)) : [...new Set([...sel, ...grp])]) : grp);
         return;
       }

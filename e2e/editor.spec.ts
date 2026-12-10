@@ -54,14 +54,11 @@ test('double-click edits the text of a box and of an arrow label', async ({ page
   expect(await diskText(page, SEQ)).toContain('"fetch page"');
 });
 
-test('a double-click counts when the second press is handled late, as on a busy machine', async ({ page }) => {
-  const errors = noPageErrors(page);
-  await paste(page, SMALL);
-  await clearOfPanel(page);
-  const { x, y } = await corner(page, 'db');
-  await page.mouse.move(x, y);
-  // the two presses happen a few milliseconds apart, but a slow redraw after the first keeps the page busy for
-  // 600ms before the second is handled (seen in the full suite at 550-1100ms): it still counts as the second click
+// Two presses a few milliseconds apart, the second handled 600ms after the first, as when the page is busy
+// between them (seen in the full suite at 550-1100ms): all four events are made first, so they carry the times
+// they were made at, then dispatched with the wait between the first click and the second.
+async function lateDoubleClick(page: import('@playwright/test').Page, p: { x: number; y: number }) {
+  await page.mouse.move(p.x, p.y);
   await page.evaluate(({ x, y }) => {
     const target = document.elementFromPoint(x, y)!;
     const ev = (type: string, detail: number) => new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, detail });
@@ -72,8 +69,29 @@ test('a double-click counts when the second press is handled late, as on a busy 
     while (performance.now() < end);
     target.dispatchEvent(presses[2]);
     target.dispatchEvent(presses[3]);
-  }, { x, y });
-  await expect(page.locator('.textedit')).toHaveValue('Orders DB');
+  }, p);
+}
+
+test('a double-click counts when its second press is handled late, on a box, a line label and a zone', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, 'edge: zone "Edge" at 40,40 760x340\na: node "Alpha" at 120,120\nb: node "Beta" at 520,120\nr: a -> b "writes"\n');
+  await clearOfPanel(page);
+  const field = page.locator('.textedit');
+  await lateDoubleClick(page, await corner(page, 'a'));
+  await expect(field).toHaveValue('Alpha');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // a line's label: the line selected first, as a double-click on a label is
+  const mid = (await page.locator('polyline[data-id="r"]').boundingBox())!;
+  await page.mouse.click(mid.x + mid.width / 2, mid.y + mid.height / 2);
+  const label = (await page.locator('rect[data-label="r"]').boundingBox())!;
+  await lateDoubleClick(page, { x: label.x + label.width / 2, y: label.y + label.height / 2 });
+  await expect(field).toHaveValue('writes');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // inside a zone, away from what it holds: its title
+  await lateDoubleClick(page, await at(page, 420, 330));
+  await expect(field).toHaveValue('Edge');
   expect(errors).toEqual([]);
 });
 
