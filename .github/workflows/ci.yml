@@ -2,7 +2,8 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    # release-* too, so the Rust crate's Windows leg runs on a release before its tags are pushed
+    branches: [main, 'release-*']
   pull_request: {}
 
 concurrency:

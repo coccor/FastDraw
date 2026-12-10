@@ -2,8 +2,8 @@ name: vscode-release
 
 # Publishes the VS Code extension (vscode/) to the VS Code Marketplace and Open VSX when a tag
 # vscode-v<version> is pushed, the version being the one in vscode/package.json:
-#   (set "version" in vscode/package.json, commit, merge) then
-#   git tag vscode-v0.1.0 && git push origin vscode-v0.1.0
+#   git tag vscode-v<version> <the release pull request's last commit> && git push origin vscode-v<version>
+# in the order CONTRIBUTING.md (Releases and deployment) gives.
 # The tags are separate from the npm package's v* tags, which release.yml publishes.
 #
 # Both stores use trusted publishing (OIDC): there is no store token in the repository. One-time setup:

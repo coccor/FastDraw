@@ -15,7 +15,8 @@ folder and put those two back. `fastdraw guide` is the language. The skill reach
 | Chat assistants | none | Ask it to read https://fastdraw.dev/llms.txt first (or paste that file in), then paste the reply into the editor with "Paste diagram text" |
 
 The plugin's `version` in `plugin.json` is the npm package's: `npm version` sets it (`tools/syncPluginVersion.ts`),
-so Claude Code users get the skill of the latest fastdraw release when they update, not the commits on `main`.
+and decides when an installed plugin updates; the marketplace installs from `main`, so a new install, and an
+update once the version on `main` changes, get the skill as it is on `main`.
 `claude plugin validate .` checks the marketplace and the plugin.
 
 ## Diagrams on a docs site

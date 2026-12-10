@@ -8,6 +8,7 @@ import { buildScene } from '../src/scene.ts';
 import { renderSvg } from '../src/render.ts';
 import { check } from '../src/check.ts';
 import { splitRuns } from '../src/runs.ts';
+import { sizesReport } from '../src/sizes.ts';
 import { parseLook, color } from '../src/look.ts';
 // @ts-expect-error a plain JS tool
 import { generate } from '../tools/bundle-looks.mjs';
@@ -61,7 +62,7 @@ test('every text style of a look is a brace name, the new type styles and a team
   assert.deepEqual(splitRuns(defaultLook(), '{{h2: x}'), [{ t: '{h2: x}', esc: true }]);
 });
 
-test("the skill's version check asks for a fastdraw that is on npm, by a word the guide has", () => {
+test("the skill's version check asks for a fastdraw that is on npm, by a style fastdraw sizes lists", () => {
   const skill0 = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
   // newer than 0.9 while package.json is 0.9.0 asks for a fastdraw no one can install; 0.9 reads as 0.9.0
   const need = skill0.match(/needs a FastDraw newer than (\d+(?:\.\d+)+)\./)![1].split('.').map(Number);
@@ -69,9 +70,12 @@ test("the skill's version check asks for a fastdraw that is on npm, by a word th
   const older = (a: number[], b: number[]) => { for (let k = 0; k < 3; k++) if ((a[k] ?? 0) !== (b[k] ?? 0)) return (a[k] ?? 0) < (b[k] ?? 0); return false; };
   assert.ok(older(need, have), `newer than ${need.join('.')}, package ${have.join('.')}`);
   const skill = readFileSync(new URL('../plugins/fastdraw/skills/fastdraw/SKILL.md', import.meta.url), 'utf8');
-  const word = skill.match(/if `fastdraw guide` does not mention `([^`]+)`/)?.[1];
+  const word = skill.match(/if `fastdraw sizes`, run with no file, does not list `([^`]+)`/)?.[1];
   assert.ok(word, 'the skill names a word');
-  assert.ok(readFileSync(new URL('../guide/guide.md', import.meta.url), 'utf8').includes(word), word);
+  // sizes, not guide: the word sits early in its output (the guide's runs past what some shells keep),
+  // and the skill's allowed-tools already cover it, with no pipe
+  const at = sizesReport(defaultLook()).indexOf(word);
+  assert.ok(at >= 0 && at < 5000, `${word} at ${at}: a shell that keeps the first 5 KiB must still show it`);
 });
 
 test('look <name> uses a bundled look; an unknown name or missing file is an error naming the choices', () => {
