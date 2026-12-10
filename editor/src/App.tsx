@@ -1055,6 +1055,11 @@ export function App() {
   // ---- pointer handling ---------------------------------------------------
   const onDown = (e: React.PointerEvent) => {
     if (src === null) return;
+    // A panel field commits when it loses focus, to the selected element. The press below may select another
+    // one first, and the browser moves focus only after it: let go of the field now, while it still shows its own.
+    // (Like finishEdit just below, a drag that starts with this press works from the text before the commit.)
+    const typing = document.activeElement;
+    if (typing instanceof HTMLElement && typing.closest('.panel')) typing.blur();
     if (editing) finishEdit(true);
     setMenuOpen(false); setCtx(null);
     if (e.button === 2) return;

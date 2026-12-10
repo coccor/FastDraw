@@ -402,6 +402,22 @@ test('editing a table keeps the comments on and between its rows where they were
   assert.equal(same, 'users: table "users" at 40,100\n  | "b" "2" // first\n  | "b" "2" // second\n');
 });
 
+test('editing a table leaves its rows as written: aligned columns, escapes and line ends stay (round 72)', () => {
+  // the guide's own table, its columns lined up with spaces
+  const src = 'users: table "users" at 40,100\n  | id    "id"         "uuid"        "PK"\n  | email "email"      "text"        "UK"\n  |       "created_at" "timestamptz"\n  | ---\n  |       "note"       "a\\tb"\nnext: node at 0,0\n';
+  assert.equal(patchSource(src, new Map([[1, (t) => setText(t, 'accounts')]])), src.replace('"users"', '"accounts"'));
+  assert.equal(patchSource(src, new Map([[1, (t) => setAt(t, 80, 120)]])), src.replace('at 40,100', 'at 80,120'));
+  // one row changed: only that row is written again
+  const rows = (t: import('../src/parse.ts').Tok[]) => setRows(t, [
+    { id: 'id', kind: 'row', cells: ['id', 'bigint', 'PK'] }, { id: 'email', kind: 'row', cells: ['email', 'text', 'UK'] },
+    { kind: 'row', cells: ['created_at', 'timestamptz'] }, { kind: 'rule', cells: [] }, { kind: 'row', cells: ['note', 'atb'] }, // the parser reads \t as t
+  ]);
+  assert.equal(patchSource(src, new Map([[1, rows]])), src.replace('  | id    "id"         "uuid"        "PK"', '  | id "id" "bigint" "PK"'));
+  // a file with Windows line ends keeps them, on the changed line too
+  const crlf = src.replace(/\n/g, '\r\n');
+  assert.equal(patchSource(crlf, new Map([[1, (t) => setText(t, 'accounts')]])), crlf.replace('"users"', '"accounts"'));
+});
+
 test('route=curve draws a smooth line: bend bows it, via points are passed through, labels stay off it', () => {
   const two = 'a: node "A" at 40,100\nb: node "B" at 400,100\n';
   const c = (line: string) => scene(two + line + '\n').conns[0];

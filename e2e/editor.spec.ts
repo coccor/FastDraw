@@ -671,8 +671,9 @@ test('a table cell is edited in place by a double-click; the header still edits 
 
 test('the panel shows a selected table\'s name in a field, and a change rewrites only the name', async ({ page }) => {
   const errors = noPageErrors(page);
-  // without the canvas line, which any edit drops (an old page size), so the whole file can be compared
-  await paste(page, ER.replace(/^canvas .*\n/, ''));
+  // without the canvas line, which any edit drops (an old page size), so the whole file can be compared; the
+  // rows' columns lined up with spaces, as the guide writes them
+  await paste(page, ER.replace(/^canvas .*\n/, '').replace('  | id "id" "uuid" "PK"\n  | email "email" "text"\n', '  | id    "id"    "uuid" "PK"\n  | email "email" "text"\n'));
   await page.mouse.click(...Object.values(await corner(page, 'users')) as [number, number]);
   const name = page.locator('.panel').getByLabel('Table name', { exact: true });
   await expect(name).toHaveValue('users');
@@ -710,6 +711,25 @@ test('a card and a plain box show no table name field', async ({ page }) => {
     await expect(page.getByLabel('Table name', { exact: true })).toHaveCount(0);
   }
   await expect(page.locator('.panel').getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Box');
+  expect(errors).toEqual([]);
+});
+
+test('text typed in the panel and left by clicking another element goes to the element it was typed for (round 72)', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, 'a: table "alpha" at 240,80\n  | "x"\nb: table "beta" at 560,80\n  | "y"\nc: node "gamma" at 240,300\nd: node "delta" at 560,300\n');
+  const typeThenClick = async (from: string, label: string, to: string) => {
+    await page.keyboard.press('Escape');
+    await page.mouse.click(...Object.values(await corner(page, from)) as [number, number]);
+    await page.locator('.panel').getByRole('textbox', { name: label, exact: true }).fill('typed');
+    await page.mouse.click(...Object.values(await corner(page, to)) as [number, number]);
+  };
+  await typeThenClick('a', 'Table name', 'b');
+  expect(await source(page)).toBe('a: table "typed" at 240,80\n  | "x"\nb: table "beta" at 560,80\n  | "y"\nc: node "gamma" at 240,300\nd: node "delta" at 560,300\n');
+  // the field now shows the table that was clicked
+  await expect(page.locator('.panel').getByRole('textbox', { name: 'Table name', exact: true })).toHaveValue('beta');
+  await typeThenClick('c', 'Text', 'd');
+  expect(lineOf(await source(page), 'c')).toBe('c: node "typed" at 240,300');
+  expect(lineOf(await source(page), 'd')).toBe('d: node "delta" at 560,300');
   expect(errors).toEqual([]);
 });
 
