@@ -2,11 +2,14 @@ name: diagram images
 
 # A pull request that changes a .fdraw file gets one comment with each changed diagram drawn before and
 # after, as fastdraw.dev /gh/ images (tools/diagram-images.ts writes it). A later push updates the same
-# comment. This is a probe (docs/BACKLOG.md): it runs here only, before any Action for other repositories.
+# comment, or removes it once no diagram changes. This is a probe (docs/BACKLOG.md): it runs here only,
+# before any Action for other repositories.
 
+# Every pull request, not only those touching a .fdraw file: GitHub filters paths over the whole pull
+# request, so a path filter would skip the push that takes a diagram change back out, leaving the comment.
+# GitHub runs nothing while a pull request conflicts with its base; the push that resolves it updates it.
 on:
-  pull_request:
-    paths: ['**.fdraw', 'tools/diagram-images.ts', '.github/workflows/diagram-images.yml']
+  pull_request: {}
 
 concurrency:
   group: diagram-images-${{ github.event.pull_request.number }}
@@ -24,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # the branch's own commit, not the merge with the base, which does not exist while the two conflict
+      # the branch's own commit, so the comment is written by the branch's version of the tool
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -47,7 +50,7 @@ jobs:
           BASE_SHA=$(gh api "repos/$REPO/compare/$BASE_TIP...$HEAD_SHA" --jq .merge_base_commit.sha)
           export BASE_SHA
           gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, status, previous_filename}' > "$RUNNER_TEMP/files.ndjson"
-          node tools/diagram-images.ts "$RUNNER_TEMP/files.ndjson" > "$RUNNER_TEMP/body.md"
+          env -u GH_TOKEN node tools/diagram-images.ts "$RUNNER_TEMP/files.ndjson" > "$RUNNER_TEMP/body.md"
           existing=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- fastdraw-diagram-images -->"))) | .id' | sed -n 1p)
           if [ ! -s "$RUNNER_TEMP/body.md" ]; then

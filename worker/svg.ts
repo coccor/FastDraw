@@ -83,6 +83,8 @@ async function fromGitHub(rest: string, deps: Deps): Promise<Source> {
   const [owner, repo] = parts;
   if (parts.length < 4 || !NAME.test(owner) || !NAME.test(repo)) throw new Problem('the address is /gh/<owner>/<repo>/<branch>/<path to the .fdraw file>');
   if (parts.some((p) => p === '' || p === '.' || p === '..')) throw new Problem('the path has an empty, "." or ".." part');
+  // raw.githubusercontent.com decodes an escaped / and resolves .. around it; no file or folder name holds a /
+  if (parts.some((p) => p.includes('/'))) throw new Problem('the path has an escaped "/" (%2F) in it');
   if (!/\.fdraw$/i.test(rest)) throw new Problem('the path must end in .fdraw');
   const repoRoot = `${RAW}${owner}/${repo}/`;
   const fileUrl = repoRoot + parts.slice(2).map(encodeURIComponent).join('/');

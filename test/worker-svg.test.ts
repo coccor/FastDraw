@@ -91,10 +91,10 @@ test('a path with a space or other escaped character is read once-encoded from G
   assert.deepEqual(seen, [RAW + 'my%20docs/arch%23v2.fdraw']);
   assert.doesNotMatch(await text(r), /could not draw/);
   assert.match(await text(await get('/gh/acme/app/main/a%E0%A4%A.fdraw', deps({}))), /broken %-escape/);
-  // an escaped slash stays inside its part, so it cannot climb out of the repository
+  // GitHub resolves .. around an escaped slash, so one is refused before anything is fetched
   const climbed: string[] = [];
-  await get('/gh/acme/app/main/a%2F..%2F..%2Fx.fdraw', deps({}, climbed));
-  assert.deepEqual(climbed, [RAW + 'a%2F..%2F..%2Fx.fdraw']);
+  assert.match(await text(await get('/gh/acme/app/main/a%2F..%2F..%2Fx.fdraw', deps({}, climbed))), /escaped &quot;\/&quot; \(%2F\)/);
+  assert.deepEqual(climbed, []);
 });
 
 test('bad addresses, missing files and diagram errors answer with an image that says so', async () => {
