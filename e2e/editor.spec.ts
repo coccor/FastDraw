@@ -54,6 +54,60 @@ test('double-click edits the text of a box and of an arrow label', async ({ page
   expect(await diskText(page, SEQ)).toContain('"fetch page"');
 });
 
+// Pointer events made in the page in the order given (`made`: busy milliseconds before making one), so each carries
+// the time it was made at, then dispatched in `order` (`waits`: busy milliseconds before dispatching one). The page
+// is kept busy rather than waited on, as a slow redraw keeps it.
+type Ptr = { type: 'pointerdown' | 'pointerup'; detail?: number; made?: number };
+async function pointers(page: import('@playwright/test').Page, p: { x: number; y: number }, evs: Ptr[], order?: number[], waits: Record<number, number> = {}) {
+  await page.mouse.move(p.x, p.y);
+  await page.evaluate(({ x, y, evs, order, waits }) => {
+    const target = document.elementFromPoint(x, y)!;
+    const busy = (ms: number) => { const end = performance.now() + ms; while (performance.now() < end); };
+    const made = evs.map((e) => {
+      busy(e.made ?? 0);
+      return new PointerEvent(e.type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: e.type === 'pointerdown' ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, detail: e.detail ?? 1 });
+    });
+    for (const i of order ?? made.map((_, k) => k)) { busy(waits[i] ?? 0); target.dispatchEvent(made[i]); }
+  }, { ...p, evs, order, waits });
+}
+const CLICK2: Ptr[] = [{ type: 'pointerdown' }, { type: 'pointerup' }, { type: 'pointerdown', detail: 2 }, { type: 'pointerup', detail: 2 }];
+
+test('a double-click is timed by its presses: one handled late counts, on a box, a line label and a zone; presses far apart or out of order do not', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, 'edge: zone "Edge" at 40,40 760x340\na: node "Alpha" at 120,120\nb: node "Beta" at 520,120\nr: a -> b "writes"\n');
+  await clearOfPanel(page);
+  const field = page.locator('.textedit');
+  const none = async () => { await page.waitForTimeout(300); await expect(field).toHaveCount(0); };
+  const reset = async () => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500); };
+  // the second press handled 600ms after the first, as when the page is busy between them (550-1100ms seen in
+  // the full suite): it still counts
+  await pointers(page, await corner(page, 'a'), CLICK2, undefined, { 2: 600 });
+  await expect(field).toHaveValue('Alpha');
+  await reset();
+  // a line's label, the line selected first, and long enough before that its click is not the first of these
+  const mid = (await page.locator('polyline[data-id="r"]').boundingBox())!;
+  await page.mouse.click(mid.x + mid.width / 2, mid.y + mid.height / 2);
+  await page.waitForTimeout(500);
+  const label = (await page.locator('rect[data-label="r"]').boundingBox())!;
+  await pointers(page, { x: label.x + label.width / 2, y: label.y + label.height / 2 }, CLICK2, undefined, { 2: 600 });
+  await expect(field).toHaveValue('writes');
+  await reset();
+  // inside a zone, away from what it holds: its title
+  const inZone = await at(page, 420, 330);
+  await pointers(page, inZone, CLICK2, undefined, { 2: 600 });
+  await expect(field).toHaveValue('Edge');
+  await reset();
+  // a slow click in the zone (released 500ms after it was pressed), then a quick second press: the presses are
+  // 500ms apart, so no double-click, however soon the second follows the release
+  await pointers(page, inZone, [CLICK2[0], { ...CLICK2[1], made: 500 }, CLICK2[2], CLICK2[3]]);
+  await none();
+  await reset();
+  // a second press stamped before the first (a time from another clock) is no double-click
+  await pointers(page, await corner(page, 'a'), [CLICK2[2], { ...CLICK2[0], made: 50 }, CLICK2[1], CLICK2[3]], [1, 2, 0, 3]);
+  await none();
+  expect(errors).toEqual([]);
+});
+
 test('an arrow label just dragged is edited by a double-click', async ({ page }) => {
   await paste(page, SMALL);
   const label = page.locator('rect[data-label="r"]');
