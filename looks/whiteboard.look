@@ -13,6 +13,7 @@ color muted  #4b4d5c
 color soft   #8a8c99
 color accent #4262ff
 color link   #2b7a78
+color card   #ffffff
 
 // sticky-note pastels
 color yellow #fff6a6

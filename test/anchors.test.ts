@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildScene } from '../src/scene.ts';
 import { setAt } from '../src/edit.ts';
 import { parseStatements } from '../src/parse.ts';
-import { moveElements, resizeShape } from '../editor/src/ops.ts';
+import { moveElements, resizeShape, align, deleteElements, reorder, reorderStep, reattach, duplicateElements, widenText } from '../editor/src/ops.ts';
 
 const shape = (src: string, id: string) => buildScene(src, null).shapes.find((s) => s.id === id)!;
 const errors = (src: string) => buildScene(src, null).issues.filter((i) => i.level === 'error').map((i) => i.msg);
@@ -108,4 +108,87 @@ test('the editor keeps a sheet following its last element when it is moved or re
 test('the example page colours with the look\'s names only, so its dark version follows the dark theme', () => {
   const page = readFileSync(new URL('../examples/document/how-a-diagram-is-drawn.fdraw', import.meta.url), 'utf8');
   assert.deepEqual(page.match(/#[0-9a-f]{3,8}\b/gi) ?? [], []);
+});
+
+const page = readFileSync(new URL('../examples/document/how-a-diagram-is-drawn.fdraw', import.meta.url), 'utf8');
+// every element's place: a shape's box, a text's at, a line's points. An element with no name is numbered by its
+// place in the file, so one taken out renumbers those after it: those are found by their text, or by their order
+const places = (src: string) => {
+  const sc = buildScene(src, null), seen = new Map<string, number>();
+  const key = (id: string, what: string) => {
+    if (!id.startsWith('_')) return id;
+    const n = seen.get(what) ?? 0; seen.set(what, n + 1);
+    return `${what}#${n}`;
+  };
+  return new Map<string, string>([
+    ...sc.shapes.map((s) => [key(s.id, 'shape'), `${s.x},${s.y} ${s.w}x${s.h}`] as [string, string]),
+    ...sc.texts.map((t) => [key(t.id, t.text), `${t.ax},${t.ay}`] as [string, string]),
+    ...sc.conns.map((c) => [key(c.id, 'line'), c.pts.map((p) => `${p.x},${p.y}`).join(' ')] as [string, string]),
+  ]);
+};
+
+test('an element placed from another\'s top is level with that top; only a bottom edge is moved to the grid', () => {
+  const src = 'a: node "A" at 40,42 144x64\nb: node "B" at 240,a.top\nc: node "C" at 40,a.bottom';
+  assert.equal(shape(src, 'b').y, 42);
+  assert.equal(shape(src, 'c').y, 108);
+  // the skill's list: a marker under the paragraph, and its text level with the marker's top
+  const sc = buildScene('p: text "Intro" at 40,60 style=prose width=300\ndot: text "•" at 40,below+6 style=prose\nitem: text "First" at 56,dot.top style=prose', null);
+  const dot = sc.texts.find((t) => t.id === 'dot')!, item = sc.texts.find((t) => t.id === 'item')!;
+  assert.equal(item.y, dot.y);
+});
+
+test('moving the whole page moves every element by the same amount, the table rules too', () => {
+  const sc = buildScene(page, null);
+  const ids = [...sc.shapes, ...sc.texts, ...sc.conns].map((e) => e.id);
+  const before = places(page), after = places(moveElements(page, sc, ids, 0, 4));
+  for (const [id, p] of before) {
+    const want = p.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => `${x},${+y + 4}`);
+    assert.equal(after.get(id), want, id);
+  }
+});
+
+test('moving two elements where "below" finds another after the move lands each where it was dragged', () => {
+  const src = 'a: node "A" at 40,40 144x64\nb: node "B" at 240,40 144x40\nc: node "C" at 40,below+16 144x40';
+  const out = moveElements(src, buildScene(src, null), ['b', 'c'], 0, 60);
+  assert.equal(shape(out, 'b').y, 100);
+  assert.equal(shape(out, 'c').y, 180);
+  // aligning a box with one placed from it moves each once
+  const al = 'a: node "A" at 40,40 144x64\nb: node "B" at 240,a.top+100 144x40';
+  const aligned = align(al, buildScene(al, null), ['a', 'b'], 'bottom');
+  assert.equal(shape(aligned, 'a').y + 64, shape(aligned, 'b').y + 40);
+});
+
+test('deleting or reordering an element leaves what was placed from it where it was', () => {
+  const sc = buildScene(page, null);
+  const before = places(page);
+  const check = (out: string, gone: string[] = []) => {
+    // the icons are not loaded here, so the page's own icon errors are there before and after
+    const errs = (src: string) => buildScene(src, null).issues.filter((i) => i.level === 'error' && !/no icon called/.test(i.msg)).map((i) => i.msg);
+    assert.deepEqual(errs(out), errs(page));
+    const after = places(out);
+    for (const [id, p] of before) if (!gone.includes(id)) assert.equal(after.get(id), p, id);
+  };
+  check(deleteElements(page, sc, ['parts_text']), ['parts_text']);
+  const band = sc.shapes.find((s) => s.id === 'drawing_svg_l2')!;
+  check(reorder(page, sc, [band.id], 'back'));
+  const cap = sc.texts.find((t) => t.style === 'figcaption')!;
+  check(reorder(page, sc, [cap.id], 'front'));
+  check(reorderStep(page, sc, [cap.id], 'forward'));
+});
+
+test('dragging the end of an anchored line keeps its anchor; a copy of a sheet keeps its height', () => {
+  const src = 'a: node "A" at 40,40 144x64\nr: line 40,below+10 -- 400,below+10';
+  const c = buildScene(src, null).conns[0];
+  assert.match(reattach(src, c, 'b', '360,130'), /40,below\+10 -- 360,below\+26/);
+  const sheet = 'a: node "A" at 80,80 144x64\ns: sheet at 40,40 400xauto bottom=below+40\nz: node "Z" at 40,600 100x40';
+  const { src: out, ids } = duplicateElements(sheet, buildScene(sheet, null), ['s']);
+  const copy = shape(out, ids[0]);
+  assert.equal(copy.h, shape(sheet, 's').h);
+  assert.doesNotMatch(out.split('\n').at(-1)!, /bottom=/);
+});
+
+test('widening an anchored paragraph keeps its whole number', () => {
+  const src = 'a: node "A" at 40,40 144x64\np: text "Some words here" at 40,below+12 style=prose width=200';
+  const t = buildScene(src, null).texts[0];
+  assert.match(widenText(src, t, 'e', { x: t.x + 304, y: t.y }), /at 40,below\+12 /);
 });

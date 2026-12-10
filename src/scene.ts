@@ -115,9 +115,10 @@ export type End = {
   raw: string; kind: 'point' | 'rel' | 'shape' | 'conn';
   id?: string; row?: string; side?: Side; v?: number; rel?: Pt;
   pt: Pt; dir: Pt | null; fanned?: boolean;
-  // a point whose y follows an element (84,fig4.top+316), or everything written above its line (84,below+10): id 'below',
-  // upTo how many elements were placed when the line was read
-  yAnchor?: { id: string; edge: 'top' | 'bottom'; n: number; upTo?: number };
+  // a point whose y follows an element (84,fig4.top+316), or everything written above its line (84,below+10: below,
+  // with upTo how many elements were placed when the line was read); ref: the id of the element it was found to
+  // follow, once resolved
+  yAnchor?: { id: string; edge: 'top' | 'bottom'; n: number; below: boolean; upTo?: number; ref?: string };
 };
 export type Label = Box & { text: string; cx: number; baseline: number; size: number; spacing: number; font: string };
 export type Conn = {
@@ -541,8 +542,8 @@ export function parseEnd(raw: string): End | null {
   // a point whose y follows an element's top or bottom, or everything above its line, as a shape's or a text's at can
   m = /^(-?\d+(?:\.\d+)?),(below|[A-Za-z_][\w-]*\.(?:top|bottom))(?:([+-])(\d+(?:\.\d+)?))?$/.exec(raw);
   if (m) {
-    const [id, edge] = m[2] === 'below' ? ['below', 'bottom'] : m[2].split('.');
-    return { ...base, kind: 'point', pt: { x: +m[1], y: 0 }, yAnchor: { id, edge: edge as 'top' | 'bottom', n: m[3] === '-' ? -m[4] : +(m[4] ?? 0) } };
+    const below = m[2] === 'below', [id, edge] = below ? ['below', 'bottom'] : m[2].split('.');
+    return { ...base, kind: 'point', pt: { x: +m[1], y: 0 }, yAnchor: { id, edge: edge as 'top' | 'bottom', n: m[3] === '-' ? -m[4] : +(m[4] ?? 0), below } };
   }
   // id, id.side, id.side@pos, and for a table row: id.row or id.row.left|right
   m = /^([A-Za-z_][\w-]*)(?:\.([A-Za-z_][\w-]*))?(?:\.(left|right))?(?:@(-?[\d.]+))?$/.exec(raw);
@@ -603,7 +604,18 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   // shapes and texts with a position, in file order, as an anchored y (at x,below+24) finds them
   const placed: (Box & { id: string })[] = [];
   // below: the lowest bottom of everything written so far (of two at the same height, the later one)
-  const lowest = (upTo = placed.length) => placed.slice(0, upTo).reduce<(Box & { id: string }) | undefined>((a, e) => (!a || e.y + e.h >= a.y + a.h ? e : a), undefined);
+  // lows[i] is the lowest of placed[0..i], kept as each is placed (a box does not change once placed), and byId the first
+  // placed with each id, so a page of many lines is placed in one pass
+  const lows: (Box & { id: string })[] = [], byId = new Map<string, Box & { id: string }>();
+  const place = (e: Box & { id: string }) => {
+    const prev = lows[lows.length - 1];
+    placed.push(e); lows.push(!prev || e.y + e.h >= prev.y + prev.h ? e : prev);
+    if (!byId.has(e.id)) byId.set(e.id, e);
+  };
+  const lowest = (upTo = placed.length) => (upTo ? lows[upTo - 1] : undefined);
+  // the y an anchor counts from: a bottom edge moved down to the 4pt grid line at or under it, so what follows a
+  // text of fractional height stays on the grid; a top edge as it is, so id.top is level with that top
+  const edgeY = (ref: Box, edge: string) => (edge === 'top' ? ref.y : Math.ceil((ref.y + ref.h) / 4 - 1e-9) * 4);
   const styleNames = () => [...look.styles.values()];
 
   for (const st of stmts) {
@@ -640,7 +652,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       if (!aTok || opIdx - 1 < i || !bTok) { err(st.line, 'a connector needs something on both sides, e.g. a -> b'); continue; }
       const a = parseEnd(aTok.v), b = parseEnd(bTok.v);
       if (!a || !b) { err(st.line, `cannot read the connector end "${!a ? aTok.v : bTok.v}"; use an id, id.side, id.side@pos, id@pos or x,y`); continue; }
-      for (const e of [a, b]) if (e.yAnchor?.id === 'below') e.yAnchor.upTo = placed.length;
+      for (const e of [a, b]) if (e.yAnchor?.below) e.yAnchor.upTo = placed.length;
       const op = toks[opIdx].v;
       const over: Props = {};
       let text: string | undefined;
@@ -728,7 +740,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     // yBase is the y the number counts from, kept for the editor, which rewrites the number when the element moves.
     if (at && anchor) {
       const [rid, edge] = anchor.ref === 'below' ? [null, 'bottom'] : anchor.ref.split('.');
-      const ref = rid === null ? lowest() : placed.find((e) => e.id === rid);
+      const ref = rid === null ? lowest() : byId.get(rid);
       if (!ref) {
         err(st.line, rid === null ? 'at x,below has nothing above it to follow; give the first element a number: at 40,40'
           : shapes.some((o) => o.id === rid) || texts.some((o) => o.id === rid) ? `${rid} has no position of its own (no at x,y), so nothing can be placed from it`
@@ -736,9 +748,8 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         at = { x: at.x, y: 0 };
       } else {
         // a text's "at" is its baseline: its top is one type size higher
-        // the edge counts from the 4pt grid line at or under it, so a text's fractional height keeps what follows on the grid
         const top = style.kind === 'text' ? num(p.size, 12) : 0;
-        yBase = Math.ceil((edge === 'top' ? ref.y : ref.y + ref.h) / 4 - 1e-9) * 4 + top; yRef = ref.id;
+        yBase = edgeY(ref, edge) + top; yRef = ref.id;
         at = { x: at.x, y: yBase + anchor.n };
       }
     }
@@ -782,7 +793,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         : turnOf(p) ? turnedBox(flat, at, turnOf(p)) : flat;
       // frame: the text's box before it is turned, which the editor draws turned
       texts.push({ id: register('text', 't'), line: st.line, style: styleName, p, text: t2, ax: at.x, ay: at.y, ...bx, ...(wrapped ? { lines: wrapped } : {}), ...(turnOf(p) ? { frame: flat } : {}), ...(yBase !== undefined ? { yBase, yRef } : {}) });
-      placed.push(texts[texts.length - 1]);
+      place(texts[texts.length - 1]);
       continue;
     }
     if (!size && p.size) { const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?|auto)$/.exec(p.size); if (m) { size = { w: +m[1], h: m[2] === 'auto' ? 0 : +m[2] }; autoH = m[2] === 'auto'; } }
@@ -798,12 +809,12 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     if (over.bottom !== undefined) {
       const m = /^(below|[A-Za-z_][\w-]*\.(?:top|bottom))(?:([+-])(\d+(?:\.\d+)?))?$/.exec(over.bottom);
       const [rid, edge] = !m ? [null, ''] : m[1] === 'below' ? [null, 'bottom'] : m[1].split('.');
-      const ref = !m ? undefined : rid === null ? lowest() : placed.find((e) => e.id === rid);
+      const ref = !m ? undefined : rid === null ? lowest() : byId.get(rid);
       if (!m) err(st.line, `bottom=${over.bottom}: the shape's bottom edge follows an element above it, e.g. bottom=below+40 or bottom=intro.bottom+24`);
       else if (!at) err(st.line, `bottom= needs the shape's own position: at x,y`);
       else if (!ref) err(st.line, rid === null ? 'bottom=below has nothing above it to follow' : `${rid} is not an element written above this line; an anchor must come first in the file`);
       else {
-        const base = Math.ceil((edge === 'top' ? ref.y : ref.y + ref.h) / 4 - 1e-9) * 4, n = m[2] === '-' ? -m[3] : +(m[3] ?? 0);
+        const base = edgeY(ref, edge), n = m[2] === '-' ? -m[3] : +(m[3] ?? 0);
         if (base + n <= sh.y) err(st.line, `bottom=${over.bottom} is at y=${base + n}, not under the shape's top (y=${sh.y})`);
         else { sh.h = base + n - sh.y; sh.hBase = base; sh.hRef = ref.id; bottomSet = true; }
       }
@@ -939,7 +950,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       if (!entries.length) warn(st.line, 'this legend has no entries; add style="what it means" for each style, e.g. focal="The main service"');
     }
     if (!at) unplaced.push(sh);
-    else if (sh.shape !== 'legend') placed.push(sh);
+    else if (sh.shape !== 'legend') place(sh);
     if (yBase !== undefined) { sh.yBase = yBase; sh.yRef = yRef; }
     shapes.push(sh);
   }
@@ -949,10 +960,11 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   // a connector's anchored points (84,fig4.top+316), now that every element has its place
   for (const c of conns) for (const e of [c.a, c.b]) {
     if (!e.yAnchor) continue;
-    const { id, upTo } = e.yAnchor, below = id === 'below';
-    const ref = below ? lowest(upTo) : placed.find((o) => o.id === id);
+    const { id, upTo, below } = e.yAnchor;
+    const ref = below ? lowest(upTo) : byId.get(id);
     if (!ref) { err(c.line, below ? `${e.raw}: nothing is written above this line to follow` : `${id} in ${e.raw} is not an element with a position; a point can follow the top or bottom of a box or a text`); continue; }
-    e.pt = { x: e.pt.x, y: Math.ceil((e.yAnchor.edge === 'top' ? ref.y : ref.y + ref.h) / 4 - 1e-9) * 4 + e.yAnchor.n };
+    e.pt = { x: e.pt.x, y: edgeY(ref, e.yAnchor.edge) + e.yAnchor.n };
+    e.yAnchor.ref = ref.id;
   }
 
   // Fallback placement for shapes with no position: a row under everything else.

@@ -120,24 +120,24 @@ drawing_svg_l4: rect at 200,drawing_svg_text.bottom+140 760x56 radius=0 fill=car
 drawing_svg_l3: rect at 200,drawing_svg_text.bottom+196 760x56 radius=0 fill=card stroke=ink/0.12
 drawing_svg_l1: rect at 200,drawing_svg_text.bottom+308 760x56 radius=0 fill=card stroke=ink/0.12
 drawing_svg_l2: rect at 200,drawing_svg_text.bottom+252 760x56 radius=0 fill=accent/0.08 stroke=accent
-text "06" at 220,drawing_svg_text.bottom+60 style=eyebrow
-text "Free text" at 280,drawing_svg_text.bottom+60 style=h3 size=14
-text "text statements · drawText" at 940,drawing_svg_text.bottom+60 style=small anchor=end
-text "05" at 220,drawing_svg_text.bottom+116 style=eyebrow
-text "Lines in front" at 280,drawing_svg_text.bottom+116 style=h3 size=14
-text "layer=front, with their labels" at 940,drawing_svg_text.bottom+116 style=small anchor=end
-text "04" at 220,drawing_svg_text.bottom+172 style=eyebrow
-text "Shapes" at 280,drawing_svg_text.bottom+172 style=h3 size=14
-text "boxes, tables, cards, icons · drawShape" at 940,drawing_svg_text.bottom+172 style=small anchor=end
-text "03" at 220,drawing_svg_text.bottom+228 style=eyebrow
-text "Line labels" at 280,drawing_svg_text.bottom+228 style=h3 size=14
-text "names and end labels on a paper patch" at 940,drawing_svg_text.bottom+228 style=small anchor=end
-text "02" at 220,drawing_svg_text.bottom+284 style=eyebrow color=accent
-text "Lines" at 280,drawing_svg_text.bottom+284 style=h3 size=14
-text "every other connector · drawConn" at 940,drawing_svg_text.bottom+284 style=small anchor=end color=accent
-text "01" at 220,drawing_svg_text.bottom+340 style=eyebrow
-text "Page and back shapes" at 280,drawing_svg_text.bottom+340 style=h3 size=14
-text "paper, dots, zones (layer=back)" at 940,drawing_svg_text.bottom+340 style=small anchor=end
+text "06" at 220,drawing_svg_text.bottom+54 style=eyebrow
+text "Free text" at 280,drawing_svg_text.bottom+48 style=h3 size=14
+text "text statements · drawText" at 940,drawing_svg_text.bottom+53 style=small anchor=end
+text "05" at 220,drawing_svg_text.bottom+110 style=eyebrow
+text "Lines in front" at 280,drawing_svg_text.bottom+104 style=h3 size=14
+text "layer=front, with their labels" at 940,drawing_svg_text.bottom+109 style=small anchor=end
+text "04" at 220,drawing_svg_text.bottom+166 style=eyebrow
+text "Shapes" at 280,drawing_svg_text.bottom+160 style=h3 size=14
+text "boxes, tables, cards, icons · drawShape" at 940,drawing_svg_text.bottom+165 style=small anchor=end
+text "03" at 220,drawing_svg_text.bottom+222 style=eyebrow
+text "Line labels" at 280,drawing_svg_text.bottom+216 style=h3 size=14
+text "names and end labels on a paper patch" at 940,drawing_svg_text.bottom+221 style=small anchor=end
+text "02" at 220,drawing_svg_text.bottom+278 style=eyebrow color=accent
+text "Lines" at 280,drawing_svg_text.bottom+272 style=h3 size=14
+text "every other connector · drawConn" at 940,drawing_svg_text.bottom+277 style=small anchor=end color=accent
+text "01" at 220,drawing_svg_text.bottom+334 style=eyebrow
+text "Page and back shapes" at 280,drawing_svg_text.bottom+328 style=h3 size=14
+text "paper, dots, zones (layer=back)" at 940,drawing_svg_text.bottom+333 style=small anchor=end
 text "Painted last" at 80,drawing_svg_text.bottom+40 style=eyebrow
 124,drawing_svg_text.bottom+344 -> 124,drawing_svg_text.bottom+60
 text "Painted first" at 80,drawing_svg_text.bottom+376 style=eyebrow

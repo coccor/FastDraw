@@ -20,6 +20,7 @@ color butter #ffec99
 color amber  #f08c00
 color rose   #ffc9c9
 color link   #6741d9
+color card   #ffffff
 
 font sans  "Sketch Hand"
 font serif "Sketch Hand"

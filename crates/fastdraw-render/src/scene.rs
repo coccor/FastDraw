@@ -1705,9 +1705,14 @@ fn anchor_number(sign: Option<regex::Match>, digits: Option<regex::Match>) -> f6
     }
 }
 
-/// The y an anchor counts from: the edge, moved down to the 4pt grid line at or under it.
-fn grid_edge(y: f64) -> f64 {
-    (y / 4.0 - 1e-9).ceil() * 4.0
+/// The y an anchor counts from: a bottom edge moved down to the 4pt grid line at or under it, so what follows a text
+/// of fractional height stays on the grid; a top edge as it is, so id.top is level with that top.
+fn anchor_edge(top: f64, bottom: f64, top_edge: bool) -> f64 {
+    if top_edge {
+        top
+    } else {
+        (bottom / 4.0 - 1e-9).ceil() * 4.0
+    }
 }
 
 pub fn parse_end(raw: &str) -> Option<End> {
@@ -2002,6 +2007,10 @@ struct Builder {
     unplaced: Vec<usize>,
     /// shapes and texts with a position, in file order, as an anchored y (at x,below+24) finds them
     placed: Vec<Placed>,
+    /// lows[i]: the lowest of placed[..=i], kept as each is placed (a box does not change once placed)
+    lows: Vec<Placed>,
+    /// the first placed element with each id
+    placed_ids: HashMap<String, Placed>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -2027,22 +2036,25 @@ impl Builder {
         }
     }
 
+    /// An element with a position, in file order, once its box is final.
+    fn place(&mut self, e: Placed) {
+        let low = match self.lows.last() {
+            Some(&a) if self.placed_box(e).2 < self.placed_box(a).2 => a,
+            _ => e,
+        };
+        self.placed.push(e);
+        self.lows.push(low);
+        let id = self.placed_box(e).0.to_string();
+        self.placed_ids.entry(id).or_insert(e);
+    }
+
     /// below: the lowest bottom of the first `up_to` elements placed (of two at the same height, the later one)
     fn lowest(&self, up_to: usize) -> Option<Placed> {
-        let mut best: Option<Placed> = None;
-        for &e in &self.placed[..up_to] {
-            if best.is_none_or(|a| self.placed_box(e).2 >= self.placed_box(a).2) {
-                best = Some(e);
-            }
-        }
-        best
+        up_to.checked_sub(1).map(|i| self.lows[i])
     }
 
     fn find_placed(&self, id: &str) -> Option<Placed> {
-        self.placed
-            .iter()
-            .copied()
-            .find(|&e| self.placed_box(e).0 == id)
+        self.placed_ids.get(id).copied()
     }
 
     /// A connector's anchored points (84,fig4.top+316), once every element has its place.
@@ -2078,7 +2090,7 @@ impl Builder {
                     continue;
                 };
                 let (_, top, bottom) = self.placed_box(r);
-                let y = grid_edge(if ya.top { top } else { bottom }) + ya.n;
+                let y = anchor_edge(top, bottom, ya.top) + ya.n;
                 let e = if which == 0 {
                     &mut self.conns[ci].a
                 } else {
@@ -2587,7 +2599,7 @@ impl Builder {
                     let (_, y, bottom) = self.placed_box(e);
                     at = Some(Pt {
                         x: a.x,
-                        y: grid_edge(if top_edge { y } else { bottom }) + top + n,
+                        y: anchor_edge(y, bottom, top_edge) + top + n,
                     });
                 }
             }
@@ -2773,7 +2785,7 @@ impl Builder {
             ay: at.y,
             lines: wrapped,
         });
-        self.placed.push(Placed::Text(self.texts.len() - 1));
+        self.place(Placed::Text(self.texts.len() - 1));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2849,7 +2861,7 @@ impl Builder {
                         self.err(line, "bottom= needs the shape's own position: at x,y".into());
                     } else if let Some(e) = found {
                         let (_, y, bottom) = self.placed_box(e);
-                        let base = grid_edge(if top_edge { y } else { bottom });
+                        let base = anchor_edge(y, bottom, top_edge);
                         let n = anchor_number(m.get(2), m.get(3));
                         if base + n <= sh.y {
                             let msg = format!("bottom={bv} is at y={}, not under the shape's top (y={})", num_str(base + n), num_str(sh.y));
@@ -2919,12 +2931,14 @@ impl Builder {
         if sh.shape == "legend" {
             self.legend(line, &mut sh, &over, size0.is_some());
         }
+        let placed = at.is_some() && sh.shape != "legend";
         if at.is_none() {
             self.unplaced.push(self.shapes.len());
-        } else if sh.shape != "legend" {
-            self.placed.push(Placed::Shape(self.shapes.len()));
         }
         self.shapes.push(sh);
+        if placed {
+            self.place(Placed::Shape(self.shapes.len() - 1));
+        }
     }
 
     fn icon_checks(&mut self, line: u32, p: &Props, over: &Props) {
@@ -4059,6 +4073,8 @@ pub fn build_scene(src: &str, look_in: Option<Look>, file: &str) -> Scene {
         legends: Vec::new(),
         unplaced: Vec::new(),
         placed: Vec::new(),
+        lows: Vec::new(),
+        placed_ids: HashMap::new(),
     };
     if let Some(ls) = look_stmt {
         b.look_statement(ls, named.is_some(), has_look_in);

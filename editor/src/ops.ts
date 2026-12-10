@@ -2,7 +2,7 @@
 import { parseStatements } from '../../src/parse.ts';
 import type { Tok } from '../../src/parse.ts';
 import type { Scene, Shape, TextEl, Conn, End, Box, Pt } from '../../src/scene.ts';
-import { turnOf, turnPt } from '../../src/scene.ts';
+import { turnOf, turnPt, buildScene } from '../../src/scene.ts';
 import { patchSource, appendStatements, setAt, setSize, withAnchorNumber, setText, setProp, setKind, setEnd, fmtStmt, freshId, moveStatement, moveStatementsPast, setRows as editRows } from '../../src/edit.ts';
 import type { Patch, RowSpec } from '../../src/edit.ts';
 
@@ -102,9 +102,96 @@ const bottomProp = (t: Tok[]) => t.find((k) => k.t === 'prop' && k.k === 'bottom
 // A free point written at x,y: an anchored one (84,fig.top+24, 84,below+10) keeps its anchor and changes its number.
 // shift: how far its anchor moved with it, so a line carried along with its anchor keeps its gap
 function pointText(e: End, x: number, y: number, shift = 0): string {
-  if (!e.yAnchor) return `${Math.round(x)},${Math.round(y)}`;
-  const ref = e.yAnchor.id === 'below' ? 'below' : `${e.yAnchor.id}.${e.yAnchor.edge}`;
+  if (!e.yAnchor?.ref) return `${Math.round(x)},${Math.round(y)}`;
+  const ref = e.yAnchor.below ? 'below' : `${e.yAnchor.id}.${e.yAnchor.edge}`;
   return `${Math.round(x)},${withAnchorNumber(ref, Math.round(y - (e.pt.y - e.yAnchor.n + shift)))}`;
+}
+
+// Where an element is: a shape's box, a text's at and box, and a line's anchored points.
+type Place = { x: number; y: number; w: number; h: number; a?: Pt; b?: Pt };
+const placeOf = (e: El): Place => e.kind === 'shape' ? { x: e.el.x, y: e.el.y, w: e.el.w, h: e.el.h }
+  : e.kind === 'text' ? { x: e.el.ax, y: e.el.ay, w: e.el.w, h: e.el.h }
+  : { x: 0, y: 0, w: 0, h: 0, ...(e.el.a.yAnchor ? { a: e.el.a.pt } : {}), ...(e.el.b.yAnchor ? { b: e.el.b.pt } : {}) };
+const elsOf = (sc: Scene): El[] => [...sc.shapes.map((el) => ({ kind: 'shape' as const, el })), ...sc.texts.map((el) => ({ kind: 'text' as const, el })),
+  ...sc.conns.map((el) => ({ kind: 'conn' as const, el }))];
+// a source with a position placed from what is above, which an edit may need to settle
+const anchored = (src: string) => /\bbelow\b|\.(?:top|bottom)\b/.test(src);
+const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+
+// After an edit, a position placed from what is above (at x,below+24, bottom=, 84,fig.top+8) can land somewhere
+// else: what it followed was deleted, moved past it in the file, or moved with it while "below" now finds another
+// element. `want` says where the elements on those lines must be. One that missed gets its number written again
+// against what it follows now, or plain numbers when it follows nothing, but only once what it follows is in place:
+// those after it that only followed it land by themselves when the scene is built again. After 60 rounds what still
+// misses is written as plain numbers, which always land.
+type Dep = { below: boolean; ref?: string };
+function depsOf(src: string, e: El): Dep[] {
+  if (e.kind === 'conn') return [e.el.a, e.el.b].flatMap((p) => (p.yAnchor?.ref ? [{ below: p.yAnchor.below, ref: p.yAnchor.ref }] : []));
+  const toks = stmtToks(src, e.el.line) ?? [], out: Dep[] = [];
+  if (e.el.yBase !== undefined) out.push({ below: toks.some((k) => k.t === 'word' && /^-?[\d.]+,below\b/.test(k.v)), ref: e.el.yRef });
+  if (e.kind === 'shape' && e.el.hBase !== undefined) out.push({ below: /^below\b/.test(bottomProp(toks) ?? ''), ref: e.el.hRef });
+  return out;
+}
+function settle(src: string, sc: Scene, want: Map<number, Place>): string {
+  if (!want.size) return src;
+  for (let pass = 0; pass < 64; pass++) {
+    const now = buildScene(src, null, '', sc.look), plain = pass >= 60;
+    const lineOf = new Map<string, number>([...now.shapes, ...now.texts].map((e) => [e.id, e.line]));
+    const patches = new Map<number, Patch>();
+    let firstMiss = Infinity;
+    for (const e of elsOf(now).sort((a, b) => a.el.line - b.el.line)) {
+      const w = want.get(e.el.line);
+      if (!w) continue;
+      // what it follows is in place: nothing above it missed (for below), or the element it follows is above the first miss
+      const ready = () => plain || depsOf(src, e).every((d) => d.below ? firstMiss === Infinity : (lineOf.get(d.ref ?? '') ?? Infinity) < firstMiss);
+      if (e.kind === 'conn') {
+        const edits: ((t: Tok[]) => Tok[])[] = [];
+        for (const which of ['a', 'b'] as const) {
+          const end = e.el[which], p = w[which];
+          if (!p || !end.yAnchor || (near(end.pt.x, p.x) && near(end.pt.y, p.y))) continue;
+          edits.push((t) => setEnd(t, which, plain ? `${Math.round(p.x)},${Math.round(p.y)}` : pointText(end, p.x, p.y)));
+        }
+        if (edits.length && ready()) patches.set(e.el.line, (t) => edits.reduce((acc, f) => f(acc), t));
+        continue;
+      }
+      const at = e.kind === 'shape' ? { x: e.el.x, y: e.el.y } : { x: e.el.ax, y: e.el.ay };
+      const s = e.kind === 'shape' ? e.el : undefined;
+      const moved = !near(at.x, w.x) || !near(at.y, w.y);
+      const grown = !!s && bottomProp(stmtToks(src, s.line) ?? []) !== undefined && !near(s.h, w.h);
+      if (!moved && !grown) continue;
+      const go = ready();
+      firstMiss = Math.min(firstMiss, e.el.line);
+      if (!go) continue;
+      patches.set(e.el.line, (t) => {
+        let out = moved ? setAt(t, w.x, w.y, plain ? undefined : e.el.yBase) : t;
+        const b = bottomProp(out);
+        if (s && b !== undefined) {
+          out = s.hBase !== undefined && !plain ? setProp(out, 'bottom', withAnchorNumber(b, w.y + w.h - s.hBase))
+            : setSize(setProp(out, 'bottom', null), w.w, w.h);
+        }
+        return out;
+      });
+    }
+    if (!patches.size) return src;
+    src = patchSource(src, patches);
+  }
+  return src;
+}
+// Everything keeps its place, for an edit that takes statements out or moves them: a statement is found again by its
+// text, and how many statements with that text come before it
+function keepAll(before: string, sc: Scene, after: string): string {
+  if (!anchored(after)) return after;
+  const keys = (src: string) => {
+    const seen = new Map<string, number>(), out = new Map<string, number>();
+    for (const st of parseStatements(src)) {
+      const t = fmtStmt(st.toks), n = seen.get(t) ?? 0;
+      seen.set(t, n + 1); out.set(`${n}:${t}`, st.line);
+    }
+    return out;
+  };
+  const was = new Map([...keys(before)].map(([k, line]) => [line, k])), now = keys(after), want = new Map<number, Place>();
+  for (const e of elsOf(sc)) { const line = now.get(was.get(e.el.line) ?? ''); if (line !== undefined) want.set(line, placeOf(e)); }
+  return settle(after, sc, want);
 }
 
 export function moveElements(src: string, sc: Scene, ids: string[], dx: number, dy: number): string {
@@ -139,7 +226,7 @@ export function moveElements(src: string, sc: Scene, ids: string[], dx: number, 
       if (e.kind === 'shape' && moved.has(e.id!) && e.v !== undefined && e.v > 1) {
         const d = e.side === 'left' || e.side === 'right' ? dy : dx;
         if (d) edits.push((t) => setEnd(t, w, fmtEnd(e, e.v! + d)));
-      } else if (carried && e.kind === 'point') edits.push((t) => setEnd(t, w, pointText(e, e.pt.x + dx, e.pt.y + dy, e.yAnchor && moved.has(e.yAnchor.id) ? dy : 0)));
+      } else if (carried && e.kind === 'point') edits.push((t) => setEnd(t, w, pointText(e, e.pt.x + dx, e.pt.y + dy, e.yAnchor?.ref && moved.has(e.yAnchor.ref) ? dy : 0)));
       else if (carried && e.kind === 'conn' && e.v !== undefined && e.v > 1) {
         const l = connById.get(e.id!);
         if (l) { const vert = l.pts[0].x === l.pts[l.pts.length - 1].x; const d = vert ? dy : dx; if (d) edits.push((t) => setEnd(t, w, `${e.id}@${Math.round(e.v! + d)}`)); }
@@ -154,7 +241,16 @@ export function moveElements(src: string, sc: Scene, ids: string[], dx: number, 
     }
     if (edits.length) patches.set(c.line, (t) => edits.reduce((acc, f) => f(acc), t));
   }
-  return patchSource(src, patches);
+  const out = patchSource(src, patches);
+  // every moved element, and every line carried with them, lands d further on, whatever "below" finds after the move
+  if (!anchored(out)) return out;
+  const want = new Map<number, Place>(), sh = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
+  for (const e of elsOf(sc)) {
+    if (!moved.has(e.el.id) && !(e.kind === 'conn' && patches.has(e.el.line))) continue;
+    const p = placeOf(e);
+    want.set(e.el.line, { ...p, x: p.x + dx, y: p.y + dy, a: sh(p.a), b: sh(p.b) });
+  }
+  return settle(out, sc, want);
 }
 
 // A card that fits its rows (Wxauto) keeps doing so when only its width changes; giving it a height pins it.
@@ -214,7 +310,8 @@ export function deleteElements(src: string, sc: Scene, ids: string[]): string {
   }
   const patches = new Map<number, Patch>();
   for (const id of gone) { const e = find(sc, id); if (e) patches.set(e.el.line, () => null); }
-  return patchSource(src, patches);
+  // what was placed from a deleted element keeps its place
+  return keepAll(src, sc, patchSource(src, patches));
 }
 
 export function duplicateElements(src: string, sc: Scene, ids: string[], dx = 24, dy = 24): { src: string; ids: string[] } {
@@ -228,7 +325,9 @@ export function duplicateElements(src: string, sc: Scene, ids: string[], dx = 24
     rename.set(e.el.id, id);
     if (toks[0].v.endsWith(':')) toks[0] = { t: 'word', v: id + ':' }; else toks.unshift({ t: 'word', v: id + ':' });
     const pos = e.kind === 'shape' ? { x: e.el.x, y: e.el.y } : { x: e.el.ax, y: e.el.ay };
-    const line = fmtStmt(setAt(toks, pos.x + dx, pos.y + dy));
+    // at the end of the file, bottom= would follow the whole page: a copy keeps the height it has
+    const own = e.kind === 'shape' && toks.some((k) => k.t === 'prop' && k.k === 'bottom') ? setSize(setProp(toks, 'bottom', null), e.el.w, e.el.h) : toks;
+    const line = fmtStmt(setAt(own, pos.x + dx, pos.y + dy));
     stmts.push(line); newIds.push(id); cur = appendStatements(cur, [line]);
   }
   for (const e of els.filter((x) => x.kind === 'conn')) {
@@ -396,6 +495,9 @@ export function addConn(src: string, a: string, b: string, op: string, style?: s
 }
 
 export function reattach(src: string, c: Conn, which: 'a' | 'b', raw: string): string {
+  // dropped on a free spot, an end placed from what is above keeps its anchor and changes its number
+  const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(raw), e = c[which];
+  if (m && e.kind === 'point' && e.yAnchor) raw = pointText(e, +m[1], +m[2]);
   return patchSource(src, new Map([[c.line, (t) => setProp(setProp(setEnd(t, which, raw), 'via', null), 'lpos', null)]]));
 }
 
@@ -409,7 +511,8 @@ export function reorder(src: string, sc: Scene, ids: string[], where: 'front' | 
     if (line !== undefined) cur = moveStatement(cur, line, where);
     if (!st) break; // anonymous element: its line-based identity is gone after one move
   }
-  return cur;
+  // moving a statement changes what is above what: everything placed from above keeps its place
+  return keepAll(src, sc, cur);
 }
 
 // The stack an element is drawn in: back shapes, lines under the shapes, shapes, lines over them, text.
@@ -447,7 +550,7 @@ export function reorderStep(src: string, sc: Scene, ids: string[], dir: 'forward
       moves.push({ line: e.el.line, anchor: anchor.el.line, where: dir === 'forward' ? 'after' : 'before' });
     }
   }
-  return moves.length ? moveStatementsPast(src, moves) : src;
+  return moves.length ? keepAll(src, sc, moveStatementsPast(src, moves)) : src;
 }
 
 export type Layering = 'front' | 'forward' | 'backward' | 'back';
@@ -457,15 +560,19 @@ export function align(src: string, sc: Scene, ids: string[], mode: AlignMode): s
   const els = ids.map((id) => find(sc, id)).filter((e): e is El => !!e && e.kind !== 'conn');
   if (els.length < 2) return src;
   const u = unionBox(els.map(boxOf));
-  let cur = src, scene = sc;
+  let cur = src;
+  const want = new Map<number, Place>();
   for (const e of els) {
     const b = boxOf(e);
     let dx = 0, dy = 0;
     if (mode === 'left') dx = u.x - b.x; else if (mode === 'right') dx = u.x + u.w - (b.x + b.w); else if (mode === 'hcenter') dx = u.x + u.w / 2 - (b.x + b.w / 2);
     else if (mode === 'top') dy = u.y - b.y; else if (mode === 'bottom') dy = u.y + u.h - (b.y + b.h); else dy = u.y + u.h / 2 - (b.y + b.h / 2);
-    cur = moveElements(cur, scene, [e.el.id], Math.round(dx), Math.round(dy));
+    cur = moveElements(cur, sc, [e.el.id], Math.round(dx), Math.round(dy));
+    const p = placeOf(e);
+    want.set(e.el.line, { ...p, x: p.x + Math.round(dx), y: p.y + Math.round(dy) });
   }
-  return cur;
+  // each was moved against the scene before any moved: one placed from another lands where it should only now
+  return anchored(cur) ? settle(cur, sc, want) : cur;
 }
 
 // Point the diagram at a look: a bundled name (`look sketch`), a path, or null for the built-in look,
@@ -644,7 +751,7 @@ export function setTextAlign(src: string, sc: Scene, ids: string[], align: 'left
     patches.set(t.line, (k) => {
       const out = setProp(k, 'align', v);
       if (t.lines) return out;
-      return setProp(setProp(setAt(out, Math.round(b.x), Math.round(b.y), t.yBase), 'anchor', null), 'width', String(Math.ceil(b.w)));
+      return setProp(setProp(setAt(out, Math.round(b.x), t.yBase === undefined ? Math.round(b.y) : b.y, t.yBase), 'anchor', null), 'width', String(Math.ceil(b.w)));
     });
   }
   return patchSource(src, patches);
@@ -657,7 +764,7 @@ export function widenText(src: string, t: TextEl, handle: 'e' | 'w', q: Pt): str
   const fs = Number(t.p.size) || 12;
   const w = Math.max(fs, Math.round(handle === 'e' ? q.x - 4 - t.x : t.x + t.w - (q.x + 4)));
   const x = handle === 'e' ? t.x : t.x + t.w - w;
-  return patchSource(src, new Map([[t.line, (tk: Tok[]) => setProp(setAt(tk, Math.round(x), Math.round(t.ay), t.yBase), 'width', String(w))]]));
+  return patchSource(src, new Map([[t.line, (tk: Tok[]) => setProp(setAt(tk, Math.round(x), t.yBase === undefined ? Math.round(t.ay) : t.ay, t.yBase), 'width', String(w))]]));
 }
 
 // A free text scaled by one of its handles dragged to `q`: the text grows or shrinks with its box, its size= and

@@ -16,7 +16,7 @@ text "**Fig. 1** Three boxes, placed from the paragraph above them" at 80,below+
 one_dot1: text "•" at 80,below+12 style=prose color=muted
 text "a list item beside its marker, placed from the marker's top" at 100,one_dot1.top style=prose width=500
 one_dot2: text "•" at 80,below+6 style=prose color=muted
-text "a second one, a little closer" at 100,one_dot2.top-2 style=prose width=500
+text "a second one, a little closer" at 100,one_dot2.top style=prose width=500
 one_sheet: sheet at 40,one.top-40 720xauto bottom=below+40
 
 two: text "02" at 80,below+64 style=eyebrow color=accent
@@ -27,7 +27,7 @@ text "What it does" at 220,row1.top style=eyebrow width=340
 row2: text "Scene" at 80,below+22 style=h4 width=120
 text "Works out where every box, line and label goes, and is measured by the checker as it is drawn." at 220,row2.top style=prose size=11 width=200
 80,below+10 -- 720,below+10 style=rule
-side: zone "Beside" at 600,row2.top-4 120x60
+side: zone "Beside" at 600,row2.top-2 120x60
 note: text "Under the zone" at 600,side.bottom+16 style=small
 panel: rect at 600,row1.top-8 140x40 bottom=side.top-8 fill=none stroke=muted
 two_sheet: sheet at 40,two.top-40 720xauto bottom=row2.bottom+40

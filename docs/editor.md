@@ -22,6 +22,13 @@ numbered item or a bullet (`list=num`, `list=dot`). **Fit rows** gives the card 
 edge keeps it fitted, and its long rows wrap to the new width; making it taller or shorter, by its top, bottom or a
 corner, fixes its height. Changing one row in the panel keeps the other rows' properties in the order they were written.
 
+A position placed from what is above it (`at 80,below+24`, `at 316,intro.bottom+28`, `bottom=below+40`, a line
+point `80,below+10`) stays that way when you move, resize, align or rotate the element: only its number changes,
+and an element moved together with what it follows keeps its gap. When an edit would make one land somewhere
+else, because what it followed is deleted or moved after it in the file (Delete, Bring to front, Send to back),
+the editor writes its number again, or a plain position when it follows nothing, so the rest of the page stays
+where it was. A copy (duplicate or paste) is written at plain numbers, and a sheet's copy keeps its height.
+
 A table shows its name, the text in its header, in the panel's **Name** field, above its rows; Shift+Enter starts a
 second header line, as in `"«interface»\nPaymentMethod"`. Double-clicking the header edits the same name on the canvas.
 
