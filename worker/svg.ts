@@ -77,7 +77,9 @@ function svgResponse(svg: string, failed = false): Response {
 
 // owner/repo/ref/path…/name.fdraw, as raw.githubusercontent.com takes it (a ref with slashes works there too)
 async function fromGitHub(rest: string, deps: Deps): Promise<Source> {
-  const parts = rest.split('/');
+  // the address arrives percent-encoded (a space as %20); each part is decoded here and encoded once below
+  let parts: string[];
+  try { parts = rest.split('/').map(decodeURIComponent); } catch { throw new Problem('the address has a broken %-escape'); }
   const [owner, repo] = parts;
   if (parts.length < 4 || !NAME.test(owner) || !NAME.test(repo)) throw new Problem('the address is /gh/<owner>/<repo>/<branch>/<path to the .fdraw file>');
   if (parts.some((p) => p === '' || p === '.' || p === '..')) throw new Problem('the path has an empty, "." or ".." part');

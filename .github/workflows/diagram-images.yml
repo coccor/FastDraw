@@ -1,0 +1,63 @@
+name: diagram images
+
+# A pull request that changes a .fdraw file gets one comment with each changed diagram drawn before and
+# after, as fastdraw.dev /gh/ images (tools/diagram-images.ts writes it). A later push updates the same
+# comment. This is a probe (docs/BACKLOG.md): it runs here only, before any Action for other repositories.
+
+on:
+  pull_request:
+    paths: ['**.fdraw', 'tools/diagram-images.ts', '.github/workflows/diagram-images.yml']
+
+concurrency:
+  group: diagram-images-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    # A pull request from a fork gets a read-only token here, so it cannot comment. The probe asks whether
+    # the owner looks at the images on their own pull requests, which come from branches in this repository.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # the branch's own commit, not the merge with the base, which does not exist while the two conflict
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: tools
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_TIP: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # "before" is where the branch left the base, so changes merged to the base since are not shown as this PR's
+          BASE_SHA=$(gh api "repos/$REPO/compare/$BASE_TIP...$HEAD_SHA" --jq .merge_base_commit.sha)
+          export BASE_SHA
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | {filename, status, previous_filename}' > "$RUNNER_TEMP/files.ndjson"
+          node tools/diagram-images.ts "$RUNNER_TEMP/files.ndjson" > "$RUNNER_TEMP/body.md"
+          existing=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- fastdraw-diagram-images -->"))) | .id' | sed -n 1p)
+          if [ ! -s "$RUNNER_TEMP/body.md" ]; then
+            # no diagram changed (any more): a comment left from an earlier push goes, so it shows nothing stale
+            if [ -n "$existing" ]; then gh api -X DELETE "repos/$REPO/issues/comments/$existing"; fi
+            exit 0
+          fi
+          jq -n --rawfile body "$RUNNER_TEMP/body.md" '{body: $body}' > "$RUNNER_TEMP/body.json"
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" --input "$RUNNER_TEMP/body.json" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" --input "$RUNNER_TEMP/body.json" > /dev/null
+          fi

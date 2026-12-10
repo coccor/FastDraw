@@ -85,6 +85,18 @@ test('a look outside the repository, or not a .look file, is not read', async ()
   }
 });
 
+test('a path with a space or other escaped character is read once-encoded from GitHub', async () => {
+  const seen: string[] = [];
+  const r = await get('/gh/acme/app/main/my%20docs/arch%23v2.fdraw', deps({ [RAW + 'my%20docs/arch%23v2.fdraw']: example }, seen));
+  assert.deepEqual(seen, [RAW + 'my%20docs/arch%23v2.fdraw']);
+  assert.doesNotMatch(await text(r), /could not draw/);
+  assert.match(await text(await get('/gh/acme/app/main/a%E0%A4%A.fdraw', deps({}))), /broken %-escape/);
+  // an escaped slash stays inside its part, so it cannot climb out of the repository
+  const climbed: string[] = [];
+  await get('/gh/acme/app/main/a%2F..%2F..%2Fx.fdraw', deps({}, climbed));
+  assert.deepEqual(climbed, [RAW + 'a%2F..%2F..%2Fx.fdraw']);
+});
+
 test('bad addresses, missing files and diagram errors answer with an image that says so', async () => {
   const d = deps({ [RAW + 'bad.fdraw']: 'a: node "A"\na -> nowhere' });
   for (const [path, says] of [

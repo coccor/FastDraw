@@ -8,7 +8,7 @@ Decided work in order, then work set aside. Remove an item when it ships. Triage
 
 **Why:** Reviewers of a `.fdraw` change read coordinates. A probe shows whether pictures get looked at before an Action is built.
 
-**What:** A workflow posts `/gh/*` image links for base and head. Public repositories only.
+**What:** `.github/workflows/diagram-images.yml` comments base and head `/gh/*` images. Branches here only.
 
 **Acceptance criteria:**
 - A PR here that changes a `.fdraw` gets one comment with both images

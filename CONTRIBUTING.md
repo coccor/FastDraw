@@ -24,6 +24,11 @@ python3 tools/check_budgets.py  # AGENTS.md and the docs it routes to, within th
 
 Pull requests need the CI checks to pass before they merge. A change in behaviour comes with a test.
 
+A pull request that changes a `.fdraw` file gets a comment with each changed diagram drawn before and after,
+from fastdraw.dev's `/gh/` images (`.github/workflows/diagram-images.yml`, written by `tools/diagram-images.ts`).
+The images are drawn by the renderer live on fastdraw.dev, not the one in the pull request. Pull requests from
+forks get no comment.
+
 ### The Rust renderer
 
 `crates/fastdraw-render` is a Rust port of the renderer that must draw exactly what the TypeScript draws. A
