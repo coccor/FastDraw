@@ -14,7 +14,8 @@ A diagram's numbers are points (pt). At 100% zoom the canvas draws a point 1.25 
 pixel), so a box's 12pt name reads at 20px; an exported SVG shows the diagram at 80% of that. Ctrl+0 goes back to 100%. A newly opened diagram is centred and zoomed to fill the part of
 the window the toolbar, the panels and the bars along the bottom leave free (up to 160%); the Fit button beside
 the zoom, or Shift+1, does the same at any time. The Fit to width button beside it, or Shift+2, fills the free width
-instead (up to 160%), for a tall page read from top to bottom; what is in the middle of the window stays there. The style panel opens over the
+instead (up to 160%), for a tall page read from top to bottom; what is in the middle of the window stays there. Narrower than 480px, the
+zoom percentage is not shown, so these buttons and the theme button stay clear of the problems badge. The style panel opens over the
 left of the canvas while something is selected; Escape closes it.
 
 A card (a box with `|` rows) lists its rows in the panel. The button before each row makes it a plain row, a

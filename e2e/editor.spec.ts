@@ -1524,6 +1524,44 @@ test('a reload brings back every open diagram, the active one, and its undo hist
   expect(errors).toEqual([]);
 });
 
+// no button of the bar at the bottom left is under the problems badge or the tab bar
+async function bottomLeftClear(page: import('@playwright/test').Page) {
+  const covers = [page.locator('.problems'), page.locator('.bottomcenter .tabs')];
+  for (const b of await page.locator('.bottomleft button').all()) {
+    if (!(await b.isVisible())) continue;
+    const r = (await b.boundingBox())!;
+    for (const c of covers) {
+      if (!(await c.count())) continue;
+      const o = (await c.boundingBox())!;
+      const clear = r.x + r.width <= o.x || o.x + o.width <= r.x || r.y + r.height <= o.y || o.y + o.height <= r.y;
+      expect(clear, `${await b.getAttribute('aria-label')} under ${await c.getAttribute('class')}`).toBe(true);
+    }
+  }
+}
+
+test('the bottom-left buttons stay clear of the problems badge on a phone and of a full tab bar on a laptop', async ({ page }) => {
+  // twelve boxes on one spot: a badge with a two-digit count
+  const crowded = Array.from({ length: 12 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 60},${40 + i * 20}`).join('\n') + '\n';
+  await page.setViewportSize({ width: 360, height: 800 });
+  await paste(page, crowded);
+  await expect(page.locator('.problems')).toContainText(/\d\d/);
+  await bottomLeftClear(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await bottomLeftClear(page);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(4);
+  await bottomLeftClear(page);
+});
+
+test('Fit to width shows a blank diagram at 100%', async ({ page }) => {
+  await page.goto('/edit/');
+  await page.getByRole('button', { name: /New diagram/ }).click();
+  await page.waitForSelector('svg.canvas');
+  await page.getByRole('button', { name: 'Fit to width', exact: true }).click();
+  await expect(page.locator('.bottomleft .pct')).toHaveText('100%');
+});
+
 test('at phone width every tool and the menu button can be reached, and the page does not scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await paste(page, SMALL);
@@ -1538,11 +1576,7 @@ test('at phone width every tool and the menu button can be reached, and the page
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   // the problems badge leaves the zoom, undo and theme buttons beside it uncovered
-  const badge = (await page.locator('.problems').boundingBox())!;
-  for (const b of await page.locator('.bottomleft button').all()) {
-    const r = (await b.boundingBox())!;
-    expect(r.x + r.width <= badge.x || r.y + r.height <= badge.y).toBe(true);
-  }
+  await bottomLeftClear(page);
   await expect(page.getByRole('button', { name: 'No problems' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();

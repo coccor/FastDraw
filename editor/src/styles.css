@@ -319,9 +319,10 @@ button.primary:hover { background: var(--accent-ink); }
   .exportopts { grid-template-columns: 1fr; gap: 4px; }
   .toolbar .tool { width: 34px; height: 34px; }
   .problems .pword { display: none; }
-  /* the zoom, undo and theme groups stay clear of the problems badge */
+  /* the zoom, undo and theme groups stay clear of the problems badge, a two-digit count included: the zoom
+     readout goes (pinching shows the size, and Fit and Fit to width set it) */
   .bottomleft { left: 8px; gap: 4px; }
-  .bottomleft .pct { min-width: 44px; padding: 0 4px; }
+  .bottomleft .pct { display: none; }
 }
 
 @media (max-width: 900px) {
@@ -358,8 +359,8 @@ button.primary:hover { background: var(--accent-ink); }
 .tpl b { font-weight: 600; font-size: 13px; margin-top: 4px; }
 .tplthumb { width: 100%; height: 120px; display: block; background: #fff; border-radius: 6px; border: 1px solid var(--line); }
 
-/* open diagrams */
-.bottomcenter { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; pointer-events: none; max-width: calc(100% - 660px); }
+/* open diagrams: centred, clear of the bar at the bottom left (it ends about 347px in) */
+.bottomcenter { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; pointer-events: none; max-width: calc(100% - 720px); }
 .bottomcenter > * { pointer-events: auto; }
 .tabs { display: flex; align-items: center; gap: 2px; padding: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 .tab { display: flex; align-items: center; flex: none; border-radius: 7px; }

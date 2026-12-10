@@ -138,8 +138,9 @@ function fitView(sc: Scene, panel = true) {
 }
 // The view that fills the free area's width with the drawing (up to 160%), for a tall page read top to bottom.
 // What is in the middle of the free area stays there; a drawing taller than the area is not let go past its top or
-// bottom edge, and one that fits is centred.
+// bottom edge, and one that fits is centred. A blank canvas is shown at 100%, as fitView shows it.
 function fitWidthView(sc: Scene, v: { x: number; y: number; k: number }, panel = true) {
+  if (!sc.shapes.length && !sc.texts.length && !sc.conns.length) return fitView(sc, panel);
   const a = freeArea(panel);
   const d = { x: sc.x + MARGIN, y: sc.y + MARGIN, w: Math.max(1, sc.w - 2 * MARGIN), h: Math.max(1, sc.h - 2 * MARGIN) };
   const k = Math.min(FIT_MAX, Math.max(ZOOM_MIN, a.w / d.w));
