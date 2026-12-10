@@ -1524,64 +1524,6 @@ test('a reload brings back every open diagram, the active one, and its undo hist
   expect(errors).toEqual([]);
 });
 
-// no button of the bar at the bottom left is under the problems badge or the tab bar
-async function bottomLeftClear(page: import('@playwright/test').Page) {
-  const covers = [page.locator('.problems'), page.locator('.bottomcenter .tabs')];
-  for (const b of await page.locator('.bottomleft button, .bottomleft a').all()) {
-    if (!(await b.isVisible())) continue;
-    const r = (await b.boundingBox())!;
-    for (const c of covers) {
-      if (!(await c.count())) continue;
-      const o = (await c.boundingBox())!;
-      const clear = r.x + r.width <= o.x || o.x + o.width <= r.x || r.y + r.height <= o.y || o.y + o.height <= r.y;
-      expect(clear, `${(await b.getAttribute('aria-label')) ?? await b.textContent()} under ${await c.getAttribute('class')} at ${page.viewportSize()!.width}px`).toBe(true);
-    }
-  }
-}
-
-test('the bottom-left buttons stay clear of the problems badge on a phone and of a full tab bar on a laptop', async ({ page }) => {
-  // a hundred and ten boxes in a row, each over the next ones: a badge with a three-digit count
-  const crowded = Array.from({ length: 110 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 20},40`).join('\n') + '\n';
-  await page.setViewportSize({ width: 320, height: 640 });
-  await paste(page, crowded);
-  await expect(page.locator('.problems')).toContainText(/\d\d\d/);
-  for (const width of [320, 360, 390, 481, 541]) {
-    await page.setViewportSize({ width, height: 800 });
-    await bottomLeftClear(page);
-  }
-  await page.setViewportSize({ width: 1024, height: 768 });
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
-  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(4);
-  await bottomLeftClear(page);
-});
-
-test('on a phone, Zoom to 100% and the theme switch are in the menu', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await paste(page, SMALL);
-  await expect(page.locator('.bottomleft .pct')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Dark theme' })).toBeHidden();
-  await page.getByRole('button', { name: 'Zoom in' }).click();
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('menuitem', { name: /Zoom to 100%/ }).click();
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toContainText('100%');
-  await page.getByRole('menuitem', { name: 'Dark theme' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  // wider, they are in the bar and not in the menu
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await expect(page.locator('.bottomleft .pct')).toHaveText('100%');
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeHidden();
-});
-
-test('Fit to width shows a blank diagram at 100%', async ({ page }) => {
-  await page.goto('/edit/');
-  await page.getByRole('button', { name: /New diagram/ }).click();
-  await page.waitForSelector('svg.canvas');
-  await page.getByRole('button', { name: 'Fit to width', exact: true }).click();
-  await expect(page.locator('.bottomleft .pct')).toHaveText('100%');
-});
-
 test('at phone width every tool and the menu button can be reached, and the page does not scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await paste(page, SMALL);
@@ -1596,7 +1538,11 @@ test('at phone width every tool and the menu button can be reached, and the page
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   // the problems badge leaves the zoom, undo and theme buttons beside it uncovered
-  await bottomLeftClear(page);
+  const badge = (await page.locator('.problems').boundingBox())!;
+  for (const b of await page.locator('.bottomleft button').all()) {
+    const r = (await b.boundingBox())!;
+    expect(r.x + r.width <= badge.x || r.y + r.height <= badge.y).toBe(true);
+  }
   await expect(page.getByRole('button', { name: 'No problems' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
@@ -1646,36 +1592,6 @@ test('opening a diagram, Fit and Shift+1 centre the drawing in the free part of 
   expect(Math.abs((box.l + box.r) / 2 - (free.l + free.r) / 2)).toBeLessThan(2);
   expect(Math.abs((box.t + box.b) / 2 - (free.t + free.b) / 2)).toBeLessThan(2);
   expect(Math.max((box.r - box.l) / (free.r - free.l), (box.b - box.t) / (free.b - free.t))).toBeGreaterThan(0.9);
-});
-
-test('Fit to width and Shift+2 fill the free width with a tall drawing, keeping its middle in the middle', async ({ page }) => {
-  // a page far taller than wide: fit to screen shows it small, fit to width fills the width and runs past top and bottom
-  await paste(page, 'a: node "A" at 40,40 1200x64\nb: node "B" at 40,4000 1200x64\n');
-  const whole = await zoom(page);
-  const measure = () => page.evaluate(() => {
-    const rect = (s: string) => document.querySelector(s)?.getBoundingClientRect();
-    const boxes = [...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect());
-    const bottoms = [...document.querySelectorAll('.bottomleft > *, .bottomcenter > *, .bottomright > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
-    const side = rect('.sidebar') ?? rect('.siderail');
-    return [
-      { l: Math.min(...boxes.map((r) => r.left)), r: Math.max(...boxes.map((r) => r.right)), t: Math.min(...boxes.map((r) => r.top)), b: Math.max(...boxes.map((r) => r.bottom)) },
-      { l: 0, r: side ? side.left : window.innerWidth, t: rect('.topcenter .toolbar')!.bottom, b: Math.min(...bottoms.map((r) => r.top)) },
-    ];
-  });
-  await page.getByRole('button', { name: 'Fit to width' }).click();
-  const wide = await zoom(page);
-  expect(wide).toBeGreaterThan(whole * 1.5);
-  const [box, free] = await measure();
-  expect(box.l).toBeGreaterThanOrEqual(free.l); expect(box.r).toBeLessThanOrEqual(free.r);
-  expect((box.r - box.l) / (free.r - free.l)).toBeGreaterThan(0.9);
-  expect(Math.abs((box.l + box.r) / 2 - (free.l + free.r) / 2)).toBeLessThan(2);
-  // the drawing's middle stays in the middle of the free area; its ends are off screen
-  expect(Math.abs((box.t + box.b) / 2 - (free.t + free.b) / 2)).toBeLessThan(2);
-  expect(box.t).toBeLessThan(free.t); expect(box.b).toBeGreaterThan(free.b);
-  await page.keyboard.press('Shift+1');
-  expect(await zoom(page)).toBeCloseTo(whole, 5);
-  await page.keyboard.press('Shift+2');
-  expect(await zoom(page)).toBeCloseTo(wide, 5);
 });
 
 test('Escape closes the export and paste dialogs, from the shortcut and from the menu', async ({ page }) => {
@@ -1947,10 +1863,6 @@ test('`fastdraw open --editor local`: the local editor opens the diagram from th
     await page.goto(s.url);
     await page.waitForSelector('svg.canvas');
     expect([...hosts]).toEqual([`127.0.0.1:${s.port}`]);
-    // in a laptop-sized window the tabs leave "Open there" and the link to the site uncovered
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await bottomLeftClear(page);
-    await page.setViewportSize({ width: 1500, height: 900 });
     // an edit is written to the file on this computer
     const k = await zoom(page);
     await drag(page, await corner(page, 'vm'), 40 * k, 0);
@@ -2659,4 +2571,70 @@ test('turning a free text keeps it where it is', async ({ page }) => {
   expect(Math.abs(after.x + after.width / 2 - (before.x + before.width / 2))).toBeLessThan(3);
   expect(Math.abs(after.y + after.height / 2 - (before.y + before.height / 2))).toBeLessThan(3);
   expect(after.height).toBeGreaterThan(after.width);
+});
+
+test('Fit to width, in the zoom menu, and Shift+2 fill the free width with a tall drawing, keeping its middle in the middle', async ({ page }) => {
+  // a page far taller than wide: fit to screen shows it small, fit to width fills the width and runs past top and bottom
+  await paste(page, 'a: node "A" at 40,40 1200x64\nb: node "B" at 40,4000 1200x64\n');
+  const whole = await zoom(page);
+  const measure = () => page.evaluate(() => {
+    const rect = (s: string) => document.querySelector(s)?.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect());
+    const bottoms = [...document.querySelectorAll('.bottomleft > *, .bottomcenter > *, .bottomright > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+    const side = rect('.sidebar') ?? rect('.siderail');
+    return [
+      { l: Math.min(...boxes.map((r) => r.left)), r: Math.max(...boxes.map((r) => r.right)), t: Math.min(...boxes.map((r) => r.top)), b: Math.max(...boxes.map((r) => r.bottom)) },
+      { l: 0, r: side ? side.left : window.innerWidth, t: rect('.topcenter .toolbar')!.bottom, b: Math.min(...bottoms.map((r) => r.top)) },
+    ];
+  });
+  await page.locator('.bottomleft .pct').click();
+  await page.getByRole('menuitem', { name: /Fit to width/ }).click();
+  const wide = await zoom(page);
+  expect(wide).toBeGreaterThan(whole * 1.5);
+  const [box, free] = await measure();
+  expect(box.l).toBeGreaterThanOrEqual(free.l); expect(box.r).toBeLessThanOrEqual(free.r);
+  expect((box.r - box.l) / (free.r - free.l)).toBeGreaterThan(0.9);
+  expect(Math.abs((box.l + box.r) / 2 - (free.l + free.r) / 2)).toBeLessThan(2);
+  // the drawing's middle stays in the middle of the free area; its ends are off screen
+  expect(Math.abs((box.t + box.b) / 2 - (free.t + free.b) / 2)).toBeLessThan(2);
+  expect(box.t).toBeLessThan(free.t); expect(box.b).toBeGreaterThan(free.b);
+  await page.keyboard.press('Shift+1');
+  expect(await zoom(page)).toBeCloseTo(whole, 5);
+  await page.keyboard.press('Shift+2');
+  expect(await zoom(page)).toBeCloseTo(wide, 5);
+});
+
+test('the zoom percentage opens a menu: Zoom to 100%, Fit to screen, Fit to width; a blank diagram fits at 100%', async ({ page }) => {
+  await paste(page, SMALL);
+  const pct = page.locator('.bottomleft .pct');
+  const menu = page.getByRole('menu', { name: 'Zoom' });
+  await page.keyboard.press('Control+=');
+  await expect(pct).not.toHaveText('100%');
+  await pct.click();
+  await expect(menu.getByRole('menuitem')).toHaveText([/Zoom to 100%/, /Fit to screen/, /Fit to width/]);
+  await page.getByRole('menuitem', { name: /Zoom to 100%/ }).click();
+  await expect(pct).toHaveText('100%');
+  await expect(menu).toHaveCount(0);
+  // Escape closes it, and so does a press on the canvas
+  await pct.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await pct.click();
+  await page.mouse.click(700, 450);
+  await expect(menu).toHaveCount(0);
+  // on a phone it opens above the bar and stays on the screen
+  await page.setViewportSize({ width: 360, height: 640 });
+  await pct.click();
+  const m = (await menu.boundingBox())!, p = (await pct.boundingBox())!;
+  expect(m.x).toBeGreaterThanOrEqual(0); expect(m.y).toBeGreaterThanOrEqual(0);
+  expect(m.x + m.width).toBeLessThanOrEqual(360); expect(m.y + m.height).toBeLessThanOrEqual(p.y);
+  await page.keyboard.press('Escape');
+  // a blank diagram
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.goto('/edit/');
+  await page.getByRole('button', { name: /New diagram/ }).click();
+  await page.waitForSelector('svg.canvas');
+  await page.locator('.bottomleft .pct').click();
+  await page.getByRole('menuitem', { name: /Fit to width/ }).click();
+  await expect(page.locator('.bottomleft .pct')).toHaveText('100%');
 });

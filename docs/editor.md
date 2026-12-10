@@ -13,10 +13,10 @@ memory and download the result. Nothing is uploaded; there is no server.
 A diagram's numbers are points (pt). At 100% zoom the canvas draws a point 1.25 times its size (5/3 of a CSS
 pixel), so a box's 12pt name reads at 20px; an exported SVG shows the diagram at 80% of that. Ctrl+0 goes back to 100%. A newly opened diagram is centred and zoomed to fill the part of
 the window the toolbar, the panels and the bars along the bottom leave free (up to 160%); the Fit button beside
-the zoom, or Shift+1, does the same at any time. The Fit to width button beside it, or Shift+2, fills the free width
-instead (up to 160%), for a tall page read from top to bottom; when the drawing is taller than the window, what is in its middle stays
-there. At 540px wide and narrower, the zoom percentage (which resets the zoom) and the theme button move into the
-menu, as **Zoom to 100%** and **Dark theme**, so the buttons left at the bottom stay clear of the problems badge. The style panel opens over the
+the zoom, or Shift+1, does the same at any time. Clicking the zoom percentage opens a menu with **Zoom to 100%**,
+**Fit to screen** and **Fit to width** (Shift+2). Fit to width fills the free width with the drawing (up to 160%),
+for a tall page read from top to bottom; when the drawing is taller than the window, what is in its middle stays
+there. The style panel opens over the
 left of the canvas while something is selected; Escape closes it.
 
 A card (a box with `|` rows) lists its rows in the panel. The button before each row makes it a plain row, a
