@@ -4,14 +4,6 @@ Decided work in order, then work set aside. Remove an item when it ships. Triage
 
 ## Open
 
-### Rename a table from the panel
-
-**Why:** The panel shows every element's name except a table's, which only a double-click on its header reaches.
-
-**Acceptance criteria:**
-- With one table selected, the panel shows its name in a field; a change is one small text edit
-- Other panels are unchanged
-
 ### Before and after images on a PR that changes a diagram (probe)
 
 **Why:** Reviewers of a `.fdraw` change read coordinates. A probe shows whether pictures get looked at before an Action is built.

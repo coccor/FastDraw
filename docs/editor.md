@@ -22,6 +22,9 @@ numbered item or a bullet (`list=num`, `list=dot`). **Fit rows** gives the card 
 edge keeps it fitted, and its long rows wrap to the new width; making it taller or shorter, by its top, bottom or a
 corner, fixes its height. Changing one row in the panel keeps the other rows' properties in the order they were written.
 
+A table shows its name, the text in its header, in the panel's **Name** field, above its rows; Shift+Enter starts a
+second header line, as in `"«interface»\nPaymentMethod"`. Double-clicking the header edits the same name on the canvas.
+
 `fastdraw open diagram.fdraw` is the one-step way in, in any browser: it shares that diagram, and only
 the files it needs (the look file it names, that look's dark look, and their fonts and icons), with the
 editor from a small server on `127.0.0.1` (a random link, answered only for this computer's own name).

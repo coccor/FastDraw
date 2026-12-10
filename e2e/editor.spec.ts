@@ -669,6 +669,50 @@ test('a table cell is edited in place by a double-click; the header still edits 
   expect(errors).toEqual([]);
 });
 
+test('the panel shows a selected table\'s name in a field, and a change rewrites only the name', async ({ page }) => {
+  const errors = noPageErrors(page);
+  // without the canvas line, which any edit drops (an old page size), so the whole file can be compared
+  await paste(page, ER.replace(/^canvas .*\n/, ''));
+  await page.mouse.click(...Object.values(await corner(page, 'users')) as [number, number]);
+  const name = page.locator('.panel').getByLabel('Table name', { exact: true });
+  await expect(name).toHaveValue('users');
+  const before = await source(page);
+  await name.fill('accounts');
+  await name.press('Enter');
+  // one small text edit: the table's line, its rows and the arrow on its row are as they were
+  expect(await source(page)).toBe(before.replace('users: table "users"', 'users: table "accounts"'));
+  await expect(page.locator('svg.canvas text', { hasText: /^accounts$/ })).toHaveCount(1);
+  // a two-line header: Shift+Enter starts the second line
+  await name.fill('«entity»');
+  await name.press('Shift+Enter');
+  await name.pressSequentially('accounts');
+  await name.press('Enter');
+  expect(lineOf(await source(page), 'users')).toBe('users: table "«entity»\\naccounts" at 40,80');
+  await expect(page.locator('.problems')).toHaveText('No problems');
+  // two tables selected: no name field
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...Object.values(await corner(page, 'users')) as [number, number]);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...Object.values(await corner(page, 'orders')) as [number, number]);
+  await page.keyboard.up('Shift');
+  await expect(page.locator('.panel')).toBeVisible();
+  await expect(page.getByLabel('Table name', { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a card and a plain box show no table name field', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, 'c: node "Steps" at 200,120 240xauto\n  | "one"\nb: node "Box" at 560,120\n');
+  for (const id of ['c', 'b']) {
+    await page.keyboard.press('Escape');
+    await page.mouse.click(...Object.values(await corner(page, id)) as [number, number]);
+    await expect(page.locator('.panel')).toBeVisible();
+    await expect(page.getByLabel('Table name', { exact: true })).toHaveCount(0);
+  }
+  await expect(page.locator('.panel').getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Box');
+  expect(errors).toEqual([]);
+});
+
 test('a card row is edited in place by a double-click: its text, its value, and the row keeps its style and id', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, 'c: node at 200,120 240x80 kicker="ValidationJob"\n  | style=code "usp_Request_Reject"\n  | rej "Rejected" "terminal"\nx: node "X" at 560,120\nc.rej -> x\n');

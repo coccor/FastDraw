@@ -514,6 +514,8 @@ export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: stri
   const hasIcon = same && kind === 'shape' && !stroke && !first.el.legend && !first.el.rows;
   const legend = els.length === 1 && first.kind === 'shape' ? first.el.legend : undefined;
   const rows = els.length === 1 && first.kind === 'shape' ? first.el.rows : undefined;
+  // a table's name is its header; boxText leaves out every box with rows, so a table gets its own field
+  const table = els.length === 1 && first.kind === 'shape' && first.el.shape === 'table';
   const opacity = Math.round(Math.min(1, Math.max(0, Number(p.opacity ?? 1) || 0)) * 100);
   const turnable = els.every((e) => e!.kind !== 'conn');
 
@@ -521,8 +523,9 @@ export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: stri
     <aside className="panel" onPointerDown={(e) => e.stopPropagation()}>
       {same && <StylePicker sc={sc} styles={styles} current={first.el.style} onPick={act.setStyle} />}
 
-      {(boxText || hasIcon || legend || rows) && (
+      {(boxText || hasIcon || legend || rows || table) && (
         <Group title="Content">
+          {table && <Row label="Name" top><TextField bare label="Table name" placeholder="Table name" value={first.el.text ?? ''} onCommit={act.setText} multiline /></Row>}
           {boxText && (
             <>
               <Row label={caption ? 'Title' : 'Text'} top><TextField bare label={caption ? 'Title' : 'Text'} value={first.el.text ?? ''} onCommit={act.setText} multiline /></Row>
