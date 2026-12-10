@@ -340,8 +340,6 @@ export function App() {
   // not when it was handled; a slow redraw after the first press would otherwise push the second past the limit
   const lastClick = useRef<{ id: string; t: number }>({ id: '', t: 0 });
   const pendingEdit = useRef<{ id: string; p: Pt } | null>(null);
-  // where the press that holds the canvas began, and whether the pointer has since gone 3px from it
-  const press = useRef<{ x: number; y: number; far: boolean } | null>(null);
   srcRef.current = src;
   // read by the browser tests
   useEffect(() => { (window as unknown as { __fastdraw: unknown }).__fastdraw = { source: () => srcRef.current }; }, []);
@@ -1065,7 +1063,6 @@ export function App() {
     const p = world(e);
     const t = e.target as Element;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    press.current = { x: e.clientX, y: e.clientY, far: false };
     if (e.button === 1 || space.current || (tool === 'hand' && e.button === 0)) { drag.current = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; return; }
     if (e.button !== 0) return;
     if (tool === 'arrow' || tool === 'line' || tool.startsWith('conn:')) {
@@ -1169,10 +1166,6 @@ export function App() {
   };
 
   const onMove = (e: React.PointerEvent) => {
-    // a press whose pointer travels was no click, though it comes back: a press straight after it starts another drag,
-    // not an edit. By distance, as a pen or a finger moves a pixel on any tap
-    const pr = press.current;
-    if (pr && !pr.far && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) >= 3) { pr.far = true; lastClick.current = { id: '', t: 0 }; }
     const d = drag.current;
     if (!d) {
       const id = tool === 'select' ? (e.target as Element).closest?.('[data-id]')?.getAttribute('data-id') ?? null : null;
@@ -1280,7 +1273,6 @@ export function App() {
     if (d.type === 'seg' || d.type === 'label') {
       const e0 = ops.find(d.scene, d.id);
       if (e0?.kind !== 'conn') return;
-      if (d.type === 'label' && !pr?.far) return; // a tap that slips a pixel does not pin the label
       setDraft(d.type === 'seg' ? (d.index < 0 ? ops.setBend(d.base, e0.el, p) : ops.dragSegment(d.base, d.scene, e0.el, d.index, p)) : ops.setLabelPos(d.base, e0.el, { x: p.x + d.dx, y: p.y + d.dy }));
       return;
     }
@@ -1299,25 +1291,14 @@ export function App() {
     if (d.type === 'conn') setGhost({ kind: 'line', a: d.start, b: p });
   };
 
-  // the capture ends without a release when the system cancels the press (an edge swipe, palm rejection): what the
-  // press started ends with it, so the next release does not finish it on another element
-  const onLost = () => {
-    if (!drag.current && !pendingEdit.current) return; // a release came first and finished it
-    press.current = null; drag.current = null; pendingEdit.current = null; lastClick.current = { id: '', t: 0 };
-    setDraft(null); setGhost(null); setGuides({}); setInk(null);
-  };
   const onUp = (e: React.PointerEvent) => {
-    press.current = null;
     const d = drag.current;
     drag.current = null;
     setGhost(null); setGuides({}); setInk(null);
     if (pendingEdit.current) { const { id, p } = pendingEdit.current; pendingEdit.current = null; startEdit(id, p); return; }
     if (!d || src === null) return;
     const p = world(e);
-    if (d.type === 'move' || d.type === 'resize' || d.type === 'rotate' || d.type === 'end' || d.type === 'seg' || d.type === 'label' || d.type === 'vertex') {
-      if (draft !== null) commit(draft); else setDraft(null);
-      return;
-    }
+    if (d.type === 'move' || d.type === 'resize' || d.type === 'rotate' || d.type === 'end' || d.type === 'seg' || d.type === 'label' || d.type === 'vertex') { if (draft !== null) commit(draft); else setDraft(null); return; }
     if (d.type === 'marquee') {
       const box = { x: Math.min(d.start.x, p.x), y: Math.min(d.start.y, p.y), w: Math.abs(p.x - d.start.x), h: Math.abs(p.y - d.start.y) };
       if (box.w < 3 && box.h < 3) {
@@ -1632,7 +1613,7 @@ export function App() {
 
   return (
     <div className="app" onPointerDown={closePopups}>
-      <svg ref={svgRef} className="canvas" style={{ cursor, background: col(shown.look, shown.look.canvas.paper ?? 'paper') }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onLostPointerCapture={onLost}
+      <svg ref={svgRef} className="canvas" style={{ cursor, background: col(shown.look, shown.look.canvas.paper ?? 'paper') }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
         onPointerLeave={() => setHover(null)} onContextMenu={onContext}>
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
           <PageLayers sc={shown} view={view} />

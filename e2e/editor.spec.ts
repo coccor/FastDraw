@@ -55,40 +55,24 @@ test('double-click edits the text of a box and of an arrow label', async ({ page
 });
 
 // Pointer events made in the page in the order given (`made`: busy milliseconds before making one), so each carries
-// the time it was made at, then dispatched in `order` (`waits`: busy milliseconds before dispatching one, as a page
-// busy redrawing holds it; `after`: milliseconds the page is left free first, so it redraws). `dx` moves the pointer.
-type Ptr = { type: 'pointerdown' | 'pointermove' | 'pointerup'; detail?: number; dx?: number; made?: number; after?: number };
+// the time it was made at, then dispatched in `order` (`waits`: busy milliseconds before dispatching one). The page
+// is kept busy rather than waited on, as a slow redraw keeps it.
+type Ptr = { type: 'pointerdown' | 'pointerup'; detail?: number; made?: number };
 async function pointers(page: import('@playwright/test').Page, p: { x: number; y: number }, evs: Ptr[], order?: number[], waits: Record<number, number> = {}) {
   await page.mouse.move(p.x, p.y);
-  await page.evaluate(async ({ x, y, evs, order, waits }) => {
+  await page.evaluate(({ x, y, evs, order, waits }) => {
     const target = document.elementFromPoint(x, y)!;
     const busy = (ms: number) => { const end = performance.now() + ms; while (performance.now() < end); };
-    let down = false;
     const made = evs.map((e) => {
       busy(e.made ?? 0);
-      if (e.type !== 'pointermove') down = e.type === 'pointerdown';
-      return new PointerEvent(e.type, { bubbles: true, cancelable: true, composed: true, clientX: x + (e.dx ?? 0), clientY: y, button: e.type === 'pointermove' ? -1 : 0, buttons: down ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, detail: e.detail ?? 1 });
+      return new PointerEvent(e.type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons: e.type === 'pointerdown' ? 1 : 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, detail: e.detail ?? 1 });
     });
-    for (const i of order ?? made.map((_, k) => k)) {
-      if (evs[i].after) await new Promise((r) => setTimeout(r, evs[i].after));
-      busy(waits[i] ?? 0);
-      target.dispatchEvent(made[i]);
-    }
+    for (const i of order ?? made.map((_, k) => k)) { busy(waits[i] ?? 0); target.dispatchEvent(made[i]); }
   }, { ...p, evs, order, waits });
-}
-// Real taps, through the browser's own input in one session, so they follow each other in milliseconds: `cancel`
-// marks a tap the system cancels instead of lifting
-async function taps(page: import('@playwright/test').Page, list: { x: number; y: number; cancel?: boolean }[]) {
-  const cdp = await page.context().newCDPSession(page);
-  for (const t of list) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: t.x, y: t.y }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: t.cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] });
-  }
-  await cdp.detach();
 }
 const CLICK2: Ptr[] = [{ type: 'pointerdown' }, { type: 'pointerup' }, { type: 'pointerdown', detail: 2 }, { type: 'pointerup', detail: 2 }];
 
-test('a double-click is timed by its presses: one handled late counts, on a box, a line label and a zone; presses far apart or out of order do not; a tap that slips a pixel still counts', async ({ page }) => {
+test('a double-click is timed by its presses: one handled late counts, on a box, a line label and a zone; presses far apart or out of order do not', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, 'edge: zone "Edge" at 40,40 760x340\na: node "Alpha" at 120,120\nb: node "Beta" at 520,120\nr: a -> b "writes"\n');
   await clearOfPanel(page);
@@ -121,61 +105,6 @@ test('a double-click is timed by its presses: one handled late counts, on a box,
   // a second press stamped before the first (a time from another clock) is no double-click
   await pointers(page, await corner(page, 'a'), [CLICK2[2], { ...CLICK2[0], made: 50 }, CLICK2[1], CLICK2[3]], [1, 2, 0, 3]);
   await none();
-  await reset();
-  // a pen or a finger moves a pixel on a tap: a double-tap on a label still counts
-  await page.mouse.click(mid.x + mid.width / 2, mid.y + mid.height / 2);
-  await page.waitForTimeout(500);
-  await pointers(page, { x: label.x + label.width / 2, y: label.y + label.height / 2 }, [{ type: 'pointerdown' }, { type: 'pointermove', dx: 1, after: 30 }, { type: 'pointerup', dx: 1, after: 30 }, { type: 'pointerdown', detail: 2, dx: 1, after: 30 }, { type: 'pointerup', detail: 2, dx: 1, after: 30 }]);
-  await expect(field).toHaveValue('writes');
-  expect(lineOf(await source(page), 'r')).not.toContain('lpos');
-  expect(errors).toEqual([]);
-});
-
-test('a tap the system cancels leaves nothing armed: no edit opens on the next release, nor on the next click', async ({ page }) => {
-  const errors = noPageErrors(page);
-  await paste(page, 'a: node "Alpha" at 120,120\nb: node "Beta" at 520,120\n');
-  await clearOfPanel(page);
-  const field = page.locator('.textedit');
-  const b = await corner(page, 'b'), a = await corner(page, 'a');
-  // a double-tap on Alpha whose second tap the system cancels, then a drag of Beta: Beta moves, no edit opens
-  await taps(page, [a, { ...a, cancel: true }]);
-  const x0 = Number(/at (\d+),/.exec(lineOf(await source(page), 'b'))![1]);
-  await drag(page, { x: b.x + 10, y: b.y + 10 }, 60, 0);
-  await page.waitForTimeout(300);
-  await expect(field).toHaveCount(0);
-  expect(Number(/at (\d+),/.exec(lineOf(await source(page), 'b'))![1])).toBeGreaterThan(x0 + 10);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(500);
-  // a cancelled tap on Alpha, then one click on it straight after: a first click, no edit
-  await taps(page, [{ ...a, cancel: true }]);
-  await page.mouse.click(a.x, a.y);
-  await page.waitForTimeout(300);
-  await expect(field).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
-
-test('a press straight after a drag starts another drag, not an edit', async ({ page }) => {
-  const errors = noPageErrors(page);
-  await paste(page, SMALL);
-  await clearOfPanel(page);
-  const x0 = Number(/at (\d+),/.exec(lineOf(await source(page), 'db'))![1]);
-  // pressed inside the box, clear of its text and of the resize handles it has once selected (corners and edge
-  // middles), where a press would count for nothing
-  const inside = async () => { const r = (await page.locator('rect[data-id="db"]').first().boundingBox())!; return { x: r.x + r.width * 0.2, y: r.y + r.height * 0.8 }; };
-  const step = (dx: number): Ptr => ({ type: 'pointermove', dx, after: 30 });
-  // dragged away and back to where it was pressed, then pressed again straight after: no edit
-  await pointers(page, await inside(), [{ type: 'pointerdown' }, step(20), step(1), { type: 'pointerup', dx: 1, after: 30 }, { type: 'pointerdown', dx: 1, after: 30 }, { type: 'pointerup', dx: 1, after: 30 }]);
-  await page.waitForTimeout(300);
-  await expect(page.locator('.textedit')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(500);
-  // two drags made in the page together, so their presses are milliseconds apart however slowly they are handled
-  await pointers(page, await inside(), [{ type: 'pointerdown' }, step(10), step(20), step(40), { type: 'pointerup', dx: 40, after: 30 }, { type: 'pointerdown', dx: 40, after: 30 }, step(50), step(60), step(80), { type: 'pointerup', dx: 80, after: 30 }]);
-  await page.waitForTimeout(300);
-  await expect(page.locator('.textedit')).toHaveCount(0);
-  const x2 = Number(/at (\d+),/.exec(lineOf(await source(page), 'db'))![1]);
-  const k = await zoom(page);
-  expect(Math.abs(x2 - x0 - 80 / k)).toBeLessThan(12);
   expect(errors).toEqual([]);
 });
 
