@@ -22,6 +22,14 @@ numbered item or a bullet (`list=num`, `list=dot`). **Fit rows** gives the card 
 edge keeps it fitted, and its long rows wrap to the new width; making it taller or shorter, by its top, bottom or a
 corner, fixes its height. Changing one row in the panel keeps the other rows' properties in the order they were written.
 
+A double-click on a box, a line's label or a zone's empty inside edits its text in place. Two presses on one
+element count as a double-click when the second comes within 450 ms of the first, timed by when each press
+happened rather than when the page got to it, so a page busy redrawing still counts one. Some presses are counted
+wrongly today: a press within 450 ms of a click or a drag on the same element opens the edit instead of starting a
+drag; a second finger or a palm on the same element counts as the second click; a second tap the system cancels
+leaves the edit to open on the next release, wherever it is; and below 100% zoom a second press close to a box's
+edge lands on its resize strip.
+
 `fastdraw open diagram.fdraw` is the one-step way in, in any browser: it shares that diagram, and only
 the files it needs (the look file it names, that look's dark look, and their fonts and icons), with the
 editor from a small server on `127.0.0.1` (a random link, answered only for this computer's own name).
