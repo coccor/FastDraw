@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # the branch's own commit, so the comment is written by the branch's version of the tool
+      # the branch merged with the base (the default), as this workflow file is: a branch cut before the
+      # tool was added gets the base's tool instead of none
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: tools
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
