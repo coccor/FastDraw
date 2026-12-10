@@ -4,6 +4,7 @@ import { parseLook, color, isBundledLook, isWebLook, fallbackFamily, bundledLook
 import { buildScene, lookPath, captionBox, textWidth as measure, turnOf, turnPt, MARGIN, isCard, CARD_PAD } from '../../src/scene.ts';
 import type { Scene, Pt, Box, Conn, Shape } from '../../src/scene.ts';
 import type { RowSpec } from '../../src/edit.ts';
+import { parseStatements } from '../../src/parse.ts';
 import { check } from '../../src/check.ts';
 import { importMermaid, looksLikeMermaid, mermaidBlocks, MermaidError } from '../../src/mermaid.ts';
 import { renderBody, col, pageMarks, PT, ZOOM_100 } from '../../src/render.ts';
@@ -50,7 +51,7 @@ type Drag =
   // c: the middle the element turns about; a0: the pointer's angle from it when pressed; t0: the turn it had then
   | { type: 'rotate'; id: string; base: string; scene: Scene; c: Pt; a0: number; t0: number }
   // zone: the back-layer shape (a zone) pressed inside, picked if the press ends without a drag
-  | { type: 'marquee'; start: Pt; add: boolean; zone?: string }
+  | { type: 'marquee'; start: Pt; add: boolean; zone?: string; t: number } // t: when it was pressed, for a click in a zone
   | { type: 'draw'; style: string; start: Pt; base: string }
   | { type: 'free'; pts: Pt[] }
   | { type: 'conn'; op: string; from: string; start: Pt; style?: string }
@@ -58,6 +59,8 @@ type Drag =
   | { type: 'seg'; id: string; index: number; base: string; scene: Scene }
   | { type: 'vertex'; id: string; index: number; base: string; scene: Scene }
   | { type: 'label'; id: string; base: string; scene: Scene; dx: number; dy: number };
+// The name of an element written without an id: its kind and its line (src/scene.ts).
+const LINE_NAMED = /^_[a-z]+(\d+)$/;
 // The resize cursor for a handle (n, ne, e, ...) on a box turned by `turn` degrees: the arrow nearest the way it moves.
 const CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
 const HANDLE_ANGLE: Record<string, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 };
@@ -336,6 +339,8 @@ export function App() {
   const space = useRef(false);
   const saveTimer = useRef<number | undefined>(undefined);
   const clip = useRef<string[]>([]);
+  // the last click on an element, for a double-click: t is the event's own time (timeStamp), when the press happened,
+  // not when it was handled; a slow redraw after the first press would otherwise push the second past the limit
   const lastClick = useRef<{ id: string; t: number }>({ id: '', t: 0 });
   const pendingEdit = useRef<{ id: string; p: Pt } | null>(null);
   srcRef.current = src;
@@ -1055,8 +1060,37 @@ export function App() {
   // ---- pointer handling ---------------------------------------------------
   const onDown = (e: React.PointerEvent) => {
     if (src === null) return;
+    // A panel field commits when it loses focus, to the selected element. The press below may select another
+    // one first, and the browser moves focus only after it: let go of the field now, while it still shows its own.
+    const typing = document.activeElement;
+    if (typing instanceof HTMLElement && typing.closest('.panel')) typing.blur();
     if (editing) finishEdit(true);
     setMenuOpen(false); setCtx(null);
+    if (srcRef.current !== src) {
+      // a field (the panel's or the one on the canvas) committed, so this handler's text is the one before the
+      // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
+      // the select tool selects what it lands on; any other press only commits.
+      if (e.button !== 0 || tool !== 'select') return;
+      // The canvas under the pointer, and the selection, name elements by the text drawn before the commit. An element
+      // written without an id is named by its line (_c7): when the commit moved statements (a row emptied, a text
+      // cleared, a canvas line dropped), that name may belong to a neighbour now. It counts only while as many
+      // statements start on the same lines up to and including its own; a field commit rewrites statements in place,
+      // so the one just edited keeps its name. A press it does not count for selects nothing, so a Delete or a colour
+      // that follows reaches nothing rather than the wrong element.
+      const was = parseStatements(draft ?? src).map((st) => st.line), now = parseStatements(srcRef.current ?? '').map((st) => st.line);
+      const same = (x: string) => {
+        const l = LINE_NAMED.exec(x), i = l ? was.indexOf(+l[1]) : 0;
+        return !l || (i >= 0 && was.length === now.length && was.slice(0, i + 1).every((n, k) => now[k] === n));
+      };
+      const t = e.target as Element, hit = t.closest('[data-id]')?.getAttribute('data-id') ?? t.getAttribute('data-zone');
+      const id = hit && same(hit) ? hit : null;
+      const grp = id ? (e.altKey ? [id] : ops.withGroups(scene, [id]).filter(same)) : [];
+      // from the selection as the commit left it, not as this handler saw it, less the names that moved
+      setSel((cur) => { const kept = cur.filter(same); return e.shiftKey ? (id && kept.includes(id) ? kept.filter((s) => !grp.includes(s)) : [...new Set([...kept, ...grp])]) : grp; });
+      // it still counts as a first click, so a second press opens the next element's text (on the committed text, by then)
+      if (id && !e.shiftKey) lastClick.current = { id, t: e.timeStamp };
+      return;
+    }
     if (e.button === 2) return;
     const p = world(e);
     const t = e.target as Element;
@@ -1097,17 +1131,19 @@ export function App() {
     const seg = t.getAttribute('data-seg');
     if (seg !== null && sel.length === 1) { drag.current = { type: 'seg', id: sel[0], index: +seg, base: src, scene }; return; }
     const lab = t.getAttribute('data-label');
-    const again = (id: string) => lastClick.current.id === id && performance.now() - lastClick.current.t < 450 && !e.shiftKey;
+    // within 450ms of the last click, by the presses' own times; never before it (a time from another clock)
+    const soon = (t0: number) => e.timeStamp - t0 >= 0 && e.timeStamp - t0 < 450;
+    const again = (id: string) => lastClick.current.id === id && soon(lastClick.current.t) && !e.shiftKey;
     if (lab && sel.length === 1 && sel[0] === lab && !again(lab)) {
       const c = scene.conns.find((x) => x.id === lab);
       // the press counts as a click too, so a second one straight after edits the label instead of dragging it again
-      if (c?.label) { lastClick.current = { id: lab, t: performance.now() }; drag.current = { type: 'label', id: lab, base: src, scene, dx: c.label.cx - p.x, dy: c.label.baseline - p.y }; return; }
+      if (c?.label) { lastClick.current = { id: lab, t: e.timeStamp }; drag.current = { type: 'label', id: lab, base: src, scene, dx: c.label.cx - p.x, dy: c.label.baseline - p.y }; return; }
     }
     const id = t.closest('[data-id]')?.getAttribute('data-id');
     if (id) {
       // second press on the same element: edit its text once the button is released
-      const now = performance.now();
-      if (lastClick.current.id === id && now - lastClick.current.t < 450 && !e.shiftKey) { lastClick.current = { id: '', t: 0 }; pendingEdit.current = { id, p }; setSel([id]); return; }
+      const now = e.timeStamp;
+      if (again(id)) { lastClick.current = { id: '', t: 0 }; pendingEdit.current = { id, p }; setSel([id]); return; }
       lastClick.current = { id, t: now };
       const grp = e.altKey ? [id] : ops.withGroups(scene, [id]);
       let ids = sel;
@@ -1121,7 +1157,7 @@ export function App() {
     const zone = t.getAttribute('data-zone') ?? undefined;
     if (zone && again(zone)) { lastClick.current = { id: '', t: 0 }; pendingEdit.current = { id: zone, p }; setSel([zone]); return; }
     if (!e.shiftKey) setSel([]);
-    drag.current = { type: 'marquee', start: p, add: e.shiftKey, zone };
+    drag.current = { type: 'marquee', start: p, add: e.shiftKey, zone, t: e.timeStamp };
   };
 
   const onContext = (e: React.MouseEvent) => {
@@ -1300,7 +1336,7 @@ export function App() {
       if (box.w < 3 && box.h < 3) {
         if (!d.zone) return;
         const grp = e.altKey ? [d.zone] : ops.withGroups(scene, [d.zone]);
-        lastClick.current = { id: d.zone, t: performance.now() };
+        lastClick.current = { id: d.zone, t: d.t };
         setSel(d.add ? (sel.includes(d.zone) ? sel.filter((s) => !grp.includes(s)) : [...new Set([...sel, ...grp])]) : grp);
         return;
       }
