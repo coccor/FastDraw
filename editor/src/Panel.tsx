@@ -524,7 +524,9 @@ export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: stri
       {same && <StylePicker sc={sc} styles={styles} current={first.el.style} onPick={act.setStyle} />}
 
       {(boxText || hasIcon || legend || rows || table) && (
-        <Group title="Content">
+        // keyed by the selection: a field keeps what was typed until its value changes, so without a fresh one per
+        // selection, a field the last element committed would show that text for the next, and write it there on blur
+        <Group key={sel.join(' ')} title="Content">
           {table && <Row label="Name" top><TextField bare label="Table name" placeholder="Table name" value={first.el.text ?? ''} onCommit={act.setText} multiline /></Row>}
           {boxText && (
             <>

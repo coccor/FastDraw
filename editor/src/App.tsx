@@ -1059,15 +1059,16 @@ export function App() {
     // one first, and the browser moves focus only after it: let go of the field now, while it still shows its own.
     const typing = document.activeElement;
     if (typing instanceof HTMLElement && typing.closest('.panel')) typing.blur();
-    if (srcRef.current !== src) {
-      // the field committed, so this handler's text is the one before the commit: a drag started from it would
-      // undo the typing on release. The press selects what it lands on and starts nothing.
-      const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
-      setSel(id ? ops.withGroups(scene, [id]) : []);
-      return;
-    }
     if (editing) finishEdit(true);
     setMenuOpen(false); setCtx(null);
+    if (srcRef.current !== src) {
+      // a field (the panel's or the one on the canvas) committed, so this handler's text is the one before the
+      // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
+      // the select tool selects what it lands on; any other press only commits.
+      const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
+      if (e.button === 0 && tool === 'select') setSel(id ? (e.altKey ? [id] : ops.withGroups(scene, [id])) : []);
+      return;
+    }
     if (e.button === 2) return;
     const p = world(e);
     const t = e.target as Element;

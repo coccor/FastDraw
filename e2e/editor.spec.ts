@@ -740,6 +740,39 @@ test('text typed in the panel and left by clicking another element goes to the e
   expect(errors).toEqual([]);
 });
 
+test('after typing, the next press keeps the typing: a field for the next element starts empty, a drag after in-place typing undoes nothing, a right-click picks one (round 74)', async ({ page }) => {
+  const errors = noPageErrors(page);
+  await paste(page, 'a: node "alpha" at 240,80\nb: node "beta" at 560,80\nc: node "gamma" at 240,300 group=g\nd: node "delta" at 560,300 group=g\n');
+  const panelField = (name: string) => page.locator('.panel').getByRole('textbox', { name, exact: true });
+  const press = async (id: string) => page.mouse.click(...Object.values(await corner(page, id)) as [number, number]);
+  // a's tag, then b, whose tag was empty too: b's field is empty, and leaving it writes nothing to b
+  await press('a');
+  await panelField('Corner tag').fill('v2');
+  await press('b');
+  expect(lineOf(await source(page), 'a')).toBe('a: node "alpha" at 240,80 tag=v2');
+  await expect(panelField('Corner tag')).toHaveValue('');
+  await panelField('Corner tag').focus();
+  await panelField('Second line').focus();
+  expect(lineOf(await source(page), 'b')).toBe('b: node "beta" at 560,80');
+  // typing in place on the canvas, then a drag on another element: the typing stays, nothing moves
+  const box = (await page.locator('rect[data-id="a"]').first().boundingBox())!;
+  await doubleClick(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await page.locator('.textedit').fill('typed in place');
+  await drag(page, await corner(page, 'b'), 80, 40);
+  expect(lineOf(await source(page), 'a')).toBe('a: node "typed in place" at 240,80 tag=v2');
+  expect(lineOf(await source(page), 'b')).toBe('b: node "beta" at 560,80');
+  // typing in the panel, then a right-click on one of a group: the menu acts on that one only
+  await page.keyboard.press('Escape');
+  await press('a');
+  await panelField('Text').fill('alpha');
+  const d = await corner(page, 'd'); // c sits under the open panel
+  await page.mouse.click(d.x, d.y, { button: 'right' });
+  expect(lineOf(await source(page), 'a')).toBe('a: node "alpha" at 240,80 tag=v2');
+  // the menu offers Edit text only for one element: d, not its group
+  await expect(page.getByRole('menuitem', { name: /^Edit text/ })).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('a card row is edited in place by a double-click: its text, its value, and the row keeps its style and id', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, 'c: node at 200,120 240x80 kicker="ValidationJob"\n  | style=code "usp_Request_Reject"\n  | rej "Rejected" "terminal"\nx: node "X" at 560,120\nc.rej -> x\n');
