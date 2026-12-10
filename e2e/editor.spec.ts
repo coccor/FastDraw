@@ -761,6 +761,24 @@ test('after typing, the next press keeps the typing: a field for the next elemen
   await drag(page, await corner(page, 'b'), 80, 40);
   expect(lineOf(await source(page), 'a')).toBe('a: node "typed in place" at 240,80 tag=v2');
   expect(lineOf(await source(page), 'b')).toBe('b: node "beta" at 560,80');
+  // round 75: typing in place, then a double-click on another element opens that one's text
+  const center = async (id: string) => { const r = (await page.locator(`rect[data-id="${id}"]`).first().boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  await page.keyboard.press('Escape');
+  await doubleClick(page, await center('a'));
+  await page.locator('.textedit').fill('alpha');
+  await doubleClick(page, await center('b'));
+  await expect(page.locator('.textedit')).toHaveValue('beta');
+  expect(lineOf(await source(page), 'a')).toBe('a: node "alpha" at 240,80 tag=v2');
+  await page.keyboard.press('Escape');
+  // round 75: an angle typed for one element is not shown, nor written, for the next
+  await page.keyboard.press('Escape');
+  await press('b');
+  if (await page.locator('.panel .ghead[aria-expanded="false"]').count()) await page.locator('.panel').getByRole('button', { name: 'Arrange' }).click();
+  await page.locator('.panel').getByLabel('Rotation in degrees').fill('30');
+  await press('d');
+  expect(lineOf(await source(page), 'b')).toBe('b: node "beta" at 560,80 rotate=30');
+  await expect(page.locator('.panel').getByLabel('Rotation in degrees')).toHaveValue('0');
+  await page.keyboard.press('Escape');
   // typing in the panel, then a right-click on one of a group: the menu acts on that one only
   await page.keyboard.press('Escape');
   await press('a');

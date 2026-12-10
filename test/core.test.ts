@@ -420,6 +420,8 @@ test('editing a table leaves its rows as written: aligned columns, escapes and l
   const last = 'canvas 800x400\r\nt: table "t" at 0,0\r\n  | "a"\r\n  | "b"';
   assert.equal(patchSource(last, new Map([[2, (t) => setText(t, 'u')]])), last.replace('"t"', '"u"'));
   assert.equal(patchSource(last, new Map([[2, (t) => setRows(t, [{ kind: 'row', cells: ['a'] }])]])), 'canvas 800x400\r\nt: table "t" at 0,0\r\n  | "a"');
+  // round 75: the first row of an empty table that ends a Windows file takes the line end of the line above
+  assert.equal(patchSource('canvas 800x400\r\nt: table "t" at 0,0', new Map([[2, (t) => setRows(t, [{ kind: 'row', cells: ['a'] }])]])), 'canvas 800x400\r\nt: table "t" at 0,0\r\n  | "a"');
   // round 74: a row added after the last one: the old last row gets the file's line end
   assert.equal(patchSource(last, new Map([[2, (t) => setRows(t, [{ kind: 'row', cells: ['a'] }, { kind: 'row', cells: ['b'] }, { kind: 'row', cells: ['c'] }])]])), last + '\r\n  | "c"');
   const mixed = 't: table "t" at 0,0\r\n  | "a"\n  | "b"\n';

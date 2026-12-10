@@ -1065,8 +1065,12 @@ export function App() {
       // a field (the panel's or the one on the canvas) committed, so this handler's text is the one before the
       // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
       // the select tool selects what it lands on; any other press only commits.
-      const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
-      if (e.button === 0 && tool === 'select') setSel(id ? (e.altKey ? [id] : ops.withGroups(scene, [id])) : []);
+      if (e.button !== 0 || tool !== 'select') return;
+      const t = e.target as Element, id = t.closest('[data-id]')?.getAttribute('data-id') ?? t.getAttribute('data-zone');
+      const grp = id ? (e.altKey ? [id] : ops.withGroups(scene, [id])) : [];
+      setSel(e.shiftKey ? (id && sel.includes(id) ? sel.filter((s) => !grp.includes(s)) : [...new Set([...sel, ...grp])]) : grp);
+      // it still counts as a first click, so a second press opens the next element's text (on the committed text, by then)
+      if (id && !e.shiftKey) lastClick.current = { id, t: e.timeStamp };
       return;
     }
     if (e.button === 2) return;

@@ -518,15 +518,17 @@ export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: stri
   const table = els.length === 1 && first.kind === 'shape' && first.el.shape === 'table';
   const opacity = Math.round(Math.min(1, Math.max(0, Number(p.opacity ?? 1) || 0)) * 100);
   const turnable = els.every((e) => e!.kind !== 'conn');
+  const fresh = sel.join(' '); // the key that gives the fields that keep typed text a fresh start per selection
 
   return (
     <aside className="panel" onPointerDown={(e) => e.stopPropagation()}>
       {same && <StylePicker sc={sc} styles={styles} current={first.el.style} onPick={act.setStyle} />}
 
       {(boxText || hasIcon || legend || rows || table) && (
-        // keyed by the selection: a field keeps what was typed until its value changes, so without a fresh one per
-        // selection, a field the last element committed would show that text for the next, and write it there on blur
-        <Group key={sel.join(' ')} title="Content">
+        // keyed by the selection, as Rotation and Opacity are: a field keeps what was typed until its value changes,
+        // so without fresh ones per selection, a field the last element committed would show that text for the next
+        // and write it there on blur
+        <Group key={fresh} title="Content">
           {table && <Row label="Name" top><TextField bare label="Table name" placeholder="Table name" value={first.el.text ?? ''} onCommit={act.setText} multiline /></Row>}
           {boxText && (
             <>
@@ -654,8 +656,8 @@ export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: stri
       )}
 
       <Arrange summary={[turnable ? `${turnOf(p)}°` : '', `${opacity}%`].filter(Boolean).join(' · ')}>
-        {turnable && <Row label="Rotation"><Rotation value={turnOf(p)} act={act} /></Row>}
-        <Row label="Opacity"><Opacity value={opacity} own={els.some((e) => sc.look.styles.get(e!.el.style)?.props.opacity !== undefined)} act={act} /></Row>
+        {turnable && <Row label="Rotation"><Rotation key={fresh} value={turnOf(p)} act={act} /></Row>}
+        <Row label="Opacity"><Opacity key={fresh} value={opacity} own={els.some((e) => sc.look.styles.get(e!.el.style)?.props.opacity !== undefined)} act={act} /></Row>
         <Row label="Layer">
           <div className="seg">
             <button title="Send to back (Ctrl+Shift+[)" aria-label="Send to back" onClick={() => act.reorder('back')}><ArrowDownToLine size={16} /></button>

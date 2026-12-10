@@ -63,9 +63,10 @@ export function patchSource(src: string, patches: Map<number, Patch>): string {
     if (next === null) { lines.splice(st.line - 1, st.end - st.line + 1); continue; }
     // a file written with Windows line ends keeps them on the lines written again; the last line of a file that
     // does not end in a line break keeps having none
-    const eol = lines[st.line - 1].endsWith('\r') ? '\r' : '';
     const old = lines.slice(st.line - 1, st.end);
     const endsFile = st.end === lines.length && !old[old.length - 1].endsWith('\r');
+    // a one-line statement that ends the file has no line end of its own: the line above it says the file's
+    const eol = lines[st.line - 1].endsWith('\r') || (endsFile && st.line === st.end && lines[st.line - 2]?.endsWith('\r')) ? '\r' : '';
     if (endsFile && eol) old[old.length - 1] += eol; // it lacks one only for ending the file: a row added after it needs it
     const out = keepComments(old, fmtStmt(next).split('\n'), eol);
     if (endsFile && out.length) out[out.length - 1] = out[out.length - 1].replace(/\r$/, '');
