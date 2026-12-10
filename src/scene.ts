@@ -949,9 +949,9 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   // a connector's anchored points (84,fig4.top+316), now that every element has its place
   for (const c of conns) for (const e of [c.a, c.b]) {
     if (!e.yAnchor) continue;
-    const { id, upTo } = e.yAnchor;
-    const ref = id === 'below' ? lowest(upTo) : placed.find((o) => o.id === id);
-    if (!ref) { err(c.line, id === 'below' ? `${e.raw}: nothing is written above this line to follow` : `${id} in ${e.raw} is not an element with a position; a point can follow the top or bottom of a box or a text`); continue; }
+    const { id, upTo } = e.yAnchor, below = id === 'below';
+    const ref = below ? lowest(upTo) : placed.find((o) => o.id === id);
+    if (!ref) { err(c.line, below ? `${e.raw}: nothing is written above this line to follow` : `${id} in ${e.raw} is not an element with a position; a point can follow the top or bottom of a box or a text`); continue; }
     e.pt = { x: e.pt.x, y: Math.ceil((e.yAnchor.edge === 'top' ? ref.y : ref.y + ref.h) / 4 - 1e-9) * 4 + e.yAnchor.n };
   }
 

@@ -1,0 +1,15 @@
+// Every way a placed-from-above position can go wrong
+40,below -- 200,below
+s0: sheet at 40,40 400xauto bottom=below+40
+first: node "First" at 40,below+24 144x64
+ghost: node "No position"
+a: node "A" at 40,40 160x60
+b: node "B" at 40,ghost.bottom+24
+c: node "C" at 240,later.top
+d: node "D" at 40,40,below
+84,nope.top+4 -> 84,a.top
+s1: sheet at 40,40 400xauto bottom=over
+s2: sheet 400xauto bottom=below+40
+s3: sheet at 40,500 400xauto bottom=a.bottom
+s4: sheet at 40,40 400xauto bottom=nope.bottom
+later: node "Later" at 400,40
