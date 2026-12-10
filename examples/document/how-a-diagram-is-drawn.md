@@ -4,11 +4,11 @@ FastDraw reads a `.fdraw` text file, works out where every box, line and label g
 
 ## The parts
 
-Both commands start in [`src/cli.ts`](../../src/cli.ts), which calls `loadScene` in [`src/node.ts`](../../src/node.ts) to read the diagram and the `.look` file its `look` line names. Everything then goes through the scene builder, in the accent: `buildScene` turns the text into a `Scene`, a plain object holding every shape, text and connector at its final position. `render` hands the scene to the renderer, which writes the image file, and `check` hands the same scene to the checker, whose issues become the report printed in the terminal. Files are the grey boxes; code is white.
+Both commands start in [`src/cli.ts`](../../src/cli.ts), which calls `loadScene` in [`src/node.ts`](../../src/node.ts) to read the diagram and the `.look` file its `look` line names. Everything then goes through the scene builder, in the accent: `buildScene` turns the text into a `Scene`, a plain object holding every shape, text and connector at its final position. `render` hands the scene to the renderer, whose SVG `cli.ts` writes out as the image file, and `check` hands the same scene to the checker, whose issues become the report printed in the terminal. Files are the grey boxes; code is white.
 
-![The diagram file and the look go into the scene builder; its scene goes to the renderer, which writes the image file, and to the checker, which prints a report](diagrams/how-a-diagram-is-drawn/01-parts.png)
+![The diagram file and the look go into the scene builder; its scene goes to the renderer, whose SVG becomes the image file, and to the checker, which prints a report](diagrams/how-a-diagram-is-drawn/01-parts.png)
 
-The scene is the only thing the renderer and the checker share, so what `check` measures is what `render` draws; there is no second layout. The other places that draw a diagram use the same code from `src/`:
+The scene is the only input of both, and `check` measures with the renderer's own `iconBox`, `tagLayout`, `textBlock` and `legible`, so what `check` measures is what `render` draws; there is no second layout. The other places that draw a diagram use the same code from `src/`:
 
 - the editor (`editor/src/App.tsx`) imports `buildScene`, `renderBody` and `check`;
 - the `<fastdraw-diagram>` embed (`editor/src/embed/draw.ts`) and the fastdraw.dev Worker (`worker/svg.ts`) import `buildScene` and `renderSvg`;
@@ -28,7 +28,7 @@ A look is read by `parseLook` in [`src/look.ts`](../../src/look.ts) with the sam
 
 ### What each statement becomes
 
-A statement that names no style of the look, a text with no `at x,y`, or a connector end that cannot be read is an error with its line number, and that statement is skipped. A shape takes its size from the statement, else from its style's `size=`, else 120x48. Tables (`layoutTable`), cards (`layoutCard`) and charts lay out their rows here. Connectors are only collected in this loop, because their ends may name shapes written further down the file.
+A statement that names no style of the look, a text with no `at x,y`, or a connector end that cannot be read is an error with its line number, and that statement is skipped. A shape takes its size from the statement, else from its style's `size=`, else 120x48. Tables (`layoutTable`) and cards (`layoutCard`) lay out their rows here; a chart's rows are only checked here (a known kind of series, numbers, as many values as categories). Connectors are only collected in this loop, because their ends may name shapes written further down the file.
 
 ### After the loop
 
@@ -57,7 +57,7 @@ Ends that share a side and have no position of their own are spread along it, en
 
 ### The detour
 
-`crosses` tests the simple path against every box that is not one of its ends, is not drawn behind (`layer=back`) and is more than 12pt across. Only when it hits one does `routeAround` run: a shortest-path search (Dijkstra) over a grid made from the box edges and three tracks 12, 24 and 36pt out from each box. A step costs its length, a turn costs 30 more, and running along a stretch an earlier line already uses costs 160 more. A line with `via=` points, a curve (`route=curve`) or a U is never rerouted. When the grid would have more than 60,000 points, the simple route is kept and `check` reports it.
+`crosses` tests the simple path against every box that does not hold one of its end points inside it (its own end boxes count, so a route that doubles back through one is rerouted), is not drawn behind (`layer=back`) and is more than 12pt across. Only when it hits one does `routeAround` run: a shortest-path search (Dijkstra) over a grid made from the route's two ends and three tracks 12, 24 and 36pt out from each box. A step costs its length, a turn costs 30 more, and running along a stretch an earlier line already uses costs 160 more. A line with `via=` points, a curve (`route=curve`) or a U is never rerouted. When the grid would have more than 60,000 points, the simple route is kept and `check` reports it.
 
 ### Lines on lines, and labels
 
@@ -87,7 +87,7 @@ The checks work on the positions in the scene: box against box, each line segmen
 
 ### How text is measured
 
-A name is measured with `textWidth`, a deliberately generous guess (0.56 to 0.6 of the type size per letter), so a name that fits by a hair is still reported. Wrapping (card rows, texts with `width=`) uses `measureText`, the real widths of the bundled fonts from `src/fontWidths.ts`. Contrast is the WCAG ratio, and below 1.8 text is called unreadable.
+A name is measured with `textWidth`, an estimate from the font (0.56 to 0.6 of the type size per letter for sans and mono, 0.46 for serif), so a name that fits by a hair is still reported. Wrapping (card rows, texts with `width=`) uses `measureText`, the real widths of the bundled fonts from `src/fontWidths.ts`. Contrast is the WCAG ratio, and below 1.8 text is called unreadable.
 
 ### The report
 

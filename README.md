@@ -116,8 +116,8 @@ with `npm install -g fastdraw@latest`. Set `FASTDRAW_NO_UPDATE_CHECK=1` to turn 
   [diagram-design](https://github.com/cathrynlavery/diagram-design)'s, with references for its
   kinds of diagram (architecture, flowchart, sequence, database schema, Gantt, swimlane and more),
   and the built-in look is its style guide: a light grey page, one tangerine accent, a serif title.
-- **Explanations as documents.** Ask the agent how something works (a code base, a feature you plan
-  to build) and it writes a Markdown document: a title, short sections that each have a paragraph and
+- **Explanations as documents.** Ask the agent to write up how something works (a code base, a
+  feature you plan to build) and it writes a Markdown document: a title, short sections that each have a paragraph and
   one small diagram, and tables or lists at the end. Each diagram is its own `.fdraw` file. See
   [`examples/document/`](examples/document/how-a-diagram-is-drawn.md).
 - **Exports that reopen.** PNG and SVG files carry the diagram source, so dropping one on the

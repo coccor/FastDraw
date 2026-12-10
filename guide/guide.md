@@ -18,7 +18,7 @@ This guide is the language: how to write a `.fdraw` file, check it and render it
 
    Do not open anything before they choose.
 
-When the person wants to understand how something works (a code base or a part of it, a feature they plan to build, a flow across several parts) rather than have one picture, write a Markdown document of short sections, each with a small diagram, and tables or lists at the end, as the skill's "Explaining how something works" says. Each diagram goes through steps 3 to 5; ask what to do next once, when the document is done.
+When the person asks for a written explanation of how something works (a code base or a part of it, a feature they plan to build, a flow across several parts) rather than one picture, write a Markdown document of short sections, each with a small diagram, and tables or lists at the end, as the skill's "Explaining how something works" says. Its diagrams go in a folder beside the document, as that section says, instead of where step 3 puts them; each then goes through steps 4 and 5. Ask what to do next once, when the document is done. A request to draw something stays one diagram.
 
 When you change an existing diagram: do not move, resize or restyle anything that is already there unless asked. Place only what you add, in free space.
 
