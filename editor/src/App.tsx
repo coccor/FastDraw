@@ -1066,9 +1066,14 @@ export function App() {
       // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
       // the select tool selects what it lands on; any other press only commits.
       if (e.button !== 0 || tool !== 'select') return;
+      // an element written without an id is named by its line (_c7): when the commit added or took out lines (a row
+      // emptied, a text cleared), the ids drawn under the pointer and in the selection may name other elements now:
+      // the press selects nothing, so a Delete or a colour that follows reaches nothing rather than the wrong one
+      if (src.split('\n').length !== srcRef.current?.split('\n').length) { setSel([]); return; }
       const t = e.target as Element, id = t.closest('[data-id]')?.getAttribute('data-id') ?? t.getAttribute('data-zone');
       const grp = id ? (e.altKey ? [id] : ops.withGroups(scene, [id])) : [];
-      setSel(e.shiftKey ? (id && sel.includes(id) ? sel.filter((s) => !grp.includes(s)) : [...new Set([...sel, ...grp])]) : grp);
+      // from the selection as the commit left it, not as this handler saw it
+      setSel((cur) => (e.shiftKey ? (id && cur.includes(id) ? cur.filter((s) => !grp.includes(s)) : [...new Set([...cur, ...grp])]) : grp));
       // it still counts as a first click, so a second press opens the next element's text (on the committed text, by then)
       if (id && !e.shiftKey) lastClick.current = { id, t: e.timeStamp };
       return;

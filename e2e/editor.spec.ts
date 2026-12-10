@@ -791,6 +791,42 @@ test('after typing, the next press keeps the typing: a field for the next elemen
   expect(errors).toEqual([]);
 });
 
+test('a press that commits a field selects by what it lands on only while the lines stay where they were (round 78)', async ({ page }) => {
+  const errors = noPageErrors(page);
+  // lines written without an id are named by their line: _c6, then orders -> n _c7
+  await paste(page, 'users: table "users" at 40,100\n  | id "id" "uuid"\n  | "legacy"\norders: table "orders" at 600,100\n  | "id"\nusers.id -> orders\norders -> n "second"\nedge: zone "Edge" at 20,380 900x200\nn: node "N" at 300,420\n');
+  const press = async (id: string) => page.mouse.click(...Object.values(await corner(page, id)) as [number, number]);
+  const line = (await page.locator('polyline[data-id="_c6"]').boundingBox())!;
+  const onLine = { x: line.x + line.width / 2, y: line.y + line.height / 2 };
+  // a row emptied in the panel takes out line 3; the press on the first line then selects nothing, rather than the
+  // line to n, which is line 6 (_c6) now
+  await press('users');
+  await page.locator('.panel').getByLabel('Row 2', { exact: true }).fill('');
+  await page.mouse.click(onLine.x, onLine.y);
+  expect(await source(page)).not.toContain('legacy');
+  await expect(page.locator('.panel')).toHaveCount(0);
+  await page.keyboard.press('Delete');
+  expect(lineOf(await source(page), 'orders -> n')).toBe('orders -> n "second"');
+  // the lines stayed: the press selects what it lands on, a zone too
+  await press('n');
+  await page.locator('.panel').getByRole('textbox', { name: 'Text', exact: true }).fill('M');
+  const z = await at(page, 800, 540);
+  await page.mouse.click(z.x, z.y);
+  expect(lineOf(await source(page), 'n')).toBe('n: node "M" at 300,420');
+  await expect(page.locator('.panel').getByRole('textbox', { name: 'Title', exact: true })).toHaveValue('Edge');
+  // an angle typed, then another element: the field shows that one's angle and leaving it writes nothing
+  await press('n');
+  if (await page.locator('.panel .ghead[aria-expanded="false"]').count()) await page.locator('.panel').getByRole('button', { name: 'Arrange' }).click();
+  await page.locator('.panel').getByLabel('Rotation in degrees').fill('30');
+  await press('orders');
+  await expect(page.locator('.panel').getByLabel('Rotation in degrees')).toHaveValue('0');
+  await page.locator('.panel').getByLabel('Rotation in degrees').focus();
+  await page.locator('.panel').getByLabel('Rotation in degrees').press('Enter');
+  expect(lineOf(await source(page), 'n')).toBe('n: node "M" at 300,420 rotate=30');
+  expect(lineOf(await source(page), 'orders')).toBe('orders: table "orders" at 600,100');
+  expect(errors).toEqual([]);
+});
+
 test('a card row is edited in place by a double-click: its text, its value, and the row keeps its style and id', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, 'c: node at 200,120 240x80 kicker="ValidationJob"\n  | style=code "usp_Request_Reject"\n  | rej "Rejected" "terminal"\nx: node "X" at 560,120\nc.rej -> x\n');
