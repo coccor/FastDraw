@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { buildScene } from '../src/scene.ts';
 import { setAt } from '../src/edit.ts';
@@ -102,4 +103,9 @@ test('the editor keeps a sheet following its last element when it is moved or re
   assert.match(moveElements(src, sc, ['sheet', 'p'], 0, 20), /bottom=below\+40/);
   // resized 16 taller: 16 more under the last element
   assert.match(resizeShape(src, sheet, { x: 40, y: 40, w: 880, h: sheet.h + 16 }), /sheet: sheet at 40,40 880xauto bottom=below\+56/);
+});
+
+test('the example page colours with the look\'s names only, so its dark version follows the dark theme', () => {
+  const page = readFileSync(new URL('../examples/document/how-a-diagram-is-drawn.fdraw', import.meta.url), 'utf8');
+  assert.deepEqual(page.match(/#[0-9a-f]{3,8}\b/gi) ?? [], []);
 });

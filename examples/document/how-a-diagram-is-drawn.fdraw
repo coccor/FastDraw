@@ -114,11 +114,11 @@ drawing_svg: text "04" at 80,below+64 style=eyebrow color=accent
 text "Drawing the SVG" at 80,below+6 style=h2 size=24
 drawing_svg_text: text "`renderSvg` in `src/render.ts` writes the `<svg>` element, with the scene's extent as its viewBox and its width and height in points (a unit is 1pt, 4/3 of a CSS pixel, `PT`), and `renderBody` paints the scene in six layers, the bottom one first. The accent marks the lines: they are painted under the shapes, so a box always covers the end of a line that runs into it." at 80,below+12 style=prose width=680
 
-drawing_svg_l6: rect at 200,drawing_svg_text.bottom+28 760x56 radius=0 fill=#ffffff stroke=ink/0.12
-drawing_svg_l5: rect at 200,drawing_svg_text.bottom+84 760x56 radius=0 fill=#ffffff stroke=ink/0.12
-drawing_svg_l4: rect at 200,drawing_svg_text.bottom+140 760x56 radius=0 fill=#ffffff stroke=ink/0.12
-drawing_svg_l3: rect at 200,drawing_svg_text.bottom+196 760x56 radius=0 fill=#ffffff stroke=ink/0.12
-drawing_svg_l1: rect at 200,drawing_svg_text.bottom+308 760x56 radius=0 fill=#ffffff stroke=ink/0.12
+drawing_svg_l6: rect at 200,drawing_svg_text.bottom+28 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l5: rect at 200,drawing_svg_text.bottom+84 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l4: rect at 200,drawing_svg_text.bottom+140 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l3: rect at 200,drawing_svg_text.bottom+196 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l1: rect at 200,drawing_svg_text.bottom+308 760x56 radius=0 fill=card stroke=ink/0.12
 drawing_svg_l2: rect at 200,drawing_svg_text.bottom+252 760x56 radius=0 fill=accent/0.08 stroke=accent
 text "06" at 220,drawing_svg_text.bottom+60 style=eyebrow
 text "Free text" at 280,drawing_svg_text.bottom+60 style=h3 size=14
