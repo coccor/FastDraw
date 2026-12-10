@@ -730,6 +730,13 @@ test('text typed in the panel and left by clicking another element goes to the e
   await typeThenClick('c', 'Text', 'd');
   expect(lineOf(await source(page), 'c')).toBe('c: node "typed" at 240,300');
   expect(lineOf(await source(page), 'd')).toBe('d: node "delta" at 560,300');
+  // round 73: a press that commits the field and goes on into a drag keeps the typing; that press moves nothing
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...Object.values(await corner(page, 'a')) as [number, number]);
+  await page.locator('.panel').getByRole('textbox', { name: 'Table name', exact: true }).fill('dragged');
+  await drag(page, await corner(page, 'b'), 80, 40);
+  expect(lineOf(await source(page), 'a')).toBe('a: table "dragged" at 240,80');
+  expect(lineOf(await source(page), 'b')).toBe('b: table "beta" at 560,80');
   expect(errors).toEqual([]);
 });
 

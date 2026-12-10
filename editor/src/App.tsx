@@ -1057,9 +1057,15 @@ export function App() {
     if (src === null) return;
     // A panel field commits when it loses focus, to the selected element. The press below may select another
     // one first, and the browser moves focus only after it: let go of the field now, while it still shows its own.
-    // (Like finishEdit just below, a drag that starts with this press works from the text before the commit.)
     const typing = document.activeElement;
     if (typing instanceof HTMLElement && typing.closest('.panel')) typing.blur();
+    if (srcRef.current !== src) {
+      // the field committed, so this handler's text is the one before the commit: a drag started from it would
+      // undo the typing on release. The press selects what it lands on and starts nothing.
+      const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
+      setSel(id ? ops.withGroups(scene, [id]) : []);
+      return;
+    }
     if (editing) finishEdit(true);
     setMenuOpen(false); setCtx(null);
     if (e.button === 2) return;

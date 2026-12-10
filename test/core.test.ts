@@ -416,6 +416,12 @@ test('editing a table leaves its rows as written: aligned columns, escapes and l
   // a file with Windows line ends keeps them, on the changed line too
   const crlf = src.replace(/\n/g, '\r\n');
   assert.equal(patchSource(crlf, new Map([[1, (t) => setText(t, 'accounts')]])), crlf.replace('"users"', '"accounts"'));
+  // round 73: a table that ends a Windows file with no line break after it gains no \r, nor do rows written with \n
+  const last = 'canvas 800x400\r\nt: table "t" at 0,0\r\n  | "a"\r\n  | "b"';
+  assert.equal(patchSource(last, new Map([[2, (t) => setText(t, 'u')]])), last.replace('"t"', '"u"'));
+  assert.equal(patchSource(last, new Map([[2, (t) => setRows(t, [{ kind: 'row', cells: ['a'] }])]])), 'canvas 800x400\r\nt: table "t" at 0,0\r\n  | "a"');
+  const mixed = 't: table "t" at 0,0\r\n  | "a"\n  | "b"\n';
+  assert.equal(patchSource(mixed, new Map([[1, (t) => setText(t, 'u')]])), mixed.replace('"t"', '"u"'));
 });
 
 test('route=curve draws a smooth line: bend bows it, via points are passed through, labels stay off it', () => {

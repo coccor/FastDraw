@@ -61,10 +61,12 @@ export function patchSource(src: string, patches: Map<number, Patch>): string {
   for (const st of stmts) {
     const next = patches.get(st.line)!(st.toks.map((t) => ({ ...t })));
     if (next === null) { lines.splice(st.line - 1, st.end - st.line + 1); continue; }
-    // a file written with Windows line ends keeps them on the lines written again
+    // a file written with Windows line ends keeps them on the lines written again; the last line of a file that
+    // does not end in a line break keeps having none
     const eol = lines[st.line - 1].endsWith('\r') ? '\r' : '';
-    const out = keepComments(lines.slice(st.line - 1, st.end), fmtStmt(next).split('\n'));
-    lines.splice(st.line - 1, st.end - st.line + 1, ...out.map((l) => (eol && !l.endsWith('\r') ? l + eol : l)));
+    const out = keepComments(lines.slice(st.line - 1, st.end), fmtStmt(next).split('\n'), eol);
+    if (st.end === lines.length && !lines[st.end - 1].endsWith('\r') && out.length) out[out.length - 1] = out[out.length - 1].replace(/\r$/, '');
+    lines.splice(st.line - 1, st.end - st.line + 1, ...out);
   }
   return lines.join('\n');
 }
@@ -74,8 +76,9 @@ export function patchSource(src: string, patches: Map<number, Patch>): string {
 // the written line it still reads as (in its own place first), else with the one in its place when no line was added or taken out (the
 // row whose cell changed), and the first with the first (the statement itself). A line taken out takes its own
 // comment with it; the lines under it stay, under the line above. Lines are compared by their tokens, and a line
-// whose tokens did not change is put back as it was written: columns lined up with spaces, escapes and all.
-function keepComments(old: string[], fresh: string[]): string[] {
+// whose tokens did not change is put back as it was written: columns lined up with spaces, escapes and line end
+// and all. `eol` (\r in a file with Windows line ends) goes on the lines written again.
+function keepComments(old: string[], fresh: string[], eol: string): string[] {
   type Unit = { code: string; raw: string; comment: string; after: string[] };
   const units: Unit[] = [];
   for (const raw of old) {
@@ -106,7 +109,7 @@ function keepComments(old: string[], fresh: string[]): string[] {
   });
   return fresh.flatMap((l, j) => {
     const u = owner[j] >= 0 ? units[owner[j]] : undefined;
-    return [u?.code === l.trim() ? u.raw : l + (u?.comment ? ' ' + u.comment : ''), ...(u?.after ?? []), ...(under.get(j) ?? [])];
+    return [u?.code === l.trim() ? u.raw : l + (u?.comment ? ' ' + u.comment : '') + eol, ...(u?.after ?? []), ...(under.get(j) ?? [])];
   });
 }
 
