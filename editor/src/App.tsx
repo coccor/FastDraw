@@ -61,11 +61,6 @@ type Drag =
   | { type: 'label'; id: string; base: string; scene: Scene; dx: number; dy: number };
 // The name of an element written without an id: its kind and its line (src/scene.ts).
 const LINE_NAMED = /^_[a-z]+(\d+)$/;
-// The text of the statement that starts on line `l`, or null.
-function stmtAt(text: string, l: number): string | null {
-  const st = parseStatements(text).find((x) => x.line === l);
-  return st ? text.split('\n').slice(st.line - 1, st.end).join('\n') : null;
-}
 // The resize cursor for a handle (n, ne, e, ...) on a box turned by `turn` degrees: the arrow nearest the way it moves.
 const CURSORS = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'];
 const HANDLE_ANGLE: Record<string, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 };
@@ -1074,17 +1069,22 @@ export function App() {
       // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
       // the select tool selects what it lands on; any other press only commits.
       if (e.button !== 0 || tool !== 'select') return;
-      // The canvas under the pointer is drawn from the text before the commit. An element written without an id is
-      // named by its line (_c7): when the commit moved statements (a row emptied, a text cleared), that name may belong
-      // to a neighbour now, so it counts only while its line starts the same statement as before. A press it does not
-      // count for selects nothing, so a Delete or a colour that follows reaches nothing rather than the wrong element.
-      const now = srcRef.current ?? '';
-      const same = (x: string) => { const l = LINE_NAMED.exec(x); return !l || stmtAt(src, +l[1]) === stmtAt(now, +l[1]); };
+      // The canvas under the pointer, and the selection, name elements by the text drawn before the commit. An element
+      // written without an id is named by its line (_c7): when the commit moved statements (a row emptied, a text
+      // cleared, a canvas line dropped), that name may belong to a neighbour now. It counts only while as many
+      // statements start on the same lines up to and including its own; a field commit rewrites statements in place,
+      // so the one just edited keeps its name. A press it does not count for selects nothing, so a Delete or a colour
+      // that follows reaches nothing rather than the wrong element.
+      const was = parseStatements(draft ?? src).map((st) => st.line), now = parseStatements(srcRef.current ?? '').map((st) => st.line);
+      const same = (x: string) => {
+        const l = LINE_NAMED.exec(x), i = l ? was.indexOf(+l[1]) : 0;
+        return !l || (i >= 0 && was.length === now.length && was.slice(0, i + 1).every((n, k) => now[k] === n));
+      };
       const t = e.target as Element, hit = t.closest('[data-id]')?.getAttribute('data-id') ?? t.getAttribute('data-zone');
       const id = hit && same(hit) ? hit : null;
       const grp = id ? (e.altKey ? [id] : ops.withGroups(scene, [id]).filter(same)) : [];
-      // from the selection as the commit left it, not as this handler saw it
-      setSel((cur) => (e.shiftKey ? (id && cur.includes(id) ? cur.filter((s) => !grp.includes(s)) : [...new Set([...cur, ...grp])]) : grp));
+      // from the selection as the commit left it, not as this handler saw it, less the names that moved
+      setSel((cur) => { const kept = cur.filter(same); return e.shiftKey ? (id && kept.includes(id) ? kept.filter((s) => !grp.includes(s)) : [...new Set([...kept, ...grp])]) : grp; });
       // it still counts as a first click, so a second press opens the next element's text (on the committed text, by then)
       if (id && !e.shiftKey) lastClick.current = { id, t: e.timeStamp };
       return;

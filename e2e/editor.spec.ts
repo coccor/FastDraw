@@ -844,6 +844,51 @@ test('a press that commits a field selects a line-named element only while its l
   expect(errors).toEqual([]);
 });
 
+test('after an in-place edit, a press on the same line-named element selects it (round 83)', async ({ page }) => {
+  const errors = noPageErrors(page);
+  const lbl = async (id: string) => { const r = (await page.locator(`rect[data-label="${id}"]`).boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  const mid = async (id: string) => { const r = (await page.locator(`polyline[data-id="${id}"]`).boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  // a line's label typed in place, then a press on that line: the commit rewrote its statement in place, so it is
+  // the line selected
+  await paste(page, 'api: node "API" at 100,100\ndb: node "DB" at 500,100\napi -> db "reads"\n');
+  await clearOfPanel(page);
+  const line = await mid('_c3');
+  await page.mouse.click(line.x, line.y);
+  await page.waitForTimeout(500);
+  await doubleClick(page, await lbl('_c3'));
+  await page.locator('.textedit').fill('queries');
+  await page.mouse.click(line.x, line.y);
+  expect(lineOf(await source(page), 'api -> db')).toBe('api -> db "queries"');
+  await expect(page.locator('.panel')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('a Shift press after an in-place edit drops a line name the commit moved (round 83)', async ({ page }) => {
+  const errors = noPageErrors(page);
+  const lbl = async (id: string) => { const r = (await page.locator(`rect[data-label="${id}"]`).boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  const mid = async (id: string) => { const r = (await page.locator(`polyline[data-id="${id}"]`).boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  // an older file whose first edit drops its canvas line: every line-named element below moves up one. The label
+  // typed in place, then Shift and a press on another box: the selection drops the line's old name rather than
+  // pointing it at the line below, and Delete removes only the box
+  await paste(page, 'canvas 1200x800\napi: node "API" at 100,100\ndb: node "DB" at 500,100\ncache: node "Cache" at 500,300\nnote: node "Note" at 100,300\napi -> db "reads"\napi -> cache "warms"\n');
+  await clearOfPanel(page);
+  const reads = await mid('_c6');
+  await page.mouse.click(reads.x, reads.y);
+  await page.waitForTimeout(500);
+  await doubleClick(page, await lbl('_c6'));
+  await page.locator('.textedit').fill('queries');
+  const note = await corner(page, 'note');
+  await page.keyboard.down('Shift');
+  await page.mouse.click(note.x, note.y);
+  await page.keyboard.up('Shift');
+  await page.keyboard.press('Delete');
+  const after = await source(page);
+  expect(after).not.toContain('note:');
+  expect(after).toContain('api -> db "queries"');
+  expect(after).toContain('api -> cache "warms"');
+  expect(errors).toEqual([]);
+});
+
 test('a card row is edited in place by a double-click: its text, its value, and the row keeps its style and id', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, 'c: node at 200,120 240x80 kicker="ValidationJob"\n  | style=code "usp_Request_Reject"\n  | rej "Rejected" "terminal"\nx: node "X" at 560,120\nc.rej -> x\n');
