@@ -1527,31 +1527,51 @@ test('a reload brings back every open diagram, the active one, and its undo hist
 // no button of the bar at the bottom left is under the problems badge or the tab bar
 async function bottomLeftClear(page: import('@playwright/test').Page) {
   const covers = [page.locator('.problems'), page.locator('.bottomcenter .tabs')];
-  for (const b of await page.locator('.bottomleft button').all()) {
+  for (const b of await page.locator('.bottomleft button, .bottomleft a').all()) {
     if (!(await b.isVisible())) continue;
     const r = (await b.boundingBox())!;
     for (const c of covers) {
       if (!(await c.count())) continue;
       const o = (await c.boundingBox())!;
       const clear = r.x + r.width <= o.x || o.x + o.width <= r.x || r.y + r.height <= o.y || o.y + o.height <= r.y;
-      expect(clear, `${await b.getAttribute('aria-label')} under ${await c.getAttribute('class')}`).toBe(true);
+      expect(clear, `${(await b.getAttribute('aria-label')) ?? await b.textContent()} under ${await c.getAttribute('class')} at ${page.viewportSize()!.width}px`).toBe(true);
     }
   }
 }
 
 test('the bottom-left buttons stay clear of the problems badge on a phone and of a full tab bar on a laptop', async ({ page }) => {
-  // twelve boxes on one spot: a badge with a two-digit count
-  const crowded = Array.from({ length: 12 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 60},${40 + i * 20}`).join('\n') + '\n';
-  await page.setViewportSize({ width: 360, height: 800 });
+  // a hundred and ten boxes in a row, each over the next ones: a badge with a three-digit count
+  const crowded = Array.from({ length: 110 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 20},40`).join('\n') + '\n';
+  await page.setViewportSize({ width: 320, height: 640 });
   await paste(page, crowded);
-  await expect(page.locator('.problems')).toContainText(/\d\d/);
-  await bottomLeftClear(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await bottomLeftClear(page);
+  await expect(page.locator('.problems')).toContainText(/\d\d\d/);
+  for (const width of [320, 360, 390, 481, 541]) {
+    await page.setViewportSize({ width, height: 800 });
+    await bottomLeftClear(page);
+  }
   await page.setViewportSize({ width: 1024, height: 768 });
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(4);
   await bottomLeftClear(page);
+});
+
+test('on a phone, Zoom to 100% and the theme switch are in the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await paste(page, SMALL);
+  await expect(page.locator('.bottomleft .pct')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Dark theme' })).toBeHidden();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: /Zoom to 100%/ }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toContainText('100%');
+  await page.getByRole('menuitem', { name: 'Dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  // wider, they are in the bar and not in the menu
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.locator('.bottomleft .pct')).toHaveText('100%');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeHidden();
 });
 
 test('Fit to width shows a blank diagram at 100%', async ({ page }) => {
@@ -1927,6 +1947,10 @@ test('`fastdraw open --editor local`: the local editor opens the diagram from th
     await page.goto(s.url);
     await page.waitForSelector('svg.canvas');
     expect([...hosts]).toEqual([`127.0.0.1:${s.port}`]);
+    // in a laptop-sized window the tabs leave "Open there" and the link to the site uncovered
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await bottomLeftClear(page);
+    await page.setViewportSize({ width: 1500, height: 900 });
     // an edit is written to the file on this computer
     const k = await zoom(page);
     await drag(page, await corner(page, 'vm'), 40 * k, 0);

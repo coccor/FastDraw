@@ -22,7 +22,7 @@ import { TemplateDialog } from './Templates.tsx';
 import { TEMPLATES } from './templates.ts';
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Ellipsis, ExternalLink, FilePlus, LayoutTemplate, Circle, ClipboardPaste, Copy, Diamond, Download, FileText, FolderOpen, Hand, X, ImageDown, Link2, Lock, LockOpen,
-  Group, ListTree, Maximize, Menu, Minus, MousePointer2, MoveHorizontal, MoveUpRight, Pencil, Plus, Redo2, Smile, Square, Trash2, TriangleAlert, Type, Undo2, Ungroup,
+  Group, ListTree, Maximize, Menu, Minus, Moon, MousePointer2, MoveHorizontal, MoveUpRight, Pencil, Plus, Redo2, Smile, Square, Sun, Trash2, TriangleAlert, Type, Undo2, Ungroup, ZoomIn,
 } from 'lucide-react';
 import { IconDialog, IconGlyph } from './IconPicker.tsx';
 import { rememberIcon } from './recentIcons.ts';
@@ -36,7 +36,7 @@ import { extractSvg, extractPng } from '../../src/embed.ts';
 import { ExportDialog } from './ExportDialog.tsx';
 import { useEscape } from './useEscape.ts';
 import { ThemeToggle } from './ThemeToggle.tsx';
-import { useTheme } from './theme.ts';
+import { useTheme, setTheme } from './theme.ts';
 import { withIconImages, usedIconImages, MAX_ICON_BYTES, MAX_ICON_FILES } from '../../src/iconfiles.ts';
 import { useExtendedIcons } from './useExtendedIcons.ts';
 import { ICONS as BUILT_IN_ICONS } from '../../src/icons.ts';
@@ -1784,6 +1784,10 @@ export function App() {
             <hr />
             <button role="menuitem" onClick={() => { closePopups(); act.legend(); }}><ListTree size={16} />Add a legend</button>
             <hr />
+            {/* on a phone the bar at the bottom left leaves these out, so the problems badge has room */}
+            <button role="menuitem" className="phoneonly" onClick={() => { closePopups(); zoomTo(() => ZOOM_100); }}><ZoomIn size={16} />Zoom to 100%<kbd>{Math.round(view.k / ZOOM_100 * 100)}%</kbd></button>
+            {!LOCAL && <button role="menuitem" className="phoneonly" onClick={() => { closePopups(); setTheme(theme === 'dark' ? 'light' : 'dark'); }}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>}
+            <hr className="phoneonly" />
             <BackgroundMenu scene={viewScene} set={(bg) => act.setCanvas(bg)} />
           </div>
         )}
@@ -1841,7 +1845,7 @@ export function App() {
           <button className="iconbtn" title="Undo — Ctrl+Z" aria-label="Undo" disabled={!hist.current.past.length} onClick={() => undo(false)}><Undo2 size={16} /></button>
           <button className="iconbtn" title="Redo — Ctrl+Shift+Z" aria-label="Redo" disabled={!hist.current.future.length} onClick={() => undo(true)}><Redo2 size={16} /></button>
         </div>
-        {!LOCAL && <div className="island group"><ThemeToggle className="iconbtn" /></div>}
+        {!LOCAL && <div className="island group themegroup"><ThemeToggle className="iconbtn" /></div>}
         {LOCAL && (
           <div className="island group localbar">
             <a className="sitelink" href={SITE} target="_blank" rel="noopener" title="FastDraw's site: the hosted editor, looks, example diagrams and setup">Local editor · fastdraw.dev</a>
@@ -1868,7 +1872,7 @@ export function App() {
         </button>
       </div>
 
-      <div className="bottomcenter" onPointerDown={(e) => e.stopPropagation()}>
+      <div className={'bottomcenter' + (LOCAL ? ' local' : '')} onPointerDown={(e) => e.stopPropagation()}>
         <div className="island tabs" role="tablist" aria-label="Open diagrams">
           {folderFiles.length > 1 && (
             <label className="folderpick" title="Open another diagram from this folder">

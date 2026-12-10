@@ -59,6 +59,7 @@ button.island:hover { background: linear-gradient(var(--hover), var(--hover)) va
 .dropdown { position: absolute; top: 46px; left: 0; z-index: 6; padding: 6px; min-width: 232px; display: flex; flex-direction: column; }
 .dropdown button { justify-content: flex-start; padding: 7px 10px; text-align: left; }
 .dropdown button kbd { margin-left: auto; padding-left: 16px; }
+.dropdown .phoneonly { display: none; }
 .dropdown.ctx { position: fixed; top: auto; left: auto; min-width: 200px; }
 .canvasbg { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 6px; }
 .canvasbg > span { color: var(--mute); font-size: 12px; }
@@ -319,10 +320,14 @@ button.primary:hover { background: var(--accent-ink); }
   .exportopts { grid-template-columns: 1fr; gap: 4px; }
   .toolbar .tool { width: 34px; height: 34px; }
   .problems .pword { display: none; }
-  /* the zoom, undo and theme groups stay clear of the problems badge, a two-digit count included: the zoom
-     readout goes (pinching shows the size, and Fit and Fit to width set it) */
+}
+/* the zoom and undo groups stay clear of the problems badge, a three-digit count included, down to 320px:
+   Zoom to 100% (with the zoom) and the theme switch move into the menu. Wider than this the whole bar fits beside
+   a badge that says "110 problems" */
+@media (max-width: 540px) {
   .bottomleft { left: 8px; gap: 4px; }
-  .bottomleft .pct { display: none; }
+  .bottomleft .pct, .bottomleft .themegroup { display: none; }
+  .dropdown .phoneonly { display: flex; }
 }
 
 @media (max-width: 900px) {
@@ -376,6 +381,10 @@ button.primary:hover { background: var(--accent-ink); }
 .reconnect { padding: 2px 8px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); font-size: 12px; }
 @media (max-width: 900px) {
   .bottomcenter { bottom: 64px; max-width: calc(100% - 24px); }
+}
+/* the local editor's bar at the bottom left runs to about 570px: below 1400px the tabs take the row above it */
+@media (max-width: 1400px) {
+  .bottomcenter.local { bottom: 64px; max-width: calc(100% - 24px); }
 }
 
 /* ---- dark theme: the panels go dark; the canvas keeps the diagram's own look -------------------- */
