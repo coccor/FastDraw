@@ -319,6 +319,9 @@ button.primary:hover { background: var(--accent-ink); }
   .exportopts { grid-template-columns: 1fr; gap: 4px; }
   .toolbar .tool { width: 34px; height: 34px; }
   .problems .pword { display: none; }
+  /* the zoom, undo and theme groups stay clear of the problems badge */
+  .bottomleft { left: 8px; gap: 4px; }
+  .bottomleft .pct { min-width: 44px; padding: 0 4px; }
 }
 
 @media (max-width: 900px) {

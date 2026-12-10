@@ -22,7 +22,7 @@ import { TemplateDialog } from './Templates.tsx';
 import { TEMPLATES } from './templates.ts';
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Ellipsis, ExternalLink, FilePlus, LayoutTemplate, Circle, ClipboardPaste, Copy, Diamond, Download, FileText, FolderOpen, Hand, X, ImageDown, Link2, Lock, LockOpen,
-  Group, ListTree, Maximize, Menu, Minus, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Smile, Square, Trash2, TriangleAlert, Type, Undo2, Ungroup,
+  Group, ListTree, Maximize, Menu, Minus, MousePointer2, MoveHorizontal, MoveUpRight, Pencil, Plus, Redo2, Smile, Square, Trash2, TriangleAlert, Type, Undo2, Ungroup,
 } from 'lucide-react';
 import { IconDialog, IconGlyph } from './IconPicker.tsx';
 import { rememberIcon } from './recentIcons.ts';
@@ -135,6 +135,19 @@ function fitView(sc: Scene, panel = true) {
   const d = { x: sc.x + MARGIN, y: sc.y + MARGIN, w: Math.max(1, sc.w - 2 * MARGIN), h: Math.max(1, sc.h - 2 * MARGIN) };
   const k = blank ? ZOOM_100 : Math.min(FIT_MAX, Math.max(ZOOM_MIN, Math.min(a.w / d.w, a.h / d.h)));
   return { x: Math.round(a.x + (a.w - d.w * k) / 2 - d.x * k), y: Math.round(a.y + (a.h - d.h * k) / 2 - d.y * k), k };
+}
+// The view that fills the free area's width with the drawing (up to 160%), for a tall page read top to bottom.
+// What is in the middle of the free area stays there; a drawing taller than the area is not let go past its top or
+// bottom edge, and one that fits is centred.
+function fitWidthView(sc: Scene, v: { x: number; y: number; k: number }, panel = true) {
+  const a = freeArea(panel);
+  const d = { x: sc.x + MARGIN, y: sc.y + MARGIN, w: Math.max(1, sc.w - 2 * MARGIN), h: Math.max(1, sc.h - 2 * MARGIN) };
+  const k = Math.min(FIT_MAX, Math.max(ZOOM_MIN, a.w / d.w));
+  const x = a.x + (a.w - d.w * k) / 2 - d.x * k;
+  if (d.h * k <= a.h) return { x: Math.round(x), y: Math.round(a.y + (a.h - d.h * k) / 2 - d.y * k), k };
+  const mid = (a.y + a.h / 2 - v.y) / v.k;
+  const y = Math.min(a.y - d.y * k, Math.max(a.y + a.h - (d.y + d.h) * k, a.y + a.h / 2 - mid * k));
+  return { x: Math.round(x), y: Math.round(y), k };
 }
 const DEMOS: [string, string][] = [['Architecture', demoArch], ['Flowchart', demoFlow], ['Sequence', demoSeq]];
 const ICONS: Record<string, React.ReactNode> = {
@@ -1180,6 +1193,8 @@ export function App() {
   const zoomRef = useRef(zoomTo); zoomRef.current = zoomTo;
   const fit = () => setView(fitView(stateRef.current.scene));
   const fitRef = useRef(fit); fitRef.current = fit;
+  const fitWidth = () => setView((v) => fitWidthView(stateRef.current.scene, v));
+  const fitWidthRef = useRef(fitWidth); fitWidthRef.current = fitWidth;
 
   // The source with a new shape of `styleName` drawn from `a` to `b`: a drag sets its size, a click uses the style's own.
   // Shared by the live preview and the final drop so what is shown while dragging is what gets placed.
@@ -1515,6 +1530,7 @@ export function App() {
       if (mod && (e.key === '-' || e.key === '_')) { e.preventDefault(); zoomRef.current((k) => k / 1.2); return; }
       if (mod && e.key === '0') { e.preventDefault(); zoomRef.current(() => ZOOM_100); return; }
       if (!mod && e.shiftKey && e.code === 'Digit1') { e.preventDefault(); fitRef.current(); return; }
+      if (!mod && e.shiftKey && e.code === 'Digit2') { e.preventDefault(); fitWidthRef.current(); return; }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); setExportOpen(true); return; }
       if (mod && e.key.toLowerCase() === 'g') { e.preventDefault(); if (e.shiftKey) actRef.current.ungroup(); else actRef.current.group(); return; }
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); actRef.current.duplicate(); return; }
@@ -1818,6 +1834,7 @@ export function App() {
           <button className="pct" title="Reset zoom — Ctrl+0" onClick={() => zoomTo(() => ZOOM_100)}>{Math.round(view.k / ZOOM_100 * 100)}%</button>
           <button className="iconbtn" title="Zoom in — Ctrl+=" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
           <button className="iconbtn" title="Fit to screen — Shift+1" aria-label="Fit to screen" onClick={fit}><Maximize size={16} /></button>
+          <button className="iconbtn" title="Fit to width — Shift+2" aria-label="Fit to width" onClick={fitWidth}><MoveHorizontal size={16} /></button>
         </div>
         <div className="island group">
           <button className="iconbtn" title="Undo — Ctrl+Z" aria-label="Undo" disabled={!hist.current.past.length} onClick={() => undo(false)}><Undo2 size={16} /></button>

@@ -1594,6 +1594,36 @@ test('opening a diagram, Fit and Shift+1 centre the drawing in the free part of 
   expect(Math.max((box.r - box.l) / (free.r - free.l), (box.b - box.t) / (free.b - free.t))).toBeGreaterThan(0.9);
 });
 
+test('Fit to width and Shift+2 fill the free width with a tall drawing, keeping its middle in the middle', async ({ page }) => {
+  // a page far taller than wide: fit to screen shows it small, fit to width fills the width and runs past top and bottom
+  await paste(page, 'a: node "A" at 40,40 1200x64\nb: node "B" at 40,4000 1200x64\n');
+  const whole = await zoom(page);
+  const measure = () => page.evaluate(() => {
+    const rect = (s: string) => document.querySelector(s)?.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect());
+    const bottoms = [...document.querySelectorAll('.bottomleft > *, .bottomcenter > *, .bottomright > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+    const side = rect('.sidebar') ?? rect('.siderail');
+    return [
+      { l: Math.min(...boxes.map((r) => r.left)), r: Math.max(...boxes.map((r) => r.right)), t: Math.min(...boxes.map((r) => r.top)), b: Math.max(...boxes.map((r) => r.bottom)) },
+      { l: 0, r: side ? side.left : window.innerWidth, t: rect('.topcenter .toolbar')!.bottom, b: Math.min(...bottoms.map((r) => r.top)) },
+    ];
+  });
+  await page.getByRole('button', { name: 'Fit to width' }).click();
+  const wide = await zoom(page);
+  expect(wide).toBeGreaterThan(whole * 1.5);
+  const [box, free] = await measure();
+  expect(box.l).toBeGreaterThanOrEqual(free.l); expect(box.r).toBeLessThanOrEqual(free.r);
+  expect((box.r - box.l) / (free.r - free.l)).toBeGreaterThan(0.9);
+  expect(Math.abs((box.l + box.r) / 2 - (free.l + free.r) / 2)).toBeLessThan(2);
+  // the drawing's middle stays in the middle of the free area; its ends are off screen
+  expect(Math.abs((box.t + box.b) / 2 - (free.t + free.b) / 2)).toBeLessThan(2);
+  expect(box.t).toBeLessThan(free.t); expect(box.b).toBeGreaterThan(free.b);
+  await page.keyboard.press('Shift+1');
+  expect(await zoom(page)).toBeCloseTo(whole, 5);
+  await page.keyboard.press('Shift+2');
+  expect(await zoom(page)).toBeCloseTo(wide, 5);
+});
+
 test('Escape closes the export and paste dialogs, from the shortcut and from the menu', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, SMALL);
