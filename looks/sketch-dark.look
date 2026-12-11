@@ -115,5 +115,5 @@ guidance "Finish with a legend: one statement, 'legend at x,y' followed by style
 // ---- document pages: an explanation written as one page of text and diagrams ----
 style prose extends paragraph size=15 use="a document page: running text; give width= so it wraps"
 style figcaption extends caption size=12 use="a document page: the caption under a figure, starting **Fig. 1**"
-style sheet shape=rect radius=12 fill=paper stroke=soft sw=1.5 layer=back
+style sheet shape=rect radius=12 fill=paper stroke=soft sw=1.5 layer=page
     use="a document page: one section's sheet"

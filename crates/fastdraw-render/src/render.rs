@@ -3892,9 +3892,12 @@ pub fn render_body(sc: &Scene, background: bool) -> String {
             n(sc.h)
         ));
     }
-    for s in &sc.shapes {
-        if s.back {
-            out.push(faded(&s.p, turned(s, draw_shape(&mut cx, look, s))));
+    // a page (layer=page: a document's sheet) under every other back shape, since it is written after what it holds
+    for page in [true, false] {
+        for s in &sc.shapes {
+            if s.back && (g(&s.p, "layer") == Some("page")) == page {
+                out.push(faded(&s.p, turned(s, draw_shape(&mut cx, look, s))));
+            }
         }
     }
     // lines go under the shapes, except those marked layer=front (an edge drawn on a face)

@@ -180,7 +180,7 @@ export function setAt(toks: Tok[], x: number, y: number, base?: number): Tok[] {
   const rel = i >= 0 ? /^[^,]+,(below|[A-Za-z_][\w-]*\.(?:top|bottom))(?:[+-]\d+(?:\.\d+)?)?$/.exec(toks[i + 1]?.v ?? '') : null;
   if (rel && base !== undefined) {
     const d = Math.round((y - base) * 100) / 100;
-    toks[i + 1] = { t: 'word', v: `${n(x)},${rel[1]}${d ? (d > 0 ? '+' : '-') + Math.abs(d) : ''}` };
+    toks[i + 1] = { t: 'word', v: `${Math.round(x * 100) / 100},${rel[1]}${d ? (d > 0 ? '+' : '-') + Math.abs(d) : ''}` };
     return toks;
   }
   if (i >= 0 && toks[i + 1]) { toks[i + 1] = { t: 'word', v: `${n(x)},${n(y)}` }; return toks; }

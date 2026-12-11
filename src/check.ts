@@ -449,11 +449,11 @@ function unescapedStars(t: string): string {
 }
 
 // What a chart draws outside its plot box (src/chart.ts): its x labels (9pt mono, 8pt under the box) and x title (36pt
-// under it) below, and its title (12 or 32pt above) and key (20pt above) when it has them. `below` counts only the box.
+// under it) below, and its title (12 or 32pt above), y title (12pt above) and key (20pt above) when it has them. `below` counts only the box.
 function chartBands(s: Shape): Box[] {
   const tick = Number(s.p['tick.size'] ?? 9) || 9, key = (s.rows ?? []).filter((r) => r.cells[0]).length > 1 && s.p.key !== '0';
   const out: Box[] = [{ x: s.x, y: s.y + s.h + 2, w: s.w, h: (s.p.xtitle ? 40 : 11 + tick) - 2 }];
-  const up = s.text ? (s.p.ytitle || key ? 44 : 24) : key ? 22 : 0;
+  const up = s.text ? (s.p.ytitle || key ? 44 : 24) : s.p.ytitle || key ? 22 : 0;
   if (up) out.push({ x: s.x, y: s.y - up, w: s.w, h: up - 2 });
   return out;
 }

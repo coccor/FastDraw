@@ -1198,7 +1198,9 @@ export function renderBody(sc: Scene, background = true): string {
     out.push(`<rect class="fd-page" x="${sc.x}" y="${sc.y}" width="26" height="${sc.h}" fill="url(#fd-feed-l)"/><rect class="fd-page" x="${sc.x + sc.w - 26}" y="${sc.y}" width="26" height="${sc.h}" fill="url(#fd-feed-r)"/>`);
     out.push(`<path class="fd-page" d="M ${sc.x + 26},${sc.y} v ${sc.h} M ${sc.x + sc.w - 26},${sc.y} v ${sc.h}" stroke="${c}" stroke-width="1" stroke-dasharray="2 3" fill="none"/>`);
   }
-  for (const s of sc.shapes) if (s.back) out.push(faded(s.p, turned(s, drawShape(look, s))));
+  // a page (layer=page: a document's sheet) under every other back shape, since it is written after what it holds
+  for (const s of sc.shapes) if (s.back && s.p.layer === 'page') out.push(faded(s.p, turned(s, drawShape(look, s))));
+  for (const s of sc.shapes) if (s.back && s.p.layer !== 'page') out.push(faded(s.p, turned(s, drawShape(look, s))));
   // lines go under the shapes, except those marked layer=front (an edge drawn on a face)
   const conns = sc.shapes.some((s) => num(s.p.depth, 0) > 0) ? sc.conns.map((c) => footed(c, sc.shapes)) : sc.conns;
   const under = conns.filter((c) => c.p.layer !== 'front'), over = conns.filter((c) => c.p.layer === 'front');

@@ -138,6 +138,7 @@ Ligatures are turned off in every font, in the editor, the SVG and the PNG: `--`
 | `blend=multiply` | let this style's ink darken what it overlaps, like overprinting (also on line and text styles) |
 | `sketch=0` | with `canvas sketch=` on: draw this style with clean lines (works on line styles too) |
 | `layer=back` | draw behind everything (for regions like `zone`) |
+| `layer=page` | draw behind even the `layer=back` shapes (a document page's `sheet`, written after what it holds) |
 | `title.*` | the main text: `title.font`, `title.size`, `title.weight`, `title.color`, `title.italic=1`, `title.spacing` (in em), `title.caps=1`; `title.pos=top` puts it as a small caption at the top edge, `title.dy=` moves that caption up or down and `title.fill=` colours the patch behind it (`none` for no patch) |
 | `sub.*` | the second line (`sub=` on an element): `sub.font`, `sub.size`, `sub.color` |
 | `tag.*` | the corner markers (`tag=`, `tag.tr=`, `tag.bl=`, `tag.br=`): `tag.color`, `tag.border`, `tag.font`, `tag.size` |

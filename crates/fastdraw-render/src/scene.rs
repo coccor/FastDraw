@@ -2851,7 +2851,7 @@ impl Builder {
             style: style_name.clone(),
             shape: p.get("shape").cloned().unwrap_or_else(|| "rect".into()),
             text,
-            back: p.get("layer").map(String::as_str) == Some("back"),
+            back: matches!(p.get("layer").map(String::as_str), Some("back" | "page")),
             legend: None,
             rows: None,
             cols: None,
@@ -2957,7 +2957,7 @@ impl Builder {
         // what lays out its contents sets its own height after bottom= did (a legend's comes later still)
         if bottom_set && (sh.h != h_bottom || sh.shape == "legend") {
             let bv = over.get("bottom").cloned().unwrap_or_default();
-            self.err(line, format!("bottom={bv} does nothing on {}: a card with rows, a table, a legend and a polygon with no size take their height from what is in them; leave bottom= out", sh.id));
+            self.err(line, format!("bottom={bv} does nothing on {}: a Wxauto card with rows, a table, a legend and a polygon with no size take their height from what is in them; leave bottom= out", sh.id));
         }
         if sh.shape == "legend" {
             self.legend(line, &mut sh, &over, size0.is_some());

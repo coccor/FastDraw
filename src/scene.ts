@@ -805,7 +805,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     size = size ?? { w: 120, h: 48 };
     const sh: Shape = {
       id: register('shape', 's'), line: st.line, style: styleName, p, shape: p.shape ?? 'rect', text,
-      back: p.layer === 'back', x: at?.x ?? 0, y: at?.y ?? 0, w: size.w, h: size.h,
+      back: p.layer === 'back' || p.layer === 'page', x: at?.x ?? 0, y: at?.y ?? 0, w: size.w, h: size.h,
     };
     // bottom= puts the shape's bottom edge at an element written above: a sheet behind a section is written after
     // it, from its first line down to its last (bottom=below+40), and grows with it
@@ -882,7 +882,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     if (autoH && !sh.autoH && !bottomSet && sh.shape !== 'table' && sh.shape !== 'legend') { err(st.line, `${size!.w}xauto: an auto height is for a card, a box with rows (| "text") that it grows to fit; give ${sh.id} a height, e.g. ${size!.w}x64`); sh.h = 48; }
     // what lays out its contents sets its own height after bottom= did (a legend's comes later still)
     if (bottomSet && (sh.h !== hBottom || sh.shape === 'legend')) {
-      err(st.line, `bottom=${over.bottom} does nothing on ${sh.id}: a card with rows, a table, a legend and a polygon with no size take their height from what is in them; leave bottom= out`);
+      err(st.line, `bottom=${over.bottom} does nothing on ${sh.id}: a Wxauto card with rows, a table, a legend and a polygon with no size take their height from what is in them; leave bottom= out`);
       sh.hBase = sh.hRef = undefined;
     }
     if (sh.shape === 'legend') {

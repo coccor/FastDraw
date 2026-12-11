@@ -339,3 +339,30 @@ test('check warns about a text over the labels a chart draws outside its plot bo
   assert.equal(msgs(near).length, 1);
   assert.deepEqual(msgs(clear), []);
 });
+
+test('a sheet (layer=page) is drawn under a zone inside it, though it is written after it', async () => {
+  const { renderSvg } = await import('../src/render.ts');
+  const src = 'p: text "01" at 80,80 style=eyebrow\nvpc: zone "VPC" at 80,below+28 480x200 fill=#222222\nsheet at 40,p.top-40 960xauto bottom=below+40 fill=#111111';
+  const svg = renderSvg(buildScene(src, null));
+  assert.ok(svg.indexOf('#111111') >= 0 && svg.indexOf('#111111') < svg.indexOf('#222222'));
+});
+
+test('check sees a chart\'s y title above its box when the chart has no title', async () => {
+  const { check } = await import('../src/check.ts');
+  const src = 'runs_text: text "Runs per day last week." at 80,40 style=prose width=680\nruns_chart: chart at 80,below+12 600x200 x=Mon,Tue,Wed ytitle="Runs"\n  | bars 3 5 4\n';
+  assert.ok(check(buildScene(src, null)).some((i) => /runs_text overlaps the labels chart runs_chart/.test(i.msg)));
+});
+
+test('settling does not stop while later misses wait: an element nobody touched keeps its place', () => {
+  const src = 'p: text "Intro" at 80,40 style=prose width=680\ntall: rect at 600,below+20 300x300\na: text "A" at 80.5,below-200 style=prose width=200\nc: rect at 80,below+20 800x40\n';
+  const out = deleteElements(src, buildScene(src, null), ['tall']);
+  assert.equal(shape(out, 'c').y, shape(src, 'c').y);
+});
+
+test('dragging a corner of a polygon with bottom= writes its height and drops bottom=', () => {
+  const src = 'p: text "x" at 80,40 style=prose\nv: polygon at 80,below+20 200x100 points=0,0;200,0;100,100 bottom=below+140';
+  const s = shape(src, 'v');
+  const out = movePolyPoint(src, s, 2, { x: s.poly![2].x, y: s.poly![2].y - 40 });
+  assert.doesNotMatch(out, /bottom=/);
+  assert.equal(Math.round(shape(out, 'v').h), Math.round(s.h - 40));
+});

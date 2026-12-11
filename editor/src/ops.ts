@@ -104,7 +104,7 @@ const bottomProp = (t: Tok[]) => t.find((k) => k.t === 'prop' && k.k === 'bottom
 function pointText(e: End, x: number, y: number, shift = 0): string {
   if (!e.yAnchor?.ref) return `${Math.round(x)},${Math.round(y)}`;
   const ref = e.yAnchor.below ? 'below' : `${e.yAnchor.id}.${e.yAnchor.edge}`;
-  return `${Math.round(x)},${withAnchorNumber(ref, Math.round(y - (e.pt.y - e.yAnchor.n + shift)))}`;
+  return `${r2(x)},${withAnchorNumber(ref, y - (e.pt.y - e.yAnchor.n + shift))}`;
 }
 
 // Where an element is: a shape's box, a text's at and box, and a line's anchored points.
@@ -148,8 +148,9 @@ function depsOf(toks: Tok[], e: El): Dep[] {
 }
 function settle(src: string, sc: Scene, want: Map<number, Place>): string {
   if (!want.size) return src;
+  let stuck = false;
   for (let pass = 0; pass < 64; pass++) {
-    const now = buildScene(src, null, '', sc.look), plain = pass >= 60, at = placesOf(src);
+    const now = buildScene(src, null, '', sc.look), plain = pass >= 60 || stuck, at = placesOf(src);
     const toksAt = new Map(parseStatements(src).map((st) => [st.line, st.toks]));
     const lineOf = new Map<string, number>([...now.shapes, ...now.texts].map((e) => [e.id, e.line]));
     const patches = new Map<number, Patch>();
@@ -190,7 +191,8 @@ function settle(src: string, sc: Scene, want: Map<number, Place>): string {
     }
     if (!patches.size) return src;
     const next = patchSource(src, patches);
-    if (next === src) return src;
+    // nothing changed while later misses waited for this one: write those as plain numbers, which land
+    if (next === src) { if (plain || firstMiss === Infinity) return src; stuck = true; continue; }
     src = next;
   }
   return src;
@@ -778,7 +780,8 @@ export function movePolyPoint(src: string, s: Shape, index: number, p: Pt): stri
   const x0 = Math.min(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y));
   const w = Math.max(...pts.map((q) => q.x)) - x0, h = Math.max(...pts.map((q) => q.y)) - y0;
   const points = pts.map((q) => `${q.x - x0},${q.y - y0}`).join(';');
-  return patchSource(src, new Map([[s.line, (t) => setProp(setSize(setAt(t, x0, y0, s.yBase), w, h), 'points', points)]]));
+  // the corner sets the height now, so a bottom= edge goes
+  return patchSource(src, new Map([[s.line, (t) => setProp(setProp(setSize(setAt(t, x0, y0, s.yBase), w, h), 'points', points), 'bottom', null)]]));
 }
 
 // Change how lines run (right angles, straight, curved); a hand-set route belongs to the old shape, so it goes.
