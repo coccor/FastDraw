@@ -124,6 +124,10 @@ function freeArea(panel = true) {
     const q = el.getBoundingClientRect();
     if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown')) continue;
     if (el.matches('.panel, .sidebar, .siderail')) { if (q.left + q.width / 2 < vw / 2) l = Math.max(l, q.right); else r = Math.min(r, q.left); }
+    // by the corner it is in: a tall problem list in a short window still sits at the bottom. The panel's corner
+    // moves to the bottom on a narrow screen, so what else is in it goes by where its middle is
+    else if (el.parentElement?.matches('.bottomleft, .bottomcenter, .bottomright')) b = Math.min(b, q.top);
+    else if (el.parentElement?.matches('.topleft, .topcenter')) t = Math.max(t, q.bottom);
     else if (q.top + q.height / 2 < vh / 2) t = Math.max(t, q.bottom);
     else b = Math.min(b, q.top);
   }
@@ -1531,6 +1535,20 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      // in an open menu, or on a button that opens one, Enter and Space press the button and the up and down arrows
+      // go from item to item, instead of editing, panning or moving the selection. Elsewhere (a tool button just
+      // clicked) the keys stay the canvas's, so the arrows still nudge what is selected
+      const inMenu = (e.target as HTMLElement).closest?.('[role="menu"], [aria-haspopup="menu"]');
+      if (inMenu && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
+          const at = items.indexOf(document.activeElement as HTMLElement);
+          const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          if (items[next]) { e.preventDefault(); items[next].focus(); }
+          return;
+        }
+        if (e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow')) return;
+      }
       const { sel: s, scene: sc, src: text } = stateRef.current;
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === ' ') { space.current = true; force((n) => n + 1); e.preventDefault(); return; }
@@ -1796,6 +1814,9 @@ export function App() {
             <button role="menuitem" onClick={() => { closePopups(); act.legend(); }}><ListTree size={16} />Add a legend</button>
             <hr />
             <BackgroundMenu scene={viewScene} set={(bg) => act.setCanvas(bg)} />
+            {/* on a phone the theme switch leaves the bar at the bottom left, so the problems badge has room */}
+            {!LOCAL && <hr className="phoneonly" />}
+            {!LOCAL && <ThemeToggle item className="phoneonly" onPick={closePopups} />}
           </div>
         )}
         <Panel sc={viewScene} src={cur} sel={sel} act={act} />
@@ -1847,7 +1868,7 @@ export function App() {
           <button className="pct" title="Zoom to 100%, fit to screen or fit to width" aria-haspopup="menu" aria-expanded={zoomOpen}
             onClick={() => { setZoomOpen((o) => !o); setMenuOpen(false); setCtx(null); }}>{Math.round(view.k / ZOOM_100 * 100)}%</button>
           <button className="iconbtn" title="Zoom in — Ctrl+=" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
-          <button className="iconbtn" title="Fit to screen — Shift+1" aria-label="Fit to screen" onClick={fit}><Maximize size={16} /></button>
+          <button className="iconbtn fitbtn" title="Fit to screen — Shift+1" aria-label="Fit to screen" onClick={fit}><Maximize size={16} /></button>
         </div>
         {zoomOpen && (
           <div className="dropdown island zoommenu" role="menu" aria-label="Zoom">
@@ -1860,7 +1881,7 @@ export function App() {
           <button className="iconbtn" title="Undo — Ctrl+Z" aria-label="Undo" disabled={!hist.current.past.length} onClick={() => undo(false)}><Undo2 size={16} /></button>
           <button className="iconbtn" title="Redo — Ctrl+Shift+Z" aria-label="Redo" disabled={!hist.current.future.length} onClick={() => undo(true)}><Redo2 size={16} /></button>
         </div>
-        {!LOCAL && <div className="island group"><ThemeToggle className="iconbtn" /></div>}
+        {!LOCAL && <div className="island group themegroup"><ThemeToggle className="iconbtn" /></div>}
         {LOCAL && (
           <div className="island group localbar">
             <a className="sitelink" href={SITE} target="_blank" rel="noopener" title="FastDraw's site: the hosted editor, looks, example diagrams and setup">Local editor · fastdraw.dev</a>
@@ -1887,7 +1908,7 @@ export function App() {
         </button>
       </div>
 
-      <div className="bottomcenter" onPointerDown={(e) => e.stopPropagation()}>
+      <div className={'bottomcenter' + (LOCAL ? ' local' : '')} onPointerDown={(e) => e.stopPropagation()}>
         <div className="island tabs" role="tablist" aria-label="Open diagrams">
           {folderFiles.length > 1 && (
             <label className="folderpick" title="Open another diagram from this folder">

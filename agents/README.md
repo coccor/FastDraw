@@ -24,8 +24,8 @@ update once the version on `main` changes, get the skill as it is on `main`.
 A README on GitHub can only show the PNG from `fastdraw render`. A docs site (Starlight, Docusaurus,
 VitePress, plain HTML) can show the `.fdraw` file itself with the `<fastdraw-diagram>` element from
 https://fastdraw.dev/embed.js, keeping the PNG inside it for readers without JavaScript. Both instruction
-files above tell the agent to do that; the element is described under "Embedding a diagram" in the
-main README.
+files above tell the agent to do that; the element is described in
+[`docs/embedding.md`](../docs/embedding.md).
 
 ## Why the skill and the look are diagram-design's (2026-12-04)
 

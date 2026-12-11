@@ -1524,6 +1524,94 @@ test('a reload brings back every open diagram, the active one, and its undo hist
   expect(errors).toEqual([]);
 });
 
+// No button at the bottom left is under the problems badge or the tab bar.
+async function bottomLeftClear(page: import('@playwright/test').Page) {
+  const covers = [page.locator('.problems'), page.locator('.bottomcenter .tabs')];
+  for (const b of await page.locator('.bottomleft button, .bottomleft a').all()) {
+    if (!(await b.isVisible())) continue;
+    const r = (await b.boundingBox())!;
+    for (const c of covers) {
+      if (!(await c.count())) continue;
+      const o = (await c.boundingBox())!;
+      const clear = r.x + r.width <= o.x || o.x + o.width <= r.x || r.y + r.height <= o.y || o.y + o.height <= r.y;
+      expect(clear, `${(await b.getAttribute('aria-label')) ?? await b.textContent()} under ${await c.getAttribute('class')} at ${page.viewportSize()!.width}px`).toBe(true);
+    }
+  }
+}
+
+test('the bottom-left buttons stay clear of the problems badge on a phone and of a full tab bar on a laptop', async ({ page }) => {
+  // a hundred and ten boxes in a row, each over the next ones: a badge with a three-digit count
+  const crowded = Array.from({ length: 110 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 20},40`).join('\n') + '\n';
+  await page.setViewportSize({ width: 320, height: 640 });
+  await paste(page, crowded);
+  await expect(page.locator('.problems')).toContainText(/\d\d\d/);
+  for (const width of [320, 360, 390, 481, 541]) {
+    await page.setViewportSize({ width, height: 800 });
+    await bottomLeftClear(page);
+  }
+  await page.setViewportSize({ width: 1024, height: 768 });
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(4);
+  await bottomLeftClear(page);
+});
+
+test('on a phone the theme switch is in the menu and Fit to screen in the zoom menu; wider, both are in the bar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await paste(page, SMALL);
+  await expect(page.locator('.bottomleft .pct')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fit to screen' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Dark theme' })).toBeHidden();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('menuitem', { name: 'Light theme' })).toHaveCount(0); // choosing it closed the menu
+  await page.locator('.bottomleft .pct').click();
+  await expect(page.getByRole('menuitem', { name: /Fit to screen/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.getByRole('button', { name: 'Fit to screen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Light theme' })).toBeHidden();
+});
+
+test('the zoom menu works from the keyboard, with boxes selected', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await paste(page, SMALL);
+  const errors = noPageErrors(page);
+  const before = await source(page);
+  const pct = page.locator('.bottomleft .pct'), menu = page.getByRole('menu', { name: 'Zoom' });
+  // one box selected: Enter on the percentage opens the menu, not the box's text
+  await page.locator('rect[data-id="api"]').first().click();
+  await pct.focus();
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  await expect(page.locator('.textedit')).toHaveCount(0);
+  // the arrows go from item to item and leave the selection where it is; Enter chooses
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Fit to screen/ })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: /Fit to width/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  expect(await source(page)).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('in a short window, a fit with a tall problem list open keeps the drawing above the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 400 });
+  await paste(page, Array.from({ length: 14 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 20},40`).join('\n') + '\n');
+  await page.locator('.problems').click();
+  await expect(page.locator('.issuelist')).toBeVisible();
+  await page.keyboard.press('Shift+Digit1');
+  const bar = (await page.locator('.bottomleft').boundingBox())!;
+  const drawn = await page.evaluate(() => Math.max(...[...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect().bottom)));
+  expect(drawn).toBeLessThan(bar.y);
+});
+
 test('at phone width every tool and the menu button can be reached, and the page does not scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await paste(page, SMALL);
@@ -1537,12 +1625,8 @@ test('at phone width every tool and the menu button can be reached, and the page
     expect(r.x >= menu.x + menu.width || r.y >= menu.y + menu.height).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  // the problems badge leaves the zoom, undo and theme buttons beside it uncovered
-  const badge = (await page.locator('.problems').boundingBox())!;
-  for (const b of await page.locator('.bottomleft button').all()) {
-    const r = (await b.boundingBox())!;
-    expect(r.x + r.width <= badge.x || r.y + r.height <= badge.y).toBe(true);
-  }
+  // the problems badge leaves the zoom and undo buttons beside it uncovered
+  await bottomLeftClear(page);
   await expect(page.getByRole('button', { name: 'No problems' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
@@ -1863,6 +1947,12 @@ test('`fastdraw open --editor local`: the local editor opens the diagram from th
     await page.goto(s.url);
     await page.waitForSelector('svg.canvas');
     expect([...hosts]).toEqual([`127.0.0.1:${s.port}`]);
+    // in a laptop-sized window, with a second tab, the tabs leave "Open there" and the link to the site uncovered
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+    await bottomLeftClear(page);
+    await page.getByRole('tab').first().click();
+    await page.setViewportSize({ width: 1500, height: 900 });
     // an edit is written to the file on this computer
     const k = await zoom(page);
     await drag(page, await corner(page, 'vm'), 40 * k, 0);
