@@ -2572,3 +2572,92 @@ test('turning a free text keeps it where it is', async ({ page }) => {
   expect(Math.abs(after.y + after.height / 2 - (before.y + before.height / 2))).toBeLessThan(3);
   expect(after.height).toBeGreaterThan(after.width);
 });
+
+test('Fit to width, in the zoom menu, and Shift+2 fill the free width with a tall drawing, keeping its middle in the middle', async ({ page }) => {
+  // a page far taller than wide: fit to screen shows it small, fit to width fills the width and runs past top and bottom
+  await paste(page, 'a: node "A" at 40,40 1200x64\nb: node "B" at 40,4000 1200x64\n');
+  const whole = await zoom(page);
+  const measure = () => page.evaluate(() => {
+    const rect = (s: string) => document.querySelector(s)?.getBoundingClientRect();
+    const boxes = [...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect());
+    const bottoms = [...document.querySelectorAll('.bottomleft > *, .bottomcenter > *, .bottomright > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+    const side = rect('.sidebar') ?? rect('.siderail');
+    return [
+      { l: Math.min(...boxes.map((r) => r.left)), r: Math.max(...boxes.map((r) => r.right)), t: Math.min(...boxes.map((r) => r.top)), b: Math.max(...boxes.map((r) => r.bottom)) },
+      { l: 0, r: side ? side.left : window.innerWidth, t: rect('.topcenter .toolbar')!.bottom, b: Math.min(...bottoms.map((r) => r.top)) },
+    ];
+  });
+  await page.locator('.bottomleft .pct').click();
+  await page.getByRole('menuitem', { name: /Fit to width/ }).click();
+  const wide = await zoom(page);
+  expect(wide).toBeGreaterThan(whole * 1.5);
+  const [box, free] = await measure();
+  expect(box.l).toBeGreaterThanOrEqual(free.l); expect(box.r).toBeLessThanOrEqual(free.r);
+  expect((box.r - box.l) / (free.r - free.l)).toBeGreaterThan(0.9);
+  expect(Math.abs((box.l + box.r) / 2 - (free.l + free.r) / 2)).toBeLessThan(2);
+  // the drawing's middle stays in the middle of the free area; its ends are off screen
+  expect(Math.abs((box.t + box.b) / 2 - (free.t + free.b) / 2)).toBeLessThan(2);
+  expect(box.t).toBeLessThan(free.t); expect(box.b).toBeGreaterThan(free.b);
+  await page.keyboard.press('Shift+1');
+  expect(await zoom(page)).toBeCloseTo(whole, 5);
+  await page.keyboard.press('Shift+2');
+  expect(await zoom(page)).toBeCloseTo(wide, 5);
+});
+
+test('the zoom percentage opens a menu: Zoom to 100%, Fit to screen, Fit to width; a blank diagram fits at 100%', async ({ page }) => {
+  await paste(page, SMALL);
+  const pct = page.locator('.bottomleft .pct');
+  const menu = page.getByRole('menu', { name: 'Zoom' });
+  await page.keyboard.press('Control+=');
+  await expect(pct).not.toHaveText('100%');
+  await pct.click();
+  await expect(menu.getByRole('menuitem')).toHaveText([/Zoom to 100%/, /Fit to screen/, /Fit to width/]);
+  await page.getByRole('menuitem', { name: /Zoom to 100%/ }).click();
+  await expect(pct).toHaveText('100%');
+  await expect(menu).toHaveCount(0);
+  // Escape closes it, and so does a press on the canvas
+  await pct.click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await pct.click();
+  await page.mouse.click(700, 450);
+  await expect(menu).toHaveCount(0);
+  // and so does opening the main menu: only that one is open then
+  await pct.click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // on a phone it opens above the bar and stays on the screen
+  await page.setViewportSize({ width: 360, height: 640 });
+  await pct.click();
+  const m = (await menu.boundingBox())!, p = (await pct.boundingBox())!;
+  expect(m.x).toBeGreaterThanOrEqual(0); expect(m.y).toBeGreaterThanOrEqual(0);
+  expect(m.x + m.width).toBeLessThanOrEqual(360); expect(m.y + m.height).toBeLessThanOrEqual(p.y);
+  await page.keyboard.press('Escape');
+  // with the problem list open, a fit keeps the drawing above it; the open zoom menu does not count
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: /Paste diagram text/ }).click();
+  await page.locator('.modal textarea').fill(Array.from({ length: 12 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 40},${40 + i * 60}`).join('\n') + '\n');
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await page.locator('.problems').click();
+  const list = (await page.locator('.issuelist').boundingBox())!;
+  await pct.click();
+  await page.getByRole('menuitem', { name: /Fit to screen/ }).click();
+  const drawn = await page.evaluate(() => Math.max(...[...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect().bottom)));
+  expect(drawn).toBeLessThanOrEqual(list.y);
+  // an open menu does not count, and a fit closes it: Shift+1 with the main menu open gives the same zoom
+  const fitted = await pct.textContent();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.keyboard.press('Shift+Digit1');
+  await expect(page.locator('.dropdown')).toHaveCount(0);
+  await expect(pct).toHaveText(fitted!);
+  // a blank diagram
+  await page.goto('/edit/');
+  await page.getByRole('button', { name: /New diagram/ }).click();
+  await page.waitForSelector('svg.canvas');
+  await page.locator('.bottomleft .pct').click();
+  await page.getByRole('menuitem', { name: /Fit to width/ }).click();
+  await expect(page.locator('.bottomleft .pct')).toHaveText('100%');
+});

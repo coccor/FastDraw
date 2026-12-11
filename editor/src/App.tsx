@@ -22,7 +22,7 @@ import { TemplateDialog } from './Templates.tsx';
 import { TEMPLATES } from './templates.ts';
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Ellipsis, ExternalLink, FilePlus, LayoutTemplate, Circle, ClipboardPaste, Copy, Diamond, Download, FileText, FolderOpen, Hand, X, ImageDown, Link2, Lock, LockOpen,
-  Group, ListTree, Maximize, Menu, Minus, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Smile, Square, Trash2, TriangleAlert, Type, Undo2, Ungroup,
+  Group, ListTree, Maximize, Menu, Minus, MousePointer2, MoveHorizontal, MoveUpRight, Pencil, Plus, Redo2, Smile, Square, Trash2, TriangleAlert, Type, Undo2, Ungroup, ZoomIn,
 } from 'lucide-react';
 import { IconDialog, IconGlyph } from './IconPicker.tsx';
 import { rememberIcon } from './recentIcons.ts';
@@ -114,13 +114,15 @@ const ZOOM_MIN = 0.1 * ZOOM_100, ZOOM_MAX = 4 * ZOOM_100, FIT_MAX = 2 * PT;
 // The part of the window a diagram can use: the window less what floats over the canvas. The style panel and the
 // sidebar (open, or as its rail) take a strip off their side; everything else (the menu button, the toolbar and its
 // banners, the bars along the bottom) takes a band off the top or the bottom. `panel: false` leaves the style panel
-// out, for a diagram being opened: opening clears the selection, which closes the panel.
+// out, for a diagram being opened: opening clears the selection, which closes the panel. An open menu is left out: making a
+// fit closes it (fit and fitWidth below), so the drawing should not shrink to keep clear of it. The problem list stays open
+// until its badge is pressed, so it counts.
 function freeArea(panel = true) {
   const vw = window.innerWidth, vh = window.innerHeight, pad = 24;
   let l = 0, r = vw, t = 0, b = vh;
   for (const el of document.querySelectorAll<HTMLElement>('.topleft > *, .topcenter > *, .topright > *, .bottomleft > *, .bottomcenter > *, .bottomright > *')) {
     const q = el.getBoundingClientRect();
-    if (!q.width || !q.height || (!panel && el.matches('.panel'))) continue;
+    if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown')) continue;
     if (el.matches('.panel, .sidebar, .siderail')) { if (q.left + q.width / 2 < vw / 2) l = Math.max(l, q.right); else r = Math.min(r, q.left); }
     else if (q.top + q.height / 2 < vh / 2) t = Math.max(t, q.bottom);
     else b = Math.min(b, q.top);
@@ -135,6 +137,20 @@ function fitView(sc: Scene, panel = true) {
   const d = { x: sc.x + MARGIN, y: sc.y + MARGIN, w: Math.max(1, sc.w - 2 * MARGIN), h: Math.max(1, sc.h - 2 * MARGIN) };
   const k = blank ? ZOOM_100 : Math.min(FIT_MAX, Math.max(ZOOM_MIN, Math.min(a.w / d.w, a.h / d.h)));
   return { x: Math.round(a.x + (a.w - d.w * k) / 2 - d.x * k), y: Math.round(a.y + (a.h - d.h * k) / 2 - d.y * k), k };
+}
+// The view that fills the free area's width with the drawing (up to 160%), for a tall page read top to bottom. A
+// drawing taller than the area keeps what is in the middle of the area there, and is not let go past its top or
+// bottom edge; one that fits is centred. A blank canvas is shown at 100%, as fitView shows it.
+function fitWidthView(sc: Scene, v: { x: number; y: number; k: number }, panel = true) {
+  if (!sc.shapes.length && !sc.texts.length && !sc.conns.length) return fitView(sc, panel);
+  const a = freeArea(panel);
+  const d = { x: sc.x + MARGIN, y: sc.y + MARGIN, w: Math.max(1, sc.w - 2 * MARGIN), h: Math.max(1, sc.h - 2 * MARGIN) };
+  const k = Math.min(FIT_MAX, Math.max(ZOOM_MIN, a.w / d.w));
+  const x = a.x + (a.w - d.w * k) / 2 - d.x * k;
+  if (d.h * k <= a.h) return { x: Math.round(x), y: Math.round(a.y + (a.h - d.h * k) / 2 - d.y * k), k };
+  const mid = (a.y + a.h / 2 - v.y) / v.k;
+  const y = Math.min(a.y - d.y * k, Math.max(a.y + a.h - (d.y + d.h) * k, a.y + a.h / 2 - mid * k));
+  return { x: Math.round(x), y: Math.round(y), k };
 }
 const DEMOS: [string, string][] = [['Architecture', demoArch], ['Flowchart', demoFlow], ['Sequence', demoSeq]];
 const ICONS: Record<string, React.ReactNode> = {
@@ -317,6 +333,14 @@ export function App() {
   const [hover, setHover] = useState<string | null>(null);
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  // the zoom menu closes on a press anywhere outside it: the main menu's button, a tab, the panel, the canvas
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const off = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('.zoommenu, .pct')) setZoomOpen(false); };
+    document.addEventListener('pointerdown', off, true);
+    return () => document.removeEventListener('pointerdown', off, true);
+  }, [zoomOpen]);
   // the right sidebar (components, looks), and the look being tried on the canvas (undefined: none, null: the built-in look)
   const side = useSidebar();
   const lookOpen = !side.collapsed && side.tab === 'look';
@@ -1065,7 +1089,7 @@ export function App() {
     const typing = document.activeElement;
     if (typing instanceof HTMLElement && typing.closest('.panel')) typing.blur();
     if (editing) finishEdit(true);
-    setMenuOpen(false); setCtx(null);
+    setMenuOpen(false); setZoomOpen(false); setCtx(null);
     if (srcRef.current !== src) {
       // a field (the panel's or the one on the canvas) committed, so this handler's text is the one before the
       // commit: a drag, a drawing or a pan started from it would undo the typing on release. A left press with
@@ -1178,8 +1202,11 @@ export function App() {
   });
   const zoomBy = (f: number) => zoomTo((k) => k * f);
   const zoomRef = useRef(zoomTo); zoomRef.current = zoomTo;
-  const fit = () => setView(fitView(stateRef.current.scene));
+  // a fit closes the menus: freeArea leaves them out, so the drawing would end up under one left open
+  const fit = () => { setMenuOpen(false); setZoomOpen(false); setView(fitView(stateRef.current.scene)); };
   const fitRef = useRef(fit); fitRef.current = fit;
+  const fitWidth = () => { setMenuOpen(false); setZoomOpen(false); setView((v) => fitWidthView(stateRef.current.scene, v)); };
+  const fitWidthRef = useRef(fitWidth); fitWidthRef.current = fitWidth;
 
   // The source with a new shape of `styleName` drawn from `a` to `b`: a drag sets its size, a click uses the style's own.
   // Shared by the live preview and the final drop so what is shown while dragging is what gets placed.
@@ -1515,6 +1542,7 @@ export function App() {
       if (mod && (e.key === '-' || e.key === '_')) { e.preventDefault(); zoomRef.current((k) => k / 1.2); return; }
       if (mod && e.key === '0') { e.preventDefault(); zoomRef.current(() => ZOOM_100); return; }
       if (!mod && e.shiftKey && e.code === 'Digit1') { e.preventDefault(); fitRef.current(); return; }
+      if (!mod && e.shiftKey && e.code === 'Digit2') { e.preventDefault(); fitWidthRef.current(); return; }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); setExportOpen(true); return; }
       if (mod && e.key.toLowerCase() === 'g') { e.preventDefault(); if (e.shiftKey) actRef.current.ungroup(); else actRef.current.group(); return; }
       if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); actRef.current.duplicate(); return; }
@@ -1530,7 +1558,7 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'v') { if (clip.current.length) { const r = ops.duplicateElements(text, sc, clip.current.filter((id) => ops.find(sc, id))); commit(r.src, r.ids); } return; }
       if (mod) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); actRef.current.remove(); return; }
-      if (e.key === 'Escape') { setSel([]); setTool('select'); setMenuOpen(false); setLookPreview(undefined); setCtx(null); sideRef.current.dismiss(); return; }
+      if (e.key === 'Escape') { setSel([]); setTool('select'); setMenuOpen(false); setZoomOpen(false); setLookPreview(undefined); setCtx(null); sideRef.current.dismiss(); return; }
       if (e.key === 'Enter' && s.length === 1) { e.preventDefault(); startEditRef.current(s[0]); return; }
       if (e.key.startsWith('Arrow') && s.length) {
         e.preventDefault();
@@ -1587,7 +1615,7 @@ export function App() {
   };
 
   // ---- render -------------------------------------------------------------
-  const closePopups = () => { setMenuOpen(false); setLookPreview(undefined); setCtx(null); side.dismiss(); };
+  const closePopups = () => { setMenuOpen(false); setZoomOpen(false); setLookPreview(undefined); setCtx(null); side.dismiss(); };
   const applyLook = (v: LookChoice) => {
     setLookPreview(undefined);
     if (src === null) return;
@@ -1815,10 +1843,19 @@ export function App() {
       <div className="bottomleft" onPointerDown={(e) => e.stopPropagation()}>
         <div className="island group">
           <button className="iconbtn" title="Zoom out — Ctrl+-" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
-          <button className="pct" title="Reset zoom — Ctrl+0" onClick={() => zoomTo(() => ZOOM_100)}>{Math.round(view.k / ZOOM_100 * 100)}%</button>
+          {/* the zoom, and a menu of the zoom levels to go to; the bar keeps its width on a phone */}
+          <button className="pct" title="Zoom to 100%, fit to screen or fit to width" aria-haspopup="menu" aria-expanded={zoomOpen}
+            onClick={() => { setZoomOpen((o) => !o); setMenuOpen(false); setCtx(null); }}>{Math.round(view.k / ZOOM_100 * 100)}%</button>
           <button className="iconbtn" title="Zoom in — Ctrl+=" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
           <button className="iconbtn" title="Fit to screen — Shift+1" aria-label="Fit to screen" onClick={fit}><Maximize size={16} /></button>
         </div>
+        {zoomOpen && (
+          <div className="dropdown island zoommenu" role="menu" aria-label="Zoom">
+            <button role="menuitem" onClick={() => { setZoomOpen(false); zoomTo(() => ZOOM_100); }}><ZoomIn size={16} />Zoom to 100%<kbd>Ctrl 0</kbd></button>
+            <button role="menuitem" onClick={() => { setZoomOpen(false); fit(); }}><Maximize size={16} />Fit to screen<kbd>⇧ 1</kbd></button>
+            <button role="menuitem" onClick={() => { setZoomOpen(false); fitWidth(); }}><MoveHorizontal size={16} />Fit to width<kbd>⇧ 2</kbd></button>
+          </div>
+        )}
         <div className="island group">
           <button className="iconbtn" title="Undo — Ctrl+Z" aria-label="Undo" disabled={!hist.current.past.length} onClick={() => undo(false)}><Undo2 size={16} /></button>
           <button className="iconbtn" title="Redo — Ctrl+Shift+Z" aria-label="Redo" disabled={!hist.current.future.length} onClick={() => undo(true)}><Redo2 size={16} /></button>

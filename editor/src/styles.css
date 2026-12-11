@@ -59,6 +59,8 @@ button.island:hover { background: linear-gradient(var(--hover), var(--hover)) va
 .dropdown { position: absolute; top: 46px; left: 0; z-index: 6; padding: 6px; min-width: 232px; display: flex; flex-direction: column; }
 .dropdown button { justify-content: flex-start; padding: 7px 10px; text-align: left; }
 .dropdown button kbd { margin-left: auto; padding-left: 16px; }
+/* the zoom menu opens upwards from the zoom percentage at the bottom left */
+.dropdown.zoommenu { top: auto; bottom: 46px; min-width: 200px; }
 .dropdown.ctx { position: fixed; top: auto; left: auto; min-width: 200px; }
 .canvasbg { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 6px; }
 .canvasbg > span { color: var(--mute); font-size: 12px; }
