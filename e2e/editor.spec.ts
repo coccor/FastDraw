@@ -1615,8 +1615,16 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   expect(await source(page)).toBe(before);
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: /Fit to screen/ })).toBeFocused();
+  // they stop at the ends rather than wrap round
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Fit to width/ })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: /Fit to width/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(menu).toHaveCount(0);
@@ -1640,27 +1648,30 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   expect(await source(page)).toBe(before);
   await page.keyboard.press('Escape');
   expect(await source(page)).toBe(before);
-  // with a menu open and the focus elsewhere, the arrows still leave the selection alone: right-click a box, press
-  // down to step into its menu; open the main menu, let go of the focus, press left and down
+  // with a menu open and the focus elsewhere, an arrow closes the menu and nudges the selection, as with no menu:
+  // right-click a box, up twice (out of habit), Enter: the box moved up and its text opens; nothing reached the menu's
+  // Delete
   await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
   await expect(page.locator('.dropdown.ctx')).toBeVisible();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.locator('.dropdown.ctx [role="menuitem"]').first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
   await page.keyboard.press('Escape');
+  expect(await source(page)).toContain('api: focal');
+  expect(await source(page)).not.toBe(before);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe(before);
+  // the main menu opened by a click: an arrow closes it and nudges the selected box
   await page.locator('rect[data-id="api"]').first().click();
   await page.getByRole('button', { name: 'Menu' }).click();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Escape');
-  expect(await source(page)).toBe(before);
-  // right-click a box, up (to nudge it, out of habit), Enter: up goes to the menu's first item, Edit text, not to
-  // Delete at its end
-  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
-  await page.keyboard.press('ArrowUp');
-  await expect(page.getByRole('menuitem', { name: /Edit text/ })).toBeFocused();
-  await page.keyboard.press('Escape');
-  expect(await source(page)).toBe(before);
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toHaveCount(0);
+  await expect.poll(() => source(page)).not.toBe(before);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe(before);
   // right-click a box, then Enter: its text opens, as the menu's Edit text says
   await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
   await page.keyboard.press('Enter');

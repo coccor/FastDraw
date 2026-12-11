@@ -1568,23 +1568,25 @@ export function App() {
       // selected element's text. A button only clicked (it keeps the focus) is not pressed again: Enter after a click
       // on Duplicate or a turn opens the text, as before
       if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && (target.closest?.('[role="menuitem"]') || (keyFocus.current && target.closest?.('button, a')))) return;
-      // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it), the arrows
-      // are the menu's: up and down go from item to item, from the page too; left and right do nothing; none of them
-      // moves what is selected. Enter with the focus on the page closes the menus and opens the selected element's
-      // text, as the right-click menu's Edit text says. Space stays the canvas's: a button just clicked keeps the
-      // focus, and Space-drag pans from it. With no menu open the arrows nudge what is selected
+      // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it):
+      // - with the focus in the menu or on its button (reached with Tab or Enter), the arrows are the menu's: up and
+      //   down go from item to item and stop at the ends, so no run of presses wraps round to a last item such as
+      //   Delete; left and right do nothing; none of them moves what is selected;
+      // - with the focus elsewhere (after a right-click, or a click on the menu's button), an arrow closes the menus
+      //   and nudges what is selected, as it did with no menu, and Enter closes them and opens the selected element's
+      //   text, as the right-click menu's Edit text says.
+      // Space stays the canvas's: a button just clicked keeps the focus, and Space-drag pans from it
       if (document.querySelector('[role="menu"]')) {
-        if (e.key.startsWith('Arrow')) {
+        const keyed = keyFocus.current || target.closest?.('[role="menu"]');
+        if (e.key.startsWith('Arrow') && keyed && target.closest?.('[role="menu"], [aria-haspopup="menu"]')) {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
-          // from outside the menu either arrow goes to its first item: up would wrap to the last, the right-click menu's
-          // Delete, one Enter away
-          const next = at < 0 ? 0 : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          const next = at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
           if (items[next]) { e.preventDefault(); keyFocus.current = true; items[next].focus(); }
           return;
         }
-        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
+        if (e.key.startsWith('Arrow') || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey)) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
       }
       const { sel: s, scene: sc, src: text } = stateRef.current;
       const mod = e.ctrlKey || e.metaKey;
