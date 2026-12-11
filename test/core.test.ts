@@ -975,6 +975,10 @@ test('hop=1 bridges a crossing once, within a bounded amount of work; a leader l
 
 test('runs: words in braces take a look colour or text style, a chip sizes itself, and unknown names stay as written', () => {
   const svg = renderSvg(scene('t: text "Rejected {muted:· invalid} and {nope: this}" at 40,40\nb: text "{badge: 9} Rejected" at 40,80\n'));
+  // a doubled brace before a name that is no run: both braces are drawn, and check says to write one
+  const twice = check(buildScene('a: node "Config {{foo: true}" at 40,40 240x64', null)).map((i) => i.msg);
+  assert.ok(twice.some((m) => /\{\{foo: …\} in a is drawn with both braces/.test(m)), twice.join('\n'));
+  assert.ok(!check(buildScene('a: node "Config {{bold: true}" at 40,40 240x64', null)).some((i) => /both braces/.test(i.msg)));
   // the muted run is regular weight in the muted colour; an unknown name is left as text, braces and all
   assert.match(svg, /<tspan font-family="[^"]*" font-size="12" fill="#4f5d75">· invalid<\/tspan>/);
   assert.ok(svg.includes('> and {nope: this}</tspan>'));

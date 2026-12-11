@@ -1524,6 +1524,275 @@ test('a reload brings back every open diagram, the active one, and its undo hist
   expect(errors).toEqual([]);
 });
 
+// No button at the bottom left is under the problems badge or the tab bar.
+async function bottomLeftClear(page: import('@playwright/test').Page) {
+  const covers = [page.locator('.problems'), page.locator('.bottomcenter .tabs')];
+  for (const b of await page.locator('.bottomleft button, .bottomleft a').all()) {
+    if (!(await b.isVisible())) continue;
+    const r = (await b.boundingBox())!;
+    for (const c of covers) {
+      if (!(await c.count())) continue;
+      const o = (await c.boundingBox())!;
+      const clear = r.x + r.width <= o.x || o.x + o.width <= r.x || r.y + r.height <= o.y || o.y + o.height <= r.y;
+      expect(clear, `${(await b.getAttribute('aria-label')) ?? await b.textContent()} under ${await c.getAttribute('class')} at ${page.viewportSize()!.width}px`).toBe(true);
+    }
+  }
+}
+
+test('the bottom-left buttons stay clear of the problems badge on a phone and of a full tab bar on a laptop', async ({ page }) => {
+  // a hundred and ten boxes in a row, each over the next ones: a badge with a three-digit count
+  const crowded = Array.from({ length: 110 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 20},40`).join('\n') + '\n';
+  await page.setViewportSize({ width: 320, height: 640 });
+  await paste(page, crowded);
+  await expect(page.locator('.problems')).toContainText(/\d\d\d/);
+  for (const width of [320, 360, 390, 481, 541]) {
+    await page.setViewportSize({ width, height: 800 });
+    await bottomLeftClear(page);
+  }
+  await page.setViewportSize({ width: 1024, height: 768 });
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(4);
+  await bottomLeftClear(page);
+  // on a phone, with the tabs open, the style panel (as tall as the column allows) ends above their row
+  await page.getByRole('tab').first().click();
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.keyboard.press('Shift+Digit1');
+  await page.locator('rect[data-id="n109"]').first().click();
+  const panel = (await page.locator('.panel').boundingBox())!, tabs = (await page.locator('.bottomcenter .tabs').boundingBox())!;
+  expect(panel.y + panel.height).toBeLessThanOrEqual(tabs.y);
+});
+
+test('on a phone the theme switch is in the menu and Fit to screen in the zoom menu; wider, both are in the bar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await paste(page, SMALL);
+  await expect(page.locator('.bottomleft .pct')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fit to screen' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Dark theme' })).toBeHidden();
+  // in a short window too, the theme item is on screen: it comes first in the menu
+  await page.setViewportSize({ width: 400, height: 480 });
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Dark theme' })).toBeInViewport({ ratio: 1 });
+  // and the background, last in the menu, can be reached: the menu scrolls
+  const dd = (await page.locator('.topleft .dropdown').boundingBox())!;
+  expect(dd.y + dd.height).toBeLessThanOrEqual(480);
+  await page.mouse.move(dd.x + dd.width / 2, dd.y + dd.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect(page.getByRole('button', { name: 'More patterns' })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('menuitem', { name: 'Dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('menuitem', { name: 'Light theme' })).toHaveCount(0); // choosing it closed the menu
+  await page.locator('.bottomleft .pct').click();
+  await expect(page.getByRole('menuitem', { name: /Fit to screen/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.getByRole('button', { name: 'Fit to screen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Light theme' })).toBeHidden();
+});
+
+test('the zoom menu works from the keyboard, with boxes selected', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await paste(page, SMALL);
+  const errors = noPageErrors(page);
+  const before = await source(page);
+  const pct = page.locator('.bottomleft .pct'), menu = page.getByRole('menu', { name: 'Zoom' });
+  // one box selected: Enter on the percentage, reached with Tab, opens the menu, not the box's text
+  await page.locator('rect[data-id="api"]').first().click();
+  await pct.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(pct).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  await expect(page.locator('.textedit')).toHaveCount(0);
+  // the arrows go from item to item and leave the selection where it is; Enter chooses
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  expect(await source(page)).toBe(before);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Fit to screen/ })).toBeFocused();
+  // they stop at the ends rather than wrap round
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Fit to width/ })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Fit to width/ })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  expect(await source(page)).toBe(before);
+  // the main menu's button, reached with Tab, opens its menu the same way
+  const menuBtn = page.getByRole('button', { name: 'Menu' });
+  await menuBtn.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(menuBtn).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  await expect(page.locator('.textedit')).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /New diagram/ }).first()).toBeFocused();
+  // on a pattern button in the menu, left and right leave the selected box where it is
+  await page.getByRole('button', { name: 'More patterns' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  expect(await source(page)).toBe(before);
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
+  // with a menu open and the focus elsewhere, an arrow closes the menu and nudges the selection, as with no menu:
+  // right-click a box, up twice (out of habit), Enter: the box moved up and its text opens; nothing reached the menu's
+  // Delete
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await expect(page.locator('.dropdown.ctx')).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toContain('api: focal');
+  expect(await source(page)).not.toBe(before);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe(before);
+  // the main menu opened by a click, a box selected: down goes into the menu and left does nothing
+  await page.locator('rect[data-id="api"]').first().click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /New diagram/ }).first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
+  // right-click a box, then Enter: its text opens, as the menu's Edit text says
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // the Export dialog opened over the open menu: its arrows and Enter reach no menu item behind it
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.keyboard.press('Control+Shift+E');
+  await expect(page.getByRole('dialog', { name: 'Export image' })).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Export image' })).toHaveCount(0);
+  expect(await source(page)).toBe(before);
+  // a click on the percentage leaves Space for panning: a Space-drag from a box moves the view, not the box
+  await pct.click();
+  await pct.click();
+  await expect(menu).toHaveCount(0);
+  const k = await zoom(page), box = (await page.locator('rect[data-id="api"]').first().boundingBox())!;
+  const view0 = await page.evaluate(() => document.querySelector('svg.canvas g')?.getAttribute('transform'));
+  await page.keyboard.down('Space');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60 * k, box.y + box.height / 2 + 20, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  expect(await page.evaluate(() => document.querySelector('svg.canvas g')?.getAttribute('transform'))).not.toBe(view0);
+  expect(await source(page)).toBe(before);
+  // a press on the toolbar closes the right-click menu: up then nudges the box, and Enter after the click opens the
+  // box's text, so neither reaches the menu's Delete
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await page.getByRole('toolbar', { name: 'Tools' }).getByRole('button').first().click();
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toContain('api: focal');
+  // with nothing selected, Enter on a focused button presses it: Undo takes the nudge back
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Undo' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => source(page)).toBe(before);
+  // with nothing selected, Enter on More patterns in the menu opens the patterns
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'More patterns' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Background patterns' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // with a box selected, Backspace on a menu item deletes nothing; the arrows stay in the focused button's own menu,
+  // and opening the main menu from the keyboard closes the zoom menu
+  await page.locator('rect[data-id="db"], path[data-id="db"]').first().click();
+  await pct.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  expect(await source(page)).toBe(before);
+  await page.getByRole('button', { name: 'Menu' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Add a legend/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
+  // Enter after a click on the panel's Duplicate opens the copy's text and makes no second copy
+  await page.locator('rect[data-id="api"]').first().click();
+  await page.getByRole('button', { name: 'Duplicate' }).click();
+  const copies = (await source(page)).split('Orders API').length;
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect((await source(page)).split('Orders API').length).toBe(copies);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe(before);
+  // Tab out of the text being edited reaches the Menu button, and Enter opens the menu
+  await page.keyboard.press('Escape');
+  await page.locator('rect[data-id="user"], path[data-id="user"]').first().click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => source(page)).toBe(before);
+  // a click on a button, then on a box: Enter opens the box's text
+  // (db, not api: a second press on api this soon would count as a double-click and open the text itself)
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.locator('rect[data-id="db"], path[data-id="db"]').first().click();
+  await expect(page.locator('.textedit')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // a dialog opened from the keyboard closes the right-click menu under it
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await page.keyboard.press('i');
+  await expect(page.getByRole('dialog', { name: 'Choose an icon' })).toBeVisible();
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.locator('.icondialog').press('Escape');
+  expect(await source(page)).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('in a short window, a fit with a tall problem list open keeps the drawing above the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 400 });
+  await paste(page, Array.from({ length: 14 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 20},40`).join('\n') + '\n');
+  await page.locator('.problems').click();
+  await expect(page.locator('.issuelist')).toBeVisible();
+  await page.keyboard.press('Shift+Digit1');
+  const bar = (await page.locator('.bottomleft').boundingBox())!;
+  const drawn = await page.evaluate(() => Math.max(...[...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect().bottom)));
+  expect(drawn).toBeLessThan(bar.y);
+});
+
 test('at phone width every tool and the menu button can be reached, and the page does not scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await paste(page, SMALL);
@@ -1537,12 +1806,8 @@ test('at phone width every tool and the menu button can be reached, and the page
     expect(r.x >= menu.x + menu.width || r.y >= menu.y + menu.height).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  // the problems badge leaves the zoom, undo and theme buttons beside it uncovered
-  const badge = (await page.locator('.problems').boundingBox())!;
-  for (const b of await page.locator('.bottomleft button').all()) {
-    const r = (await b.boundingBox())!;
-    expect(r.x + r.width <= badge.x || r.y + r.height <= badge.y).toBe(true);
-  }
+  // the problems badge leaves the zoom and undo buttons beside it uncovered
+  await bottomLeftClear(page);
   await expect(page.getByRole('button', { name: 'No problems' })).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
@@ -1863,6 +2128,15 @@ test('`fastdraw open --editor local`: the local editor opens the diagram from th
     await page.goto(s.url);
     await page.waitForSelector('svg.canvas');
     expect([...hosts]).toEqual([`127.0.0.1:${s.port}`]);
+    // with a second tab at 1280px and six at 1500px, the tabs leave "Open there" and the link to the site uncovered
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+    await bottomLeftClear(page);
+    await page.setViewportSize({ width: 1500, height: 900 });
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+    await expect(page.getByRole('tab')).toHaveCount(6);
+    await bottomLeftClear(page);
+    await page.getByRole('tab').first().click();
     // an edit is written to the file on this computer
     const k = await zoom(page);
     await drag(page, await corner(page, 'vm'), 40 * k, 0);

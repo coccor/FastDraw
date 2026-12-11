@@ -124,6 +124,10 @@ function freeArea(panel = true) {
     const q = el.getBoundingClientRect();
     if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown')) continue;
     if (el.matches('.panel, .sidebar, .siderail')) { if (q.left + q.width / 2 < vw / 2) l = Math.max(l, q.right); else r = Math.min(r, q.left); }
+    // by the corner it is in: a tall problem list in a short window still sits at the bottom. The panel's corner
+    // moves to the bottom on a narrow screen, so what else is in it goes by where its middle is
+    else if (el.parentElement?.matches('.bottomleft, .bottomcenter, .bottomright')) b = Math.min(b, q.top);
+    else if (el.parentElement?.matches('.topleft, .topcenter')) t = Math.max(t, q.bottom);
     else if (q.top + q.height / 2 < vh / 2) t = Math.max(t, q.bottom);
     else b = Math.min(b, q.top);
   }
@@ -334,13 +338,26 @@ export function App() {
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
-  // the zoom menu closes on a press anywhere outside it: the main menu's button, a tab, the panel, the canvas
+  // each menu closes on a press anywhere outside it and its button: the toolbar, a tab, the panel, the canvas. The
+  // bars stop a press from reaching the app, so this listens before them. The main menu's colour and pattern pop-ups
+  // are drawn outside it and count as inside
+  const ctxOpen = !!ctx;
   useEffect(() => {
-    if (!zoomOpen) return;
-    const off = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('.zoommenu, .pct')) setZoomOpen(false); };
+    if (!zoomOpen && !menuOpen && !ctxOpen) return;
+    const off = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t?.closest?.('.zoommenu, .pct')) setZoomOpen(false);
+      if (!t?.closest?.('.topleft > .dropdown, .menubtn, .colorpop')) setMenuOpen(false);
+      if (!t?.closest?.('.dropdown.ctx')) setCtx(null);
+    };
     document.addEventListener('pointerdown', off, true);
     return () => document.removeEventListener('pointerdown', off, true);
-  }, [zoomOpen]);
+  }, [zoomOpen, menuOpen, ctxOpen]);
+  // a dialog opened from the keyboard (I, Ctrl+Shift+E) closes the menus too, so none is left under it for the Tab key
+  // to reach: one opened by a press has closed them already
+  useEffect(() => {
+    if (pasteOpen || exportOpen || templatesOpen || iconToolOpen) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
+  }, [pasteOpen, exportOpen, templatesOpen, iconToolOpen]);
   // the right sidebar (components, looks), and the look being tried on the canvas (undefined: none, null: the built-in look)
   const side = useSidebar();
   const lookOpen = !side.collapsed && side.tab === 'look';
@@ -1531,6 +1548,38 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      // While a dialog is open (Export, the icons, the templates, paste), wherever the focus is, no key is the
+      // canvas's: nothing behind it moves, is deleted or opens, and no menu under it is reached. A dialog closes with
+      // its own Escape or its close button. A colour or pattern pop-up keeps its keys too
+      const target = e.target as HTMLElement;
+      if (target.closest?.('[role="dialog"], .modal') || document.querySelector('.modal')) return;
+      // Enter on anything in an open menu (an item, a background swatch or pattern), or on a button that opens a menu,
+      // presses it; Delete and Backspace there do nothing, rather than delete the selection behind the menu. On any
+      // other button Enter does what it did before menus took keys: with one element selected it opens that element's
+      // text, otherwise the browser presses the button (a screen reader's Return included). Nothing here guesses
+      // whether the focus came from the keyboard or a press
+      const opener = target.closest?.('[aria-haspopup="menu"]'), inMenu = target.closest?.('[role="menu"]');
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && (opener || inMenu)) return;
+      if (inMenu && (e.key === 'Delete' || e.key === 'Backspace')) return;
+      // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it):
+      // - with the focus in the menu or on its own button (the main menu's or the zoom menu's), the arrows are that
+      //   menu's: up and down go from item to item within it and stop at its ends, so no run of presses wraps round
+      //   or runs on into another open menu's Delete; left and right do nothing;
+      // - with the focus elsewhere (after a right-click), an arrow closes the menus and nudges what is selected, as with
+      //   no menu, and Enter closes them and opens the selected element's text, as the right-click menu's Edit text says.
+      // Space stays the canvas's: a button just clicked keeps the focus, and Space-drag pans from it
+      if (document.querySelector('[role="menu"]')) {
+        const own = inMenu ?? (opener?.matches('.menubtn') ? document.querySelector('.topleft > [role="menu"]') : opener?.matches('.pct') ? document.querySelector('.zoommenu') : null);
+        if (e.key.startsWith('Arrow') && own) {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
+          const items = [...own.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((i) => i.offsetParent);
+          const at = items.indexOf(document.activeElement as HTMLElement);
+          const next = at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+          if (items[next]) { e.preventDefault(); items[next].focus(); }
+          return;
+        }
+        if (e.key.startsWith('Arrow') || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey)) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
+      }
       const { sel: s, scene: sc, src: text } = stateRef.current;
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === ' ') { space.current = true; force((n) => n + 1); e.preventDefault(); return; }
@@ -1672,7 +1721,7 @@ export function App() {
   const tabName = (id: string) => (id === docId ? name : docs.current.get(id)?.name ?? '').replace(/^.*\//, '');
 
   return (
-    <div className="app" onPointerDown={closePopups}>
+    <div className={'app' + (LOCAL ? ' local' : '')} onPointerDown={closePopups}>
       <svg ref={svgRef} className="canvas" style={{ cursor, background: col(shown.look, shown.look.canvas.paper ?? 'paper') }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
         onPointerLeave={() => setHover(null)} onContextMenu={onContext}>
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
@@ -1779,9 +1828,13 @@ export function App() {
       )}
 
       <div className="topleft" onPointerDown={(e) => e.stopPropagation()}>
-        <button className="iconbtn island" title="Menu" aria-label="Menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setCtx(null); }}><Menu size={18} /></button>
+        <button className="iconbtn island menubtn" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setZoomOpen(false); setCtx(null); }}><Menu size={18} /></button>
         {menuOpen && (
           <div className="dropdown island" role="menu">
+            {/* on a phone the theme switch leaves the bar at the bottom left, so the problems badge has room; it comes
+                first, so a short screen still shows it */}
+            {!LOCAL && <ThemeToggle item className="phoneonly" onPick={closePopups} />}
+            {!LOCAL && <hr className="phoneonly" />}
             <button role="menuitem" onClick={() => { closePopups(); newDiagram(); }}><FilePlus size={16} />New diagram</button>
             {!LOCAL && <button role="menuitem" onClick={() => { closePopups(); setTemplatesOpen(true); }}><LayoutTemplate size={16} />New from a template</button>}
             {files.hasFileAccess && <button role="menuitem" onClick={() => { closePopups(); openFolder(); }}><FolderOpen size={16} />Open folder</button>}
@@ -1847,7 +1900,7 @@ export function App() {
           <button className="pct" title="Zoom to 100%, fit to screen or fit to width" aria-haspopup="menu" aria-expanded={zoomOpen}
             onClick={() => { setZoomOpen((o) => !o); setMenuOpen(false); setCtx(null); }}>{Math.round(view.k / ZOOM_100 * 100)}%</button>
           <button className="iconbtn" title="Zoom in — Ctrl+=" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
-          <button className="iconbtn" title="Fit to screen — Shift+1" aria-label="Fit to screen" onClick={fit}><Maximize size={16} /></button>
+          <button className="iconbtn fitbtn" title="Fit to screen — Shift+1" aria-label="Fit to screen" onClick={fit}><Maximize size={16} /></button>
         </div>
         {zoomOpen && (
           <div className="dropdown island zoommenu" role="menu" aria-label="Zoom">
@@ -1860,7 +1913,7 @@ export function App() {
           <button className="iconbtn" title="Undo — Ctrl+Z" aria-label="Undo" disabled={!hist.current.past.length} onClick={() => undo(false)}><Undo2 size={16} /></button>
           <button className="iconbtn" title="Redo — Ctrl+Shift+Z" aria-label="Redo" disabled={!hist.current.future.length} onClick={() => undo(true)}><Redo2 size={16} /></button>
         </div>
-        {!LOCAL && <div className="island group"><ThemeToggle className="iconbtn" /></div>}
+        {!LOCAL && <div className="island group themegroup"><ThemeToggle className="iconbtn" /></div>}
         {LOCAL && (
           <div className="island group localbar">
             <a className="sitelink" href={SITE} target="_blank" rel="noopener" title="FastDraw's site: the hosted editor, looks, example diagrams and setup">Local editor · fastdraw.dev</a>

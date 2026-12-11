@@ -117,7 +117,9 @@ export function check(sc: Scene): Issue[] {
   // {name: words} with a name that is no text style or colour of the look is drawn as written, braces and all
   const unknownRuns = (line: number, id: string, text: string | undefined) => {
     for (const m of (text ?? '').matchAll(/(\{?)\{([A-Za-z][\w-]*): ?[^{}]*\}/g)) {
-      if (m[1] || runProps(sc.look, m[2]) || /^\d/.test(m[2])) continue;
+      if (runProps(sc.look, m[2]) || /^\d/.test(m[2])) continue;
+      // {{name: words} escapes a run; with a name that is no run both braces are drawn
+      if (m[1]) { hint(line, `{{${m[2]}: …} in ${id} is drawn with both braces: a doubled brace escapes only the name of a run (a text style or colour of the look), and "${m[2]}" is not one; for a run, write {${m[2]}: …} with one brace`); continue; }
       const bg = ['paper', 'card'].includes(m[2].toLowerCase());
       hint(line, bg ? `{${m[2]}: …} in ${id} is drawn as written, braces and all: ${m[2].toLowerCase()} is the colour of the page or a box, so words in it would vanish; use another colour or text style`
         : `{${m[2]}: …} in ${id} is drawn as written, braces and all: "${m[2]}" is no text style or colour of the look (its text styles: ${textStyleNames(sc.look)})`);

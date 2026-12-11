@@ -61,6 +61,8 @@ button.island:hover { background: linear-gradient(var(--hover), var(--hover)) va
 .dropdown button kbd { margin-left: auto; padding-left: 16px; }
 /* the zoom menu opens upwards from the zoom percentage at the bottom left */
 .dropdown.zoommenu { top: auto; bottom: 46px; min-width: 200px; }
+/* the main menu (from 58px down) scrolls in a short window, so its last items (the background) can still be reached */
+.topleft > .dropdown { max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); overflow-y: auto; }
 .dropdown.ctx { position: fixed; top: auto; left: auto; min-width: 200px; }
 .canvasbg { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 6px; }
 .canvasbg > span { color: var(--mute); font-size: 12px; }
@@ -317,10 +319,16 @@ button.primary:hover { background: var(--accent-ink); }
 .exporterr { color: #c0392b; margin: 0; font-size: 13px; }
 .exportcard .startbtns { margin-top: 0; }
 .exportcard .startbtns button { gap: 6px; }
+.dropdown .phoneonly { display: none; }
 @media (max-width: 480px) {
   .exportopts { grid-template-columns: 1fr; gap: 4px; }
   .toolbar .tool { width: 34px; height: 34px; }
   .problems .pword { display: none; }
+  /* the zoom and undo groups stay clear of the problems badge, a three-digit count included, down to 320px: Fit
+     to screen is in the zoom menu, and the theme switch moves into the main menu */
+  .bottomleft .fitbtn, .bottomleft .themegroup { display: none; }
+  .dropdown .phoneonly { display: flex; }
+  .dropdown hr.phoneonly { display: block; }
 }
 
 @media (max-width: 900px) {
@@ -374,7 +382,13 @@ button.primary:hover { background: var(--accent-ink); }
 .reconnect { padding: 2px 8px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); font-size: 12px; }
 @media (max-width: 900px) {
   .bottomcenter { bottom: 64px; max-width: calc(100% - 24px); }
+  /* the tabs' row is the panel's last 52px: the panel ends above it */
+  .topleft { bottom: 116px; }
 }
+/* the local editor's bar at the bottom left runs to about 550px, past where a full tab bar starts at any width: its
+   tabs take the row above it, and the panel and sidebar end above them */
+.app.local .bottomcenter { bottom: 64px; max-width: calc(100% - 24px); }
+.app.local .topleft, .app.local .topright { bottom: 116px; }
 
 /* ---- dark theme: the panels go dark; the canvas keeps the diagram's own look -------------------- */
 html[data-theme="dark"] {
