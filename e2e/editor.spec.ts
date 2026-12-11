@@ -1565,6 +1565,12 @@ test('on a phone the theme switch is in the menu and Fit to screen in the zoom m
   await page.setViewportSize({ width: 400, height: 480 });
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('menuitem', { name: 'Dark theme' })).toBeInViewport({ ratio: 1 });
+  // and the background, last in the menu, can be reached: the menu scrolls
+  const dd = (await page.locator('.topleft .dropdown').boundingBox())!;
+  expect(dd.y + dd.height).toBeLessThanOrEqual(480);
+  await page.mouse.move(dd.x + dd.width / 2, dd.y + dd.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect(page.getByRole('button', { name: 'More patterns' })).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 360, height: 740 });
   await page.getByRole('menuitem', { name: 'Dark theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -1597,6 +1603,9 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   // the arrows go from item to item and leave the selection where it is; Enter chooses
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  expect(await source(page)).toBe(before);
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: /Fit to screen/ })).toBeFocused();
   await page.keyboard.press('ArrowUp');
@@ -1616,6 +1625,12 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await expect(page.locator('.textedit')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: /New diagram/ }).first()).toBeFocused();
+  // on a pattern button in the menu, left and right leave the selected box where it is
+  await page.getByRole('button', { name: 'More patterns' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  expect(await source(page)).toBe(before);
   await page.keyboard.press('Escape');
   expect(await source(page)).toBe(before);
   // a click on the percentage leaves Space for panning: a Space-drag from a box moves the view, not the box

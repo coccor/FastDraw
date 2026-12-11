@@ -1536,12 +1536,13 @@ export function App() {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       // in a menu, or on a button that opens one, Enter presses the button instead of opening the selected element's
-      // text, and while a menu is open the up and down arrows go from item to item. Space stays the canvas's: a button
-      // just clicked keeps focus, and Space-drag pans from it (Enter presses a button from the keyboard). With no menu
-      // open the arrows still nudge what is selected
+      // text. While a menu is open the arrows are its: up and down go from item to item, left and right do nothing,
+      // so none of them moves what is selected. Space stays the canvas's: a button just clicked keeps focus, and
+      // Space-drag pans from it (Enter presses a button from the keyboard). With no menu open the arrows still nudge
       const inMenu = (e.target as HTMLElement).closest?.('[role="menu"], [aria-haspopup="menu"]');
       if (inMenu && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && document.querySelector('[role="menu"]')) {
+        if (e.key.startsWith('Arrow') && document.querySelector('[role="menu"]')) {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
           const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
