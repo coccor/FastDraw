@@ -378,17 +378,6 @@ export function App() {
   const svgRef = useRef<SVGSVGElement>(null);
   const srcRef = useRef<string | null>(null);
   const space = useRef(false);
-  // the focus got where it is from the keyboard (Tab, or the arrows in a menu) rather than by a press: Enter presses a
-  // button only then. A button just clicked keeps the focus in Chrome, and Enter after it opens the selected text
-  const keyFocus = useRef(false);
-  // Tab is seen before the text editor and the pop-ups, which keep their keys from the window
-  useEffect(() => {
-    const press = () => { keyFocus.current = false; };
-    const tab = (e: KeyboardEvent) => { if (e.key === 'Tab') keyFocus.current = true; };
-    document.addEventListener('pointerdown', press, true);
-    document.addEventListener('keydown', tab, true);
-    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', tab, true); };
-  }, []);
   const saveTimer = useRef<number | undefined>(undefined);
   const clip = useRef<string[]>([]);
   // the last click on an element, for a double-click: t is the event's own time (timeStamp), when the press happened,
@@ -1564,30 +1553,25 @@ export function App() {
       // its own Escape or its close button. A colour or pattern pop-up keeps its keys too
       const target = e.target as HTMLElement;
       if (target.closest?.('[role="dialog"], .modal') || document.querySelector('.modal')) return;
-      // Enter on a button, link or menu item the focus reached from the keyboard presses it rather than opening the
-      // selected element's text. One that has the focus from a press (Chrome keeps it on a clicked button, and on a
-      // menu item whose press was dragged off) is never pressed again by Enter, whatever is selected: Enter after a
-      // click on Duplicate or a turn opens the text when one element is selected, and otherwise does nothing
-      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && target.closest?.('button, a, [role="menuitem"]')) {
-        if (keyFocus.current) return;
-        e.preventDefault();
-      }
+      // Enter on a menu item, or on a button that opens a menu, presses it. On any other button Enter does what it
+      // did before menus took keys: with one element selected it opens that element's text, otherwise the browser
+      // presses the button (a screen reader's Return included). Nothing here guesses whether the focus came from the
+      // keyboard or a press
+      const opener = target.closest?.('[aria-haspopup="menu"]'), inMenu = target.closest?.('[role="menu"]');
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && (opener || target.closest?.('[role="menuitem"]'))) return;
       // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it):
-      // - with the focus in the menu or on its button (reached with Tab or Enter), the arrows are the menu's: up and
-      //   down go from item to item and stop at the ends, so no run of presses wraps round to a last item such as
-      //   Delete; left and right do nothing; none of them moves what is selected;
-      // - with the focus elsewhere (after a right-click, or a click on the menu's button), an arrow closes the menus
-      //   and nudges what is selected, as it did with no menu, and Enter closes them and opens the selected element's
-      //   text, as the right-click menu's Edit text says.
+      // - with the focus in the menu or on its button, the arrows are the menu's: up and down go from item to item and
+      //   stop at the ends, so no run of presses wraps round to a last item such as Delete; left and right do nothing;
+      // - with the focus elsewhere (after a right-click), an arrow closes the menus and nudges what is selected, as with
+      //   no menu, and Enter closes them and opens the selected element's text, as the right-click menu's Edit text says.
       // Space stays the canvas's: a button just clicked keeps the focus, and Space-drag pans from it
       if (document.querySelector('[role="menu"]')) {
-        const keyed = keyFocus.current || target.closest?.('[role="menu"]');
-        if (e.key.startsWith('Arrow') && keyed && target.closest?.('[role="menu"], [aria-haspopup="menu"]')) {
+        if (e.key.startsWith('Arrow') && (inMenu || opener)) {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
           const next = at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
-          if (items[next]) { e.preventDefault(); keyFocus.current = true; items[next].focus(); }
+          if (items[next]) { e.preventDefault(); items[next].focus(); }
           return;
         }
         if (e.key.startsWith('Arrow') || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey)) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
