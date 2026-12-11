@@ -1647,6 +1647,21 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   expect(await source(page)).toBe(before);
+  // right-click a box, then Enter: its text opens, as the menu's Edit text says
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // the Export dialog opened over the open menu: its arrows and Enter reach no menu item behind it
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.keyboard.press('Control+Shift+E');
+  await expect(page.getByRole('dialog', { name: 'Export image' })).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Export image' })).toHaveCount(0);
+  expect(await source(page)).toBe(before);
   // a click on the percentage leaves Space for panning: a Space-drag from a box moves the view, not the box
   await pct.click();
   await pct.click();

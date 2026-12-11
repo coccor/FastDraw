@@ -1535,10 +1535,14 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      // a key pressed in a dialog (Export, the icons, the templates) is the dialog's, never the canvas's: it does not
+      // move, delete or open what is selected behind it, nor go to a menu still open under it. Each dialog closes on
+      // Escape with its own listener, so none of them needs this handler
+      if ((e.target as HTMLElement).closest?.('[role="dialog"], .modal')) return;
       // While a menu is open (the main menu, the zoom menu, the right-click menu), wherever the focus is, the arrows
-      // and Enter are the menu's: up and down go from item to item, left and right do nothing, Enter presses the
-      // focused item, so none of them moves or opens what is selected. On a button that opens a menu, Enter presses
-      // it too. Space stays the canvas's: a button just clicked keeps focus, and Space-drag pans from it (Enter
+      // are the menu's: up and down go from item to item, left and right do nothing, so none of them moves what is
+      // selected. Enter on a menu item or a button (one that opens a menu included) presses it; with the focus on the
+      // page it closes the menus and opens the selected element's text, as the right-click menu's Edit text says. Space stays the canvas's: a button just clicked keeps focus, and Space-drag pans from it (Enter
       // presses a button from the keyboard). With no menu open the arrows still nudge what is selected
       const menuOpen = !!document.querySelector('[role="menu"]');
       const onOpener = (e.target as HTMLElement).closest?.('[aria-haspopup="menu"]');
@@ -1551,7 +1555,10 @@ export function App() {
           if (items[next]) { e.preventDefault(); items[next].focus(); }
           return;
         }
-        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) return;
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+          if ((e.target as HTMLElement).closest?.('button, a, [role="menuitem"]')) return;
+          setMenuOpen(false); setZoomOpen(false); setCtx(null);
+        }
       }
       const { sel: s, scene: sc, src: text } = stateRef.current;
       const mod = e.ctrlKey || e.metaKey;
