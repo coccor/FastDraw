@@ -114,15 +114,15 @@ const ZOOM_MIN = 0.1 * ZOOM_100, ZOOM_MAX = 4 * ZOOM_100, FIT_MAX = 2 * PT;
 // The part of the window a diagram can use: the window less what floats over the canvas. The style panel and the
 // sidebar (open, or as its rail) take a strip off their side; everything else (the menu button, the toolbar and its
 // banners, the bars along the bottom) takes a band off the top or the bottom. `panel: false` leaves the style panel
-// out, for a diagram being opened: opening clears the selection, which closes the panel. An open menu and the problem
-// list are left out: they float over the canvas until the next press, and a fit should not shrink the drawing to
-// keep clear of them.
+// out, for a diagram being opened: opening clears the selection, which closes the panel. An open menu is left out: it
+// closes on the next press, and a fit should not shrink the drawing to keep clear of it. The problem list stays open
+// until its badge is pressed, so it counts.
 function freeArea(panel = true) {
   const vw = window.innerWidth, vh = window.innerHeight, pad = 24;
   let l = 0, r = vw, t = 0, b = vh;
   for (const el of document.querySelectorAll<HTMLElement>('.topleft > *, .topcenter > *, .topright > *, .bottomleft > *, .bottomcenter > *, .bottomright > *')) {
     const q = el.getBoundingClientRect();
-    if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown, .issuelist')) continue;
+    if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown')) continue;
     if (el.matches('.panel, .sidebar, .siderail')) { if (q.left + q.width / 2 < vw / 2) l = Math.max(l, q.right); else r = Math.min(r, q.left); }
     else if (q.top + q.height / 2 < vh / 2) t = Math.max(t, q.bottom);
     else b = Math.min(b, q.top);

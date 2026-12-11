@@ -2635,8 +2635,19 @@ test('the zoom percentage opens a menu: Zoom to 100%, Fit to screen, Fit to widt
   expect(m.x).toBeGreaterThanOrEqual(0); expect(m.y).toBeGreaterThanOrEqual(0);
   expect(m.x + m.width).toBeLessThanOrEqual(360); expect(m.y + m.height).toBeLessThanOrEqual(p.y);
   await page.keyboard.press('Escape');
-  // a blank diagram
+  // with the problem list open, a fit keeps the drawing above it; the open zoom menu does not count
   await page.setViewportSize({ width: 1500, height: 900 });
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: /Paste diagram text/ }).click();
+  await page.locator('.modal textarea').fill(Array.from({ length: 12 }, (_, i) => `n${i}: node "N${i}" at ${40 + i * 40},${40 + i * 60}`).join('\n') + '\n');
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await page.locator('.problems').click();
+  const list = (await page.locator('.issuelist').boundingBox())!;
+  await pct.click();
+  await page.getByRole('menuitem', { name: /Fit to screen/ }).click();
+  const drawn = await page.evaluate(() => Math.max(...[...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect().bottom)));
+  expect(drawn).toBeLessThanOrEqual(list.y);
+  // a blank diagram
   await page.goto('/edit/');
   await page.getByRole('button', { name: /New diagram/ }).click();
   await page.waitForSelector('svg.canvas');
