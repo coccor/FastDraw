@@ -366,3 +366,22 @@ test('dragging a corner of a polygon with bottom= writes its height and drops bo
   assert.doesNotMatch(out, /bottom=/);
   assert.equal(Math.round(shape(out, 'v').h), Math.round(s.h - 40));
 });
+
+test('resizing a box with rows and bottom= keeps a height, and Fit rows drops bottom=', async () => {
+  const { setCardAuto } = await import('../editor/src/ops.ts');
+  const src = 'a: node "A" at 80,40 280xauto\n  | "one"\n  | "two"\n  | "three"\nb: node "B" at 400,a.top 280x48 bottom=a.bottom\n  | "one row"\n';
+  const b = shape(src, 'b');
+  const out = resizeShape(src, b, { x: b.x, y: b.y, w: b.w + 40, h: b.h });
+  assert.deepEqual(errors(out), []);
+  assert.equal(shape(out, 'b').h, b.h);
+  const fit = setCardAuto(src, b, true);
+  assert.deepEqual(errors(fit), []);
+  assert.doesNotMatch(fit, /bottom=/);
+});
+
+test('bring to front on a zone inside a section does not move it past the section\'s sheet', () => {
+  const src = 'p: text "01" at 80,80 style=eyebrow\nvpc: zone "VPC" at 80,below+28 480x200\nsheet at 40,p.top-40 960xauto bottom=below+40\n';
+  const sc = buildScene(src, null);
+  assert.equal(reorder(src, sc, ['vpc'], 'front'), src);
+  assert.equal(reorderStep(src, sc, ['vpc'], 'forward'), src);
+});

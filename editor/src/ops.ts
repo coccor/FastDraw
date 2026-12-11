@@ -310,15 +310,16 @@ export function resizeShape(src: string, s: Shape, b: Box): string {
   const h = s.autoH && Math.round(b.h) === Math.round(s.h) ? 'auto' : Math.max(4, b.h);
   return patchSource(src, new Map([[s.line, (t) => {
     const out = setAt(t, b.x, b.y, s.yBase), bp = s.hBase !== undefined ? bottomProp(t) : undefined;
-    // a shape whose bottom follows an element (bottom=) keeps following it: the new height changes its number
-    if (bp !== undefined) return setProp(setSize(out, Math.max(4, b.w), 'auto'), 'bottom', withAnchorNumber(bp, b.y + Math.max(4, b.h) - s.hBase!));
+    // a shape whose bottom follows an element (bottom=) keeps following it: the new height changes its number. Its
+    // size is written Wxauto, except on a box with rows, where Wxauto would fit the rows instead (and bottom= errs)
+    if (bp !== undefined) return setProp(setSize(out, Math.max(4, b.w), s.rows?.length ? Math.max(4, b.h) : 'auto'), 'bottom', withAnchorNumber(bp, b.y + Math.max(4, b.h) - s.hBase!));
     return setSize(out, Math.max(4, b.w), h);
   }]]));
 }
 
-// A card's height: fitted to its rows (Wxauto), or fixed at the height it has now.
+// A card's height: fitted to its rows (Wxauto, and a bottom= edge goes), or fixed at the height it has now.
 export function setCardAuto(src: string, s: Shape, auto: boolean): string {
-  return patchSource(src, new Map([[s.line, (t) => setSize(t, s.w, auto ? 'auto' : s.h)]]));
+  return patchSource(src, new Map([[s.line, (t) => auto ? setProp(setSize(t, s.w, 'auto'), 'bottom', null) : setSize(t, s.w, s.h)]]));
 }
 
 export function editText(src: string, e: El, text: string): string {
@@ -574,10 +575,10 @@ export function reorder(src: string, sc: Scene, ids: string[], where: 'front' | 
   return keepAll(src, sc, cur);
 }
 
-// The stack an element is drawn in: back shapes, lines under the shapes, shapes, lines over them, text.
-// Order only means something inside one stack, so a step forward or back stays inside it.
+// The stack an element is drawn in: pages (layer=page), back shapes, lines under the shapes, shapes, lines over them,
+// text. Order only means something inside one stack, so a step forward or back stays inside it.
 function stackOf(e: El): string {
-  if (e.kind === 'shape') return e.el.back ? 'back' : 'shape';
+  if (e.kind === 'shape') return e.el.p.layer === 'page' ? 'page' : e.el.back ? 'back' : 'shape';
   if (e.kind === 'conn') return e.el.p.layer === 'front' ? 'over' : 'under';
   return 'text';
 }

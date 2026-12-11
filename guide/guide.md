@@ -356,7 +356,7 @@ Some parts of a diagram have no style of their own. Draw them this way:
 
 ### Drawing order
 
-Shapes whose style is marked "drawn behind everything" (zones) come first, then all connectors, then connector labels, then shapes, then free text. Within each group, file order.
+Shapes whose style is marked "drawn under zones" (a page's sheets) come first, then those marked "drawn behind everything" (zones), then all connectors, then connector labels, then shapes, then free text. Within each group, file order.
 
 ### Title
 
