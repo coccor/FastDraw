@@ -378,6 +378,14 @@ export function App() {
   const svgRef = useRef<SVGSVGElement>(null);
   const srcRef = useRef<string | null>(null);
   const space = useRef(false);
+  // the focus got where it is from the keyboard (Tab, or the arrows in a menu) rather than by a press: Enter presses a
+  // button only then. A button just clicked keeps the focus in Chrome, and Enter after it opens the selected text
+  const keyFocus = useRef(false);
+  useEffect(() => {
+    const press = () => { keyFocus.current = false; };
+    document.addEventListener('pointerdown', press, true);
+    return () => document.removeEventListener('pointerdown', press, true);
+  }, []);
   const saveTimer = useRef<number | undefined>(undefined);
   const clip = useRef<string[]>([]);
   // the last click on an element, for a double-click: t is the event's own time (timeStamp), when the press happened,
@@ -1546,6 +1554,7 @@ export function App() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') keyFocus.current = true;
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       // While a dialog is open (Export, the icons, the templates, paste), wherever the focus is, no key is the
@@ -1553,8 +1562,10 @@ export function App() {
       // its own Escape or its close button. A colour or pattern pop-up keeps its keys too
       const target = e.target as HTMLElement;
       if (target.closest?.('[role="dialog"], .modal') || document.querySelector('.modal')) return;
-      // Enter on a button, a link or a menu item presses it, never opens the selected element's text
-      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && target.closest?.('button, a, [role="menuitem"]')) return;
+      // Enter on a menu item, or on a button or link reached from the keyboard, presses it rather than opening the
+      // selected element's text. A button only clicked (it keeps the focus) is not pressed again: Enter after a click
+      // on Duplicate or a turn opens the text, as before
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && (target.closest?.('[role="menuitem"]') || (keyFocus.current && target.closest?.('button, a')))) return;
       // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it), the arrows
       // are the menu's: up and down go from item to item, from the page too; left and right do nothing; none of them
       // moves what is selected. Enter with the focus on the page closes the menus and opens the selected element's
@@ -1566,7 +1577,7 @@ export function App() {
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
           const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-          if (items[next]) { e.preventDefault(); items[next].focus(); }
+          if (items[next]) { e.preventDefault(); keyFocus.current = true; items[next].focus(); }
           return;
         }
         if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
