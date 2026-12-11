@@ -381,10 +381,10 @@ button.primary:hover { background: var(--accent-ink); }
 @media (max-width: 900px) {
   .bottomcenter { bottom: 64px; max-width: calc(100% - 24px); }
 }
-/* the local editor's bar at the bottom left runs to about 550px: below 1400px the tabs take the row above it */
-@media (max-width: 1400px) {
-  .bottomcenter.local { bottom: 64px; max-width: calc(100% - 24px); }
-}
+/* the local editor's bar at the bottom left runs to about 550px, past where a full tab bar starts at any width: its
+   tabs take the row above it, and the panel and sidebar end above them */
+.app.local .bottomcenter { bottom: 64px; max-width: calc(100% - 24px); }
+.app.local .topleft, .app.local .topright { bottom: 116px; }
 
 /* ---- dark theme: the panels go dark; the canvas keeps the diagram's own look -------------------- */
 html[data-theme="dark"] {

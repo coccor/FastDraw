@@ -1535,19 +1535,20 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      // in an open menu, or on a button that opens one, Enter and Space press the button and the up and down arrows
-      // go from item to item, instead of editing, panning or moving the selection. Elsewhere (a tool button just
-      // clicked) the keys stay the canvas's, so the arrows still nudge what is selected
+      // in a menu, or on a button that opens one, Enter presses the button instead of opening the selected element's
+      // text, and while a menu is open the up and down arrows go from item to item. Space stays the canvas's: a button
+      // just clicked keeps focus, and Space-drag pans from it (Enter presses a button from the keyboard). With no menu
+      // open the arrows still nudge what is selected
       const inMenu = (e.target as HTMLElement).closest?.('[role="menu"], [aria-haspopup="menu"]');
       if (inMenu && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && document.querySelector('[role="menu"]')) {
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
           const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
           if (items[next]) { e.preventDefault(); items[next].focus(); }
           return;
         }
-        if (e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow')) return;
+        if (e.key === 'Enter') return;
       }
       const { sel: s, scene: sc, src: text } = stateRef.current;
       const mod = e.ctrlKey || e.metaKey;
@@ -1690,7 +1691,7 @@ export function App() {
   const tabName = (id: string) => (id === docId ? name : docs.current.get(id)?.name ?? '').replace(/^.*\//, '');
 
   return (
-    <div className="app" onPointerDown={closePopups}>
+    <div className={'app' + (LOCAL ? ' local' : '')} onPointerDown={closePopups}>
       <svg ref={svgRef} className="canvas" style={{ cursor, background: col(shown.look, shown.look.canvas.paper ?? 'paper') }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
         onPointerLeave={() => setHover(null)} onContextMenu={onContext}>
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
@@ -1797,9 +1798,13 @@ export function App() {
       )}
 
       <div className="topleft" onPointerDown={(e) => e.stopPropagation()}>
-        <button className="iconbtn island" title="Menu" aria-label="Menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setCtx(null); }}><Menu size={18} /></button>
+        <button className="iconbtn island" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setCtx(null); }}><Menu size={18} /></button>
         {menuOpen && (
           <div className="dropdown island" role="menu">
+            {/* on a phone the theme switch leaves the bar at the bottom left, so the problems badge has room; it comes
+                first, so a short screen still shows it */}
+            {!LOCAL && <ThemeToggle item className="phoneonly" onPick={closePopups} />}
+            {!LOCAL && <hr className="phoneonly" />}
             <button role="menuitem" onClick={() => { closePopups(); newDiagram(); }}><FilePlus size={16} />New diagram</button>
             {!LOCAL && <button role="menuitem" onClick={() => { closePopups(); setTemplatesOpen(true); }}><LayoutTemplate size={16} />New from a template</button>}
             {files.hasFileAccess && <button role="menuitem" onClick={() => { closePopups(); openFolder(); }}><FolderOpen size={16} />Open folder</button>}
@@ -1814,9 +1819,6 @@ export function App() {
             <button role="menuitem" onClick={() => { closePopups(); act.legend(); }}><ListTree size={16} />Add a legend</button>
             <hr />
             <BackgroundMenu scene={viewScene} set={(bg) => act.setCanvas(bg)} />
-            {/* on a phone the theme switch leaves the bar at the bottom left, so the problems badge has room */}
-            {!LOCAL && <hr className="phoneonly" />}
-            {!LOCAL && <ThemeToggle item className="phoneonly" onPick={closePopups} />}
           </div>
         )}
         <Panel sc={viewScene} src={cur} sel={sel} act={act} />
@@ -1908,7 +1910,7 @@ export function App() {
         </button>
       </div>
 
-      <div className={'bottomcenter' + (LOCAL ? ' local' : '')} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="bottomcenter" onPointerDown={(e) => e.stopPropagation()}>
         <div className="island tabs" role="tablist" aria-label="Open diagrams">
           {folderFiles.length > 1 && (
             <label className="folderpick" title="Open another diagram from this folder">

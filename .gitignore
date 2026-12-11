@@ -1,4 +1,5 @@
-node_modules/
+# no slash: a worktree's node_modules can be a link to another checkout's
+node_modules
 *.png
 dist-editor/
 dist-embed/

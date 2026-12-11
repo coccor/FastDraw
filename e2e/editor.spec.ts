@@ -1561,7 +1561,11 @@ test('on a phone the theme switch is in the menu and Fit to screen in the zoom m
   await expect(page.locator('.bottomleft .pct')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fit to screen' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Dark theme' })).toBeHidden();
+  // in a short window too, the theme item is on screen: it comes first in the menu
+  await page.setViewportSize({ width: 400, height: 480 });
   await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Dark theme' })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 360, height: 740 });
   await page.getByRole('menuitem', { name: 'Dark theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('menuitem', { name: 'Light theme' })).toHaveCount(0); // choosing it closed the menu
@@ -1581,9 +1585,12 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   const errors = noPageErrors(page);
   const before = await source(page);
   const pct = page.locator('.bottomleft .pct'), menu = page.getByRole('menu', { name: 'Zoom' });
-  // one box selected: Enter on the percentage opens the menu, not the box's text
+  // one box selected: Enter on the percentage, reached with Tab, opens the menu, not the box's text
   await page.locator('rect[data-id="api"]').first().click();
   await pct.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(pct).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(menu).toBeVisible();
   await expect(page.locator('.textedit')).toHaveCount(0);
@@ -1597,6 +1604,33 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await expect(page.getByRole('menuitem', { name: /Fit to width/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(menu).toHaveCount(0);
+  expect(await source(page)).toBe(before);
+  // the main menu's button, reached with Tab, opens its menu the same way
+  const menuBtn = page.getByRole('button', { name: 'Menu' });
+  await menuBtn.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(menuBtn).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  await expect(page.locator('.textedit')).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /New diagram/ }).first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
+  // a click on the percentage leaves Space for panning: a Space-drag from a box moves the view, not the box
+  await pct.click();
+  await pct.click();
+  await expect(menu).toHaveCount(0);
+  const k = await zoom(page), box = (await page.locator('rect[data-id="api"]').first().boundingBox())!;
+  const view0 = await page.evaluate(() => document.querySelector('svg.canvas g')?.getAttribute('transform'));
+  await page.keyboard.down('Space');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60 * k, box.y + box.height / 2 + 20, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  expect(await page.evaluate(() => document.querySelector('svg.canvas g')?.getAttribute('transform'))).not.toBe(view0);
   expect(await source(page)).toBe(before);
   expect(errors).toEqual([]);
 });
@@ -1947,12 +1981,15 @@ test('`fastdraw open --editor local`: the local editor opens the diagram from th
     await page.goto(s.url);
     await page.waitForSelector('svg.canvas');
     expect([...hosts]).toEqual([`127.0.0.1:${s.port}`]);
-    // in a laptop-sized window, with a second tab, the tabs leave "Open there" and the link to the site uncovered
+    // with a second tab at 1280px and six at 1500px, the tabs leave "Open there" and the link to the site uncovered
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
     await bottomLeftClear(page);
-    await page.getByRole('tab').first().click();
     await page.setViewportSize({ width: 1500, height: 900 });
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+    await expect(page.getByRole('tab')).toHaveCount(6);
+    await bottomLeftClear(page);
+    await page.getByRole('tab').first().click();
     // an edit is written to the file on this computer
     const k = await zoom(page);
     await drag(page, await corner(page, 'vm'), 40 * k, 0);
