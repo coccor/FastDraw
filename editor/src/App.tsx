@@ -1553,22 +1553,26 @@ export function App() {
       // its own Escape or its close button. A colour or pattern pop-up keeps its keys too
       const target = e.target as HTMLElement;
       if (target.closest?.('[role="dialog"], .modal') || document.querySelector('.modal')) return;
-      // Enter on a menu item, or on a button that opens a menu, presses it. On any other button Enter does what it
-      // did before menus took keys: with one element selected it opens that element's text, otherwise the browser
-      // presses the button (a screen reader's Return included). Nothing here guesses whether the focus came from the
-      // keyboard or a press
+      // Enter on anything in an open menu (an item, a background swatch or pattern), or on a button that opens a menu,
+      // presses it; Delete and Backspace there do nothing, rather than delete the selection behind the menu. On any
+      // other button Enter does what it did before menus took keys: with one element selected it opens that element's
+      // text, otherwise the browser presses the button (a screen reader's Return included). Nothing here guesses
+      // whether the focus came from the keyboard or a press
       const opener = target.closest?.('[aria-haspopup="menu"]'), inMenu = target.closest?.('[role="menu"]');
-      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && (opener || target.closest?.('[role="menuitem"]'))) return;
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && (opener || inMenu)) return;
+      if (inMenu && (e.key === 'Delete' || e.key === 'Backspace')) return;
       // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it):
-      // - with the focus in the menu or on its button, the arrows are the menu's: up and down go from item to item and
-      //   stop at the ends, so no run of presses wraps round to a last item such as Delete; left and right do nothing;
+      // - with the focus in the menu or on its own button (the main menu's or the zoom menu's), the arrows are that
+      //   menu's: up and down go from item to item within it and stop at its ends, so no run of presses wraps round
+      //   or runs on into another open menu's Delete; left and right do nothing;
       // - with the focus elsewhere (after a right-click), an arrow closes the menus and nudges what is selected, as with
       //   no menu, and Enter closes them and opens the selected element's text, as the right-click menu's Edit text says.
       // Space stays the canvas's: a button just clicked keeps the focus, and Space-drag pans from it
       if (document.querySelector('[role="menu"]')) {
-        if (e.key.startsWith('Arrow') && (inMenu || opener)) {
+        const own = inMenu ?? (opener?.matches('.menubtn') ? document.querySelector('.topleft > [role="menu"]') : opener?.matches('.pct') ? document.querySelector('.zoommenu') : null);
+        if (e.key.startsWith('Arrow') && own) {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
-          const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
+          const items = [...own.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
           const next = at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
           if (items[next]) { e.preventDefault(); items[next].focus(); }
@@ -1824,7 +1828,7 @@ export function App() {
       )}
 
       <div className="topleft" onPointerDown={(e) => e.stopPropagation()}>
-        <button className="iconbtn island menubtn" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setCtx(null); }}><Menu size={18} /></button>
+        <button className="iconbtn island menubtn" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setZoomOpen(false); setCtx(null); }}><Menu size={18} /></button>
         {menuOpen && (
           <div className="dropdown island" role="menu">
             {/* on a phone the theme switch leaves the bar at the bottom left, so the problems badge has room; it comes

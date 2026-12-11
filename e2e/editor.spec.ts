@@ -1719,6 +1719,30 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => source(page)).toBe(before);
+  // with nothing selected, Enter on More patterns in the menu opens the patterns
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'More patterns' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Background patterns' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // with a box selected, Backspace on a menu item deletes nothing; the arrows stay in the focused button's own menu,
+  // and opening the main menu from the keyboard closes the zoom menu
+  await page.locator('rect[data-id="db"], path[data-id="db"]').first().click();
+  await pct.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Zoom to 100%/ })).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  expect(await source(page)).toBe(before);
+  await page.getByRole('button', { name: 'Menu' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: /Add a legend/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
   // Enter after a click on the panel's Duplicate opens the copy's text and makes no second copy
   await page.locator('rect[data-id="api"]').first().click();
   await page.getByRole('button', { name: 'Duplicate' }).click();
