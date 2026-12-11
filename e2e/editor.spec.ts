@@ -1633,6 +1633,20 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   expect(await source(page)).toBe(before);
   await page.keyboard.press('Escape');
   expect(await source(page)).toBe(before);
+  // with a menu open and the focus elsewhere, the arrows still leave the selection alone: right-click a box, press
+  // down to step into its menu; open the main menu, let go of the focus, press left and down
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await expect(page.locator('.dropdown.ctx')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.dropdown.ctx [role="menuitem"]').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.locator('rect[data-id="api"]').first().click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
   // a click on the percentage leaves Space for panning: a Space-drag from a box moves the view, not the box
   await pct.click();
   await pct.click();

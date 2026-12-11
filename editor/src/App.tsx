@@ -1535,21 +1535,23 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      // in a menu, or on a button that opens one, Enter presses the button instead of opening the selected element's
-      // text. While a menu is open the arrows are its: up and down go from item to item, left and right do nothing,
-      // so none of them moves what is selected. Space stays the canvas's: a button just clicked keeps focus, and
-      // Space-drag pans from it (Enter presses a button from the keyboard). With no menu open the arrows still nudge
-      const inMenu = (e.target as HTMLElement).closest?.('[role="menu"], [aria-haspopup="menu"]');
-      if (inMenu && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.key.startsWith('Arrow') && document.querySelector('[role="menu"]')) {
-          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      // While a menu is open (the main menu, the zoom menu, the right-click menu), wherever the focus is, the arrows
+      // and Enter are the menu's: up and down go from item to item, left and right do nothing, Enter presses the
+      // focused item, so none of them moves or opens what is selected. On a button that opens a menu, Enter presses
+      // it too. Space stays the canvas's: a button just clicked keeps focus, and Space-drag pans from it (Enter
+      // presses a button from the keyboard). With no menu open the arrows still nudge what is selected
+      const menuOpen = !!document.querySelector('[role="menu"]');
+      const onOpener = (e.target as HTMLElement).closest?.('[aria-haspopup="menu"]');
+      if (menuOpen || onOpener) {
+        if (menuOpen && e.key.startsWith('Arrow')) {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
           const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
           if (items[next]) { e.preventDefault(); items[next].focus(); }
           return;
         }
-        if (e.key === 'Enter') return;
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) return;
       }
       const { sel: s, scene: sc, src: text } = stateRef.current;
       const mod = e.ctrlKey || e.metaKey;
