@@ -302,3 +302,19 @@ test('below counts the caption under an icon; id.bottom is the icon\'s own box',
   assert.equal(fig.y, Math.ceil((cap.y + cap.h) / 4 - 1e-9) * 4 + 20);
   assert.equal(lvl.y, Math.ceil((user.y + user.h) / 4 - 1e-9) * 4 + 4);
 });
+
+test('bottom= on what takes its height from its contents is an error, and the editor does not keep it', () => {
+  const card = 'a: node "A" at 40,40 160x60\ncard: node "Card" at 300,40 200xauto bottom=a.bottom+40\n  | "row"';
+  assert.ok(errors(card).some((m) => /bottom=a\.bottom\+40 does nothing on card/.test(m)));
+  assert.equal(shape(card, 'card').hBase, undefined);
+  const table = 'a: node "A" at 40,40 160x60\ntbl: table "T" at 300,40 bottom=below+40\n  | "a" | "b"';
+  assert.ok(errors(table).some((m) => /does nothing on tbl/.test(m)));
+  const sheet = 'a: node "A" at 40,40 160x60\ns: sheet at 20,20 400xauto bottom=below+20';
+  assert.deepEqual(errors(sheet), []);
+});
+
+test('below counts a turned shape by what it covers', () => {
+  const src = 'a: node "A" at 80,40 200x40 rotate=90\nt: text "x" at 80,below+12 style=prose';
+  const t = buildScene(src, null).texts.find((x) => x.id === 't')!;
+  assert.equal(t.y, 160 + 12); // turned about its middle (180,60), the box runs from y=-40 to 160
+});

@@ -1,5 +1,5 @@
 // How FastDraw turns a .fdraw file into a picture: an explanation written as one page.
-// Every y after the title is anchored: below+N is N points under everything written above,
+// Every y after the first line is anchored: below+N is N points under everything written above,
 // id.bottom+N under one element. Each section ends with its sheet, which runs down to it.
 
 text "How it works" at 40,52 style=kicker

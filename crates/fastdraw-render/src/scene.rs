@@ -2038,17 +2038,22 @@ impl Builder {
         }
     }
 
-    /// How low a placed element reaches for below: its bottom, or an icon's caption under it when that is lower.
-    /// id.bottom uses the box's own bottom (placed_box).
+    /// How low a placed element reaches for below: its bottom, or lower when its footprint once turned (rotate=) or
+    /// an icon's caption under it is. id.bottom uses the box's own bottom (placed_box).
     fn reach(&self, e: Placed) -> f64 {
-        let bottom = self.placed_box(e).2;
-        match e {
-            Placed::Shape(i) => match caption_footprint(&self.shapes[i]) {
-                Some(c) if c.y + c.h > bottom => c.y + c.h,
-                _ => bottom,
-            },
-            Placed::Text(_) => bottom,
+        let mut low = self.placed_box(e).2;
+        if let Placed::Shape(i) = e {
+            let s = &self.shapes[i];
+            for b in std::iter::once(Some(footprint(s)))
+                .chain(std::iter::once(caption_footprint(s)))
+                .flatten()
+            {
+                if b.y + b.h > low {
+                    low = b.y + b.h;
+                }
+            }
         }
+        low
     }
 
     /// An element with a position, in file order, once its box is final.
@@ -2900,6 +2905,7 @@ impl Builder {
                 }
             }
         }
+        let h_bottom = if bottom_set { sh.h } else { f64::NAN };
         self.icon_checks(line, &sh.p, &over);
         if sh.shape == "polygon" {
             self.polygon(line, &mut sh, size0.is_some());
@@ -2947,6 +2953,11 @@ impl Builder {
             let w = num_str(size.0);
             self.err(line, format!("{w}xauto: an auto height is for a card, a box with rows (| \"text\") that it grows to fit; give {} a height, e.g. {w}x64", sh.id));
             sh.h = 48.0;
+        }
+        // what lays out its contents sets its own height after bottom= did (a legend's comes later still)
+        if bottom_set && (sh.h != h_bottom || sh.shape == "legend") {
+            let bv = over.get("bottom").cloned().unwrap_or_default();
+            self.err(line, format!("bottom={bv} does nothing on {}: a card with rows, a table, a legend and a polygon with no size take their height from what is in them; leave bottom= out", sh.id));
         }
         if sh.shape == "legend" {
             self.legend(line, &mut sh, &over, size0.is_some());

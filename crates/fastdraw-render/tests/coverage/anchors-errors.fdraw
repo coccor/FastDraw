@@ -13,3 +13,8 @@ s2: sheet 400xauto bottom=below+40
 s3: sheet at 40,500 400xauto bottom=a.bottom
 s4: sheet at 40,40 400xauto bottom=nope.bottom
 later: node "Later" at 400,40
+card: node "Card" at 600,40 200xauto bottom=a.bottom+40
+  | "a row sets the height"
+tbl: table "T" at 600,200 bottom=below+40
+  | "a" | "b"
+lg: legend at 600,400 bottom=below+20 focal="Main"

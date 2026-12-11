@@ -603,14 +603,16 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   const unplaced: Shape[] = [];
   // shapes and texts with a position, in file order, as an anchored y (at x,below+24) finds them
   const placed: (Box & { id: string })[] = [];
-  // below: the lowest bottom of everything written so far (of two at the same height, the later one), an icon's
-  // caption under it included; id.bottom is the box's own edge
+  // below: the lowest bottom of everything written so far (of two at the same height, the later one), a shape's
+  // footprint once turned (rotate=) and an icon's caption under it included; id.bottom is the box's own edge
   // lows[i] is the lowest of placed[0..i], kept as each is placed (a box does not change once placed), and byId the first
   // placed with each id, so a page of many lines is placed in one pass
   const lows: (Box & { id: string })[] = [], byId = new Map<string, Box & { id: string }>();
-  const place = (e: Box & { id: string }, caption?: Box | null) => {
-    const prev = lows[lows.length - 1], cb = caption ? caption.y + caption.h : NaN;
-    const reach = cb > e.y + e.h ? { x: e.x, y: e.y, w: e.w, h: cb - e.y, id: e.id } : e;
+  const place = (e: Box & { id: string }, more: (Box | null)[] = []) => {
+    const prev = lows[lows.length - 1];
+    let low = e.y + e.h;
+    for (const b of more) if (b && b.y + b.h > low) low = b.y + b.h;
+    const reach = low > e.y + e.h ? { x: e.x, y: e.y, w: e.w, h: low - e.y, id: e.id } : e;
     placed.push(e); lows.push(!prev || reach.y + reach.h >= prev.y + prev.h ? reach : prev);
     if (!byId.has(e.id)) byId.set(e.id, e);
   };
@@ -821,6 +823,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
         else { sh.h = base + n - sh.y; sh.hBase = base; sh.hRef = ref.id; bottomSet = true; }
       }
     }
+    const hBottom = bottomSet ? sh.h : NaN;
     const standIn = iconStandIn(look, p.icon);
     if (standIn) warn(st.line, `icon ${p.icon} is one of the look's icon files (${iconSources(look, p.icon)}), which could not be loaded here, so the built-in icon ${standIn} is drawn in its place`);
     // the local editor leaves the full icon set out: the icon exists, so this is not a mistake in the file
@@ -877,6 +880,11 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
     }
     // a table and a legend already take their height from what is in them; nothing else has rows to grow to
     if (autoH && !sh.autoH && !bottomSet && sh.shape !== 'table' && sh.shape !== 'legend') { err(st.line, `${size!.w}xauto: an auto height is for a card, a box with rows (| "text") that it grows to fit; give ${sh.id} a height, e.g. ${size!.w}x64`); sh.h = 48; }
+    // what lays out its contents sets its own height after bottom= did (a legend's comes later still)
+    if (bottomSet && (sh.h !== hBottom || sh.shape === 'legend')) {
+      err(st.line, `bottom=${over.bottom} does nothing on ${sh.id}: a card with rows, a table, a legend and a polygon with no size take their height from what is in them; leave bottom= out`);
+      sh.hBase = sh.hRef = undefined;
+    }
     if (sh.shape === 'legend') {
       // one statement lays out a whole legend: every style="label" pair is an entry
       const adhoc = (k: string) => /^(swatch|dot|line|box|ring|dash)\.(.+)$/.exec(k);
@@ -952,7 +960,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       if (!entries.length) warn(st.line, 'this legend has no entries; add style="what it means" for each style, e.g. focal="The main service"');
     }
     if (!at) unplaced.push(sh);
-    else if (sh.shape !== 'legend') place(sh, captionFootprint(sh));
+    else if (sh.shape !== 'legend') place(sh, [footprint(sh), captionFootprint(sh)]);
     if (yBase !== undefined) { sh.yBase = yBase; sh.yRef = yRef; }
     shapes.push(sh);
   }
