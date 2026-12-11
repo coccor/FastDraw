@@ -318,3 +318,24 @@ test('below counts a turned shape by what it covers', () => {
   const t = buildScene(src, null).texts.find((x) => x.id === 't')!;
   assert.equal(t.y, 160 + 12); // turned about its middle (180,60), the box runs from y=-40 to 160
 });
+
+test('clearing a text written over two lines, from the draft being typed, keeps what follows in its place', async () => {
+  const { editText } = await import('../editor/src/ops.ts');
+  const src = 't: text "Title" at 40,52 style=h1\np: text "Old paragraph"\n  at 80,below+12 style=prose width=680\nq: text "Next" at 80,below+12 style=prose width=680\n80,below+10 -- 960,below+10 style=rule\n';
+  const sc = buildScene(src, null), p = sc.texts.find((x) => x.id === 'p')!;
+  const draft = editText(src, { kind: 'text', el: p }, '');
+  const out = deleteElements(src, buildScene(draft, null), ['p']);
+  const q = (s: string) => buildScene(s, null).texts.find((x) => x.id === 'q')!;
+  assert.equal(q(out).x, q(src).x);
+  assert.equal(q(out).y, q(src).y);
+});
+
+test('check warns about a text over the labels a chart draws outside its plot box', async () => {
+  const { check } = await import('../src/check.ts');
+  const chart = 'c: chart "Runs" at 80,80 600x200 x=Mon,Tue,Wed xtitle="Day"\n  | bars "Runs" 3 5 4\n';
+  const near = chart + 'text "Fig. 2 Runs per day" at 80,below+20 style=caption width=600';
+  const clear = chart + 'text "Fig. 2 Runs per day" at 80,below+48 style=caption width=600';
+  const msgs = (s: string) => check(buildScene(s, null)).map((i) => i.msg).filter((m) => /labels chart c/.test(m));
+  assert.equal(msgs(near).length, 1);
+  assert.deepEqual(msgs(clear), []);
+});

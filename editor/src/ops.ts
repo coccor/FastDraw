@@ -229,12 +229,13 @@ function statementLines(before: string, after: string): Map<number, number> {
   }
   return out;
 }
-// Everything keeps its place, for an edit that takes statements out or moves them
+// Everything keeps its place, for an edit that takes statements out or moves them. The places are read from a scene of
+// `before` itself: the caller's can be a draft's (text being typed), whose statements sit on other lines.
 function keepAll(before: string, sc: Scene, after: string): string {
   if (!anchored(after)) return after;
-  const lines = statementLines(before, after), at = placesOf(after);
+  const lines = statementLines(before, after), at = placesOf(after), was = buildScene(before, null, '', sc.look);
   const want = new Map<number, Place>();
-  for (const e of elsOf(sc)) {
+  for (const e of elsOf(was)) {
     const i = at.get(lines.get(e.el.line) ?? -1);
     if (i !== undefined) want.set(i, placeOf(e));
   }
