@@ -3478,12 +3478,27 @@ pub fn legible(sc: Scene) -> Scene {
             && s.shape != "icon"
             && set_not_none(g(&s.p, "fill"))
     };
-    // the last-drawn filled shape under a point, among the first up_to shapes
+    // the last-drawn filled shape under a point, among the first up_to shapes: pages (layer=page) are drawn first,
+    // then back shapes, then the rest, each in file order (a section's sheet is written after what it holds)
+    let drawn = |s: &Shape| match (s.back, g(&s.p, "layer") == Some("page")) {
+        (true, true) => 0,
+        (true, false) => 1,
+        _ => 2,
+    };
     let under = |x: f64, y: f64, up_to: usize| {
-        sc.shapes[..up_to]
-            .iter()
-            .rev()
-            .find(|s| filled(s) && x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h)
+        let mut best: Option<&Shape> = None;
+        for s in &sc.shapes[..up_to] {
+            if filled(s)
+                && x >= s.x
+                && x <= s.x + s.w
+                && y >= s.y
+                && y <= s.y + s.h
+                && best.is_none_or(|b| drawn(s) >= drawn(b))
+            {
+                best = Some(s);
+            }
+        }
+        best
     };
     // the colour to use instead of c on top of shape `on`, or None when c reads well enough. A box whose own
     // title is light on dark (it would vanish on the page) asks more of the text on it than one that is merely tinted.

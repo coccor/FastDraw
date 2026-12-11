@@ -214,9 +214,11 @@ export function check(sc: Scene): Issue[] {
   }
   for (const t of sc.texts) {
     if (solidChip(sc.look, t.p.chip)) continue; // a solid chip is the background of its own text (see legible)
-    // the last-drawn filled shape under the middle of the text is what the text sits on
-    const mx = t.x + t.w / 2, my = t.y + t.h / 2;
-    const under = [...sc.shapes].reverse().find((s) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && fillOf(s) && hasPtIn(s, { x: mx, y: my }));
+    // the last-drawn filled shape under the middle of the text is what the text sits on: pages (layer=page) are drawn
+    // first, then back shapes, then the rest, each in file order (a section's sheet is written after what it holds)
+    const mx = t.x + t.w / 2, my = t.y + t.h / 2, drawn = (s: Shape) => (s.back ? (s.p.layer === 'page' ? 0 : 1) : 2);
+    const under = sc.shapes.map((s, k) => ({ s, k })).filter(({ s }) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && fillOf(s) && hasPtIn(s, { x: mx, y: my }))
+      .reduce<{ s: Shape; k: number } | undefined>((a, b) => (!a || drawn(b.s) > drawn(a.s) || (drawn(b.s) === drawn(a.s) && b.k > a.k) ? b : a), undefined)?.s;
     const fg = rgba(sc.look, t.p.color ?? 'ink');
     if (!fg || fg[3] <= 0.3) continue; // a watermark is meant to be faint
     const bg = under ? fillOf(under)! : paperRgb;

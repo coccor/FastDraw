@@ -351,18 +351,20 @@ export function setStyle(src: string, sc: Scene, ids: string[], name: string): s
 }
 
 export function deleteElements(src: string, sc: Scene, ids: string[]): string {
-  const gone = new Set(ids);
+  // lines and ids come from a scene of src itself: the caller's can be a draft's (text being typed), where a statement
+  // written over two lines sits on one, and the ids of elements without a name after it differ
+  const gone = new Set(ids), own = buildScene(src, null, '', sc.look);
   // connectors attached to a deleted element go with it, and so do connectors attached to those
   let grew = true;
   while (grew) {
     grew = false;
-    for (const c of sc.conns) {
+    for (const c of own.conns) {
       if (gone.has(c.id)) continue;
       if ([c.a, c.b].some((e) => (e.kind === 'shape' || e.kind === 'conn') && gone.has(e.id!))) { gone.add(c.id); grew = true; }
     }
   }
   const patches = new Map<number, Patch>();
-  for (const id of gone) { const e = find(sc, id); if (e) patches.set(e.el.line, () => null); }
+  for (const id of gone) { const e = find(own, id); if (e) patches.set(e.el.line, () => null); }
   // what was placed from a deleted element keeps its place
   return keepAll(src, sc, patchSource(src, patches));
 }

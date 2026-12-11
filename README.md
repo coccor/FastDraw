@@ -11,7 +11,7 @@
 </div>
 
 FastDraw is a diagram format and set of tools for diagrams that AI coding agents write and people
-edit. A diagram is a `.fdraw` text file with one element per line and exact coordinates. The
+edit. A diagram is a `.fdraw` text file with one element per line, at exact coordinates or a set distance under what is above it. The
 `fastdraw` command checks the file and renders it to PNG or SVG. The browser editor at
 [fastdraw.dev/edit](https://fastdraw.dev/edit/) opens the same file and saves changes back to it as
 small text edits, so the file stays readable in a diff.

@@ -385,3 +385,24 @@ test('bring to front on a zone inside a section does not move it past the sectio
   assert.equal(reorder(src, sc, ['vpc'], 'front'), src);
   assert.equal(reorderStep(src, sc, ['vpc'], 'forward'), src);
 });
+
+test('on a page, a text on a filled box is judged against the box, not the section\'s sheet written after it', async () => {
+  const { check } = await import('../src/check.ts');
+  const { legible } = await import('../src/render.ts');
+  const page = 'p: text "01" at 80,80 style=eyebrow\nchip: rect at 80,below+28 120x32 fill=accent stroke=none\nv: text "v2 API" at 96,chip.top+8 color=paper\ns: sheet at 40,p.top-40 960xauto bottom=below+40';
+  assert.deepEqual(check(buildScene(page, null)).filter((i) => /same colou?r/.test(i.msg)).map((i) => i.msg), []);
+  // and ink text on a dark box gets the same swap inside a section as outside one
+  const dark = (sheet: string) => legible(buildScene('p: text "01" at 80,80 style=eyebrow\nbox: rect at 80,below+28 200x60 fill=ink\nt: text "on dark" at 96,box.top+20\n' + sheet, null)).texts.find((x) => x.id === 't')!.p.color;
+  assert.equal(dark('s: sheet at 40,p.top-40 960xauto bottom=below+40'), dark(''));
+});
+
+test('clearing a two-line text that a line ends on, from the draft being typed, deletes that line and nothing else', async () => {
+  const { editText } = await import('../editor/src/ops.ts');
+  const src = 't: text "Title" at 40,52 style=h1\np: text "Note"\n  at 80,below+12 style=prose width=680\nq: node "Q" at 80,below+20\nq -> p\n';
+  const p = buildScene(src, null).texts.find((x) => x.id === 'p')!;
+  const draft = editText(src, { kind: 'text', el: p }, '');
+  const out = deleteElements(src, buildScene(draft, null), ['p']);
+  assert.match(out, /^q: node "Q"/m);
+  assert.doesNotMatch(out, /q -> p/);
+  assert.doesNotMatch(out, /"Note"/);
+});

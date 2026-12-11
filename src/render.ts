@@ -1044,10 +1044,16 @@ export const solidChip = (look: Look, c: string | undefined): boolean => {
 export function legible(sc: Scene): Scene {
   const look = sc.look, paper = rgbOf(look, look.canvas.paper ?? 'paper') ?? [255, 255, 255];
   const filled = (s: Shape) => !s.rows && s.shape !== 'legend' && s.shape !== 'chart' && s.shape !== 'icon' && !!s.p.fill && s.p.fill !== 'none';
-  // the last-drawn filled shape under a point, among the first upTo shapes
+  // the last-drawn filled shape under a point, among the first upTo shapes: pages (layer=page) are drawn first, then
+  // back shapes, then the rest, each in file order (a section's sheet is written after what it holds)
+  const drawn = (s: Shape) => (s.back ? (s.p.layer === 'page' ? 0 : 1) : 2);
   const under = (x: number, y: number, upTo: number) => {
-    for (let k = upTo - 1; k >= 0; k--) { const s = sc.shapes[k]; if (filled(s) && x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return s; }
-    return undefined;
+    let best: Shape | undefined;
+    for (let k = 0; k < upTo; k++) {
+      const s = sc.shapes[k];
+      if (filled(s) && x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h && (!best || drawn(s) >= drawn(best))) best = s;
+    }
+    return best;
   };
   // the colour to use instead of c on top of shape `on`, or undefined when c reads well enough. A box whose own
   // title is light on dark (it would vanish on the page) asks more of the text on it than one that is merely tinted.
