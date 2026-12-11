@@ -2622,6 +2622,12 @@ test('the zoom percentage opens a menu: Zoom to 100%, Fit to screen, Fit to widt
   await pct.click();
   await page.mouse.click(700, 450);
   await expect(menu).toHaveCount(0);
+  // and so does opening the main menu: only that one is open then
+  await pct.click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   // on a phone it opens above the bar and stays on the screen
   await page.setViewportSize({ width: 360, height: 640 });
   await pct.click();

@@ -114,14 +114,15 @@ const ZOOM_MIN = 0.1 * ZOOM_100, ZOOM_MAX = 4 * ZOOM_100, FIT_MAX = 2 * PT;
 // The part of the window a diagram can use: the window less what floats over the canvas. The style panel and the
 // sidebar (open, or as its rail) take a strip off their side; everything else (the menu button, the toolbar and its
 // banners, the bars along the bottom) takes a band off the top or the bottom. `panel: false` leaves the style panel
-// out, for a diagram being opened: opening clears the selection, which closes the panel. An open menu is left out:
-// choosing a fit from it closes it.
+// out, for a diagram being opened: opening clears the selection, which closes the panel. An open menu and the problem
+// list are left out: they float over the canvas until the next press, and a fit should not shrink the drawing to
+// keep clear of them.
 function freeArea(panel = true) {
   const vw = window.innerWidth, vh = window.innerHeight, pad = 24;
   let l = 0, r = vw, t = 0, b = vh;
   for (const el of document.querySelectorAll<HTMLElement>('.topleft > *, .topcenter > *, .topright > *, .bottomleft > *, .bottomcenter > *, .bottomright > *')) {
     const q = el.getBoundingClientRect();
-    if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown')) continue;
+    if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown, .issuelist')) continue;
     if (el.matches('.panel, .sidebar, .siderail')) { if (q.left + q.width / 2 < vw / 2) l = Math.max(l, q.right); else r = Math.min(r, q.left); }
     else if (q.top + q.height / 2 < vh / 2) t = Math.max(t, q.bottom);
     else b = Math.min(b, q.top);
@@ -333,6 +334,13 @@ export function App() {
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
+  // the zoom menu closes on a press anywhere outside it: the main menu's button, a tab, the panel, the canvas
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const off = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('.zoommenu, .pct')) setZoomOpen(false); };
+    document.addEventListener('pointerdown', off, true);
+    return () => document.removeEventListener('pointerdown', off, true);
+  }, [zoomOpen]);
   // the right sidebar (components, looks), and the look being tried on the canvas (undefined: none, null: the built-in look)
   const side = useSidebar();
   const lookOpen = !side.collapsed && side.tab === 'look';
