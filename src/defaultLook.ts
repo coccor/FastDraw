@@ -111,7 +111,7 @@ style badge-solid extends badge color=paper chip=ink use="a chip for an end stat
 // ---- document pages: an explanation written as one page of text and diagrams ----
 style prose extends paragraph size=12.5 use="a document page: running text; give width= so it wraps"
 style figcaption extends caption size=10 use="a document page: the caption under a figure, starting **Fig. 1**"
-style sheet shape=rect radius=8 fill=#ffffff stroke=ink/0.10 sw=0.8 layer=back
+style sheet shape=rect radius=8 fill=card stroke=ink/0.10 sw=0.8 layer=back
     use="a document page: one section's sheet"
 
 guidance "focal, terminal-focal and primary are the accent. Use the accent on at most two things in one diagram."

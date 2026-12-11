@@ -277,3 +277,17 @@ test('dragging a corner of an anchored polygon keeps its anchor', () => {
   const s = buildScene(src, null).shapes.find((x) => x.id === 'tri')!;
   assert.match(movePolyPoint(src, s, 1, { x: s.poly![1].x + 20, y: s.poly![1].y }), /at 40,below\+20 /);
 });
+
+test('a section sheet takes the look\'s card colour, so a dark look of a team\'s own gives it its own', async () => {
+  const { DEFAULT_LOOK } = await import('../src/defaultLook.ts');
+  const { parseLook } = await import('../src/look.ts');
+  const { renderSvg } = await import('../src/render.ts');
+  const dark = parseLook(DEFAULT_LOOK.replace(/^color card .*$/m, 'color card #20242c'));
+  const src = 'a: text "A" at 80,80 style=prose width=300\ns: sheet at 40,a.top-40 960xauto bottom=below+40';
+  assert.match(renderSvg(buildScene(src, dark)), /#20242c/i);
+});
+
+test('an anchored number keeps half a point when a drag lands on one', () => {
+  const src = 'a: node "A" at 80,40 144x64\nb: node "B" at 80,a.bottom+20.5 120x40';
+  assert.match(moveElements(src, buildScene(src, null), ['b'], 0, 8), /at 80,a\.bottom\+28\.5 /);
+});
