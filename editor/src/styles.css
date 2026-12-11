@@ -382,6 +382,8 @@ button.primary:hover { background: var(--accent-ink); }
 .reconnect { padding: 2px 8px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); font-size: 12px; }
 @media (max-width: 900px) {
   .bottomcenter { bottom: 64px; max-width: calc(100% - 24px); }
+  /* the tabs' row is the panel's last 52px: the panel ends above it */
+  .topleft { bottom: 116px; }
 }
 /* the local editor's bar at the bottom left runs to about 550px, past where a full tab bar starts at any width: its
    tabs take the row above it, and the panel and sidebar end above them */

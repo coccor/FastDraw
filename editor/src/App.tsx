@@ -338,13 +338,26 @@ export function App() {
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
-  // the zoom menu closes on a press anywhere outside it: the main menu's button, a tab, the panel, the canvas
+  // each menu closes on a press anywhere outside it and its button: the toolbar, a tab, the panel, the canvas. The
+  // bars stop a press from reaching the app, so this listens before them. The main menu's colour and pattern pop-ups
+  // are drawn outside it and count as inside
+  const ctxOpen = !!ctx;
   useEffect(() => {
-    if (!zoomOpen) return;
-    const off = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('.zoommenu, .pct')) setZoomOpen(false); };
+    if (!zoomOpen && !menuOpen && !ctxOpen) return;
+    const off = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t?.closest?.('.zoommenu, .pct')) setZoomOpen(false);
+      if (!t?.closest?.('.topleft > .dropdown, .menubtn, .colorpop')) setMenuOpen(false);
+      if (!t?.closest?.('.dropdown.ctx')) setCtx(null);
+    };
     document.addEventListener('pointerdown', off, true);
     return () => document.removeEventListener('pointerdown', off, true);
-  }, [zoomOpen]);
+  }, [zoomOpen, menuOpen, ctxOpen]);
+  // a dialog opened from the keyboard (I, Ctrl+Shift+E) closes the menus too, so none is left under it for the Tab key
+  // to reach: one opened by a press has closed them already
+  useEffect(() => {
+    if (pasteOpen || exportOpen || templatesOpen || iconToolOpen) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
+  }, [pasteOpen, exportOpen, templatesOpen, iconToolOpen]);
   // the right sidebar (components, looks), and the look being tried on the canvas (undefined: none, null: the built-in look)
   const side = useSidebar();
   const lookOpen = !side.collapsed && side.tab === 'look';
@@ -1535,19 +1548,20 @@ export function App() {
     const down = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      // a key pressed in a dialog (Export, the icons, the templates) is the dialog's, never the canvas's: it does not
-      // move, delete or open what is selected behind it, nor go to a menu still open under it. Each dialog closes on
-      // Escape with its own listener, so none of them needs this handler
-      if ((e.target as HTMLElement).closest?.('[role="dialog"], .modal')) return;
-      // While a menu is open (the main menu, the zoom menu, the right-click menu), wherever the focus is, the arrows
-      // are the menu's: up and down go from item to item, left and right do nothing, so none of them moves what is
-      // selected. Enter on a menu item or a button (one that opens a menu included) presses it; with the focus on the
-      // page it closes the menus and opens the selected element's text, as the right-click menu's Edit text says. Space stays the canvas's: a button just clicked keeps focus, and Space-drag pans from it (Enter
-      // presses a button from the keyboard). With no menu open the arrows still nudge what is selected
-      const menuOpen = !!document.querySelector('[role="menu"]');
-      const onOpener = (e.target as HTMLElement).closest?.('[aria-haspopup="menu"]');
-      if (menuOpen || onOpener) {
-        if (menuOpen && e.key.startsWith('Arrow')) {
+      // While a dialog is open (Export, the icons, the templates, paste), wherever the focus is, no key is the
+      // canvas's: nothing behind it moves, is deleted or opens, and no menu under it is reached. A dialog closes with
+      // its own Escape or its close button. A colour or pattern pop-up keeps its keys too
+      const target = e.target as HTMLElement;
+      if (target.closest?.('[role="dialog"], .modal') || document.querySelector('.modal')) return;
+      // Enter on a button, a link or a menu item presses it, never opens the selected element's text
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && target.closest?.('button, a, [role="menuitem"]')) return;
+      // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it), the arrows
+      // are the menu's: up and down go from item to item, from the page too; left and right do nothing; none of them
+      // moves what is selected. Enter with the focus on the page closes the menus and opens the selected element's
+      // text, as the right-click menu's Edit text says. Space stays the canvas's: a button just clicked keeps the
+      // focus, and Space-drag pans from it. With no menu open the arrows nudge what is selected
+      if (document.querySelector('[role="menu"]')) {
+        if (e.key.startsWith('Arrow')) {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
@@ -1555,10 +1569,7 @@ export function App() {
           if (items[next]) { e.preventDefault(); items[next].focus(); }
           return;
         }
-        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
-          if ((e.target as HTMLElement).closest?.('button, a, [role="menuitem"]')) return;
-          setMenuOpen(false); setZoomOpen(false); setCtx(null);
-        }
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { setMenuOpen(false); setZoomOpen(false); setCtx(null); }
       }
       const { sel: s, scene: sc, src: text } = stateRef.current;
       const mod = e.ctrlKey || e.metaKey;
@@ -1808,7 +1819,7 @@ export function App() {
       )}
 
       <div className="topleft" onPointerDown={(e) => e.stopPropagation()}>
-        <button className="iconbtn island" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setCtx(null); }}><Menu size={18} /></button>
+        <button className="iconbtn island menubtn" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen((o) => !o); setCtx(null); }}><Menu size={18} /></button>
         {menuOpen && (
           <div className="dropdown island" role="menu">
             {/* on a phone the theme switch leaves the bar at the bottom left, so the problems badge has room; it comes

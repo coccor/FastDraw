@@ -1553,6 +1553,13 @@ test('the bottom-left buttons stay clear of the problems badge on a phone and of
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(4);
   await bottomLeftClear(page);
+  // on a phone, with the tabs open, the style panel (as tall as the column allows) ends above their row
+  await page.getByRole('tab').first().click();
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.keyboard.press('Shift+Digit1');
+  await page.locator('rect[data-id="n109"]').first().click();
+  const panel = (await page.locator('.panel').boundingBox())!, tabs = (await page.locator('.bottomcenter .tabs').boundingBox())!;
+  expect(panel.y + panel.height).toBeLessThanOrEqual(tabs.y);
 });
 
 test('on a phone the theme switch is in the menu and Fit to screen in the zoom menu; wider, both are in the bar', async ({ page }) => {
@@ -1675,6 +1682,32 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await page.mouse.up();
   await page.keyboard.up('Space');
   expect(await page.evaluate(() => document.querySelector('svg.canvas g')?.getAttribute('transform'))).not.toBe(view0);
+  expect(await source(page)).toBe(before);
+  // a press on the toolbar closes the right-click menu: up then nudges the box, and Enter on the tool just clicked
+  // presses the tool, so neither reaches the menu's Delete
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await page.getByRole('toolbar', { name: 'Tools' }).getByRole('button').first().click();
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toHaveCount(0);
+  expect(await source(page)).toContain('api: focal');
+  // Enter on a focused button presses it: Undo takes the nudge back
+  await page.getByRole('button', { name: 'Undo' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => source(page)).toBe(before);
+  // a click on a button, then on a box: Enter opens the box's text
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.locator('rect[data-id="api"]').first().click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // a dialog opened from the keyboard closes the right-click menu under it
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await page.keyboard.press('i');
+  await expect(page.getByRole('dialog', { name: 'Choose an icon' })).toBeVisible();
+  await expect(page.locator('.dropdown.ctx')).toHaveCount(0);
+  await page.locator('.icondialog').press('Escape');
   expect(await source(page)).toBe(before);
   expect(errors).toEqual([]);
 });
