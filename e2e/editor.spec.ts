@@ -1672,6 +1672,28 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await expect.poll(() => source(page)).not.toBe(before);
   await page.keyboard.press('Control+z');
   await expect.poll(() => source(page)).toBe(before);
+  // a press on the right-click menu's Delete dragged off it (a cancel) leaves Delete with the focus: Enter opens the
+  // text, and deletes nothing
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  const del = (await page.locator('.dropdown.ctx').getByRole('menuitem', { name: /Delete/ }).boundingBox())!;
+  await page.mouse.move(del.x + del.width / 2, del.y + del.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(del.x + del.width + 120, del.y + del.height / 2, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
+  // two boxes selected, a click on the panel's Duplicate, then Enter: one pair of copies, not two
+  await page.locator('rect[data-id="api"]').first().click();
+  await page.locator('rect[data-id="db"], path[data-id="db"]').first().click({ modifiers: ['Shift'] });
+  await page.getByRole('button', { name: 'Duplicate' }).click();
+  const pairs = (await source(page)).split('\n').length;
+  await page.keyboard.press('Enter');
+  expect((await source(page)).split('\n').length).toBe(pairs);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe(before);
+  await page.keyboard.press('Escape');
   // right-click a box, then Enter: its text opens, as the menu's Edit text says
   await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
   await page.keyboard.press('Enter');
@@ -2111,6 +2133,13 @@ test('`fastdraw open --editor local`: the local editor opens the diagram from th
     for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
     await expect(page.getByRole('tab')).toHaveCount(6);
     await bottomLeftClear(page);
+    // in a half-width window the problems badge leaves "Open there" uncovered
+    for (const width of [560, 640, 700]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.getByRole('button', { name: /Open there/ })).toBeVisible();
+      await bottomLeftClear(page);
+    }
+    await page.setViewportSize({ width: 1500, height: 900 });
     await page.getByRole('tab').first().click();
     // an edit is written to the file on this computer
     const k = await zoom(page);

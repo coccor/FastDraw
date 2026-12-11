@@ -432,6 +432,9 @@ html[data-theme="dark"] .swatch, html[data-theme="dark"] .pswatch, html[data-the
 .localbar { align-items: center; gap: 2px; padding: 0 6px 0 10px; font-size: 12.5px; }
 .localbar .sitelink { color: var(--accent-ink); text-decoration: none; white-space: nowrap; }
 .localbar .sitelink:hover { text-decoration: underline; }
+/* in a narrow window the link to the site leaves the bar, so the problems badge stays clear of "Open there"; the
+   menu's Open on fastdraw.dev does the same as Open there */
+@media (max-width: 720px) { .localbar .sitelink { display: none; } }
 .localbar .linkbtn { display: inline-flex; align-items: center; gap: 3px; padding: 4px 6px; white-space: nowrap; }
 .locallook { padding: 12px 14px; font-size: 13px; line-height: 1.45; }
 .locallook p { margin: 0 0 10px; }

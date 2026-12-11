@@ -1564,10 +1564,14 @@ export function App() {
       // its own Escape or its close button. A colour or pattern pop-up keeps its keys too
       const target = e.target as HTMLElement;
       if (target.closest?.('[role="dialog"], .modal') || document.querySelector('.modal')) return;
-      // Enter on a menu item, or on a button or link reached from the keyboard, presses it rather than opening the
-      // selected element's text. A button only clicked (it keeps the focus) is not pressed again: Enter after a click
-      // on Duplicate or a turn opens the text, as before
-      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && (target.closest?.('[role="menuitem"]') || (keyFocus.current && target.closest?.('button, a')))) return;
+      // Enter on a button, link or menu item the focus reached from the keyboard presses it rather than opening the
+      // selected element's text. One that has the focus from a press (Chrome keeps it on a clicked button, and on a
+      // menu item whose press was dragged off) is never pressed again by Enter, whatever is selected: Enter after a
+      // click on Duplicate or a turn opens the text when one element is selected, and otherwise does nothing
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && target.closest?.('button, a, [role="menuitem"]')) {
+        if (keyFocus.current) return;
+        e.preventDefault();
+      }
       // While a menu is open (the main, zoom or right-click menu; a press anywhere outside one closes it):
       // - with the focus in the menu or on its button (reached with Tab or Enter), the arrows are the menu's: up and
       //   down go from item to item and stop at the ends, so no run of presses wraps round to a last item such as

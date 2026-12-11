@@ -17,7 +17,7 @@ the zoom, or Shift+1, does the same at any time. Clicking the zoom percentage op
 **Fit to screen** and **Fit to width** (Shift+2). Fit to width fills the free width with the drawing (up to 160%),
 for a tall page read from top to bottom; when the drawing at that zoom is taller than the free part of the window,
 what is at the middle of that part stays there, and the drawing still reaches its top and bottom edges. From the
-keyboard, Enter opens the menu and the up and down arrows go through it, stopping at its ends; with the focus elsewhere an arrow closes the menu and nudges the selection, and a press anywhere outside it closes it. Enter on a button reached with Tab presses it; Space pans, as it does anywhere. On a phone (480px wide or less) the bar
+keyboard, Enter opens the menu and the up and down arrows go through it, stopping at its ends. After a menu was opened with a click, or with the focus outside it, an arrow closes it and nudges the selection, and a press anywhere outside it closes it. Enter presses a button or menu item only when the focus reached it from the keyboard (Tab, or the arrows in a menu); after a click it opens the selected element's text; Space pans, as it does anywhere. On a phone (480px wide or less) the bar
 leaves out the Fit button, which is in this menu, and the theme switch, which is in the main menu. The style panel opens over the
 left of the canvas while something is selected; Escape closes it.
 
