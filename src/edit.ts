@@ -173,13 +173,28 @@ export const isConnector = (toks: Tok[]) => opIndex(toks) >= 0;
 // Index after which positional parts (text, at, size) are inserted for an element statement.
 function bodyStart(toks: Tok[]): number { return (hasId(toks) ? 1 : 0) + 1; }
 
-export function setAt(toks: Tok[], x: number, y: number): Tok[] {
+// base: the y an anchored position (at 40,below+24) counts from, as the scene found it. Given one, an anchored
+// position stays anchored and only its number changes; without one it is written as a plain number.
+export function setAt(toks: Tok[], x: number, y: number, base?: number): Tok[] {
   const i = toks.findIndex((t) => t.t === 'word' && t.v === 'at');
+  const rel = i >= 0 ? /^[^,]+,(below|[A-Za-z_][\w-]*\.(?:top|bottom))(?:[+-]\d+(?:\.\d+)?)?$/.exec(toks[i + 1]?.v ?? '') : null;
+  if (rel && base !== undefined) {
+    const d = Math.round((y - base) * 100) / 100;
+    toks[i + 1] = { t: 'word', v: `${Math.round(x * 100) / 100},${rel[1]}${d ? (d > 0 ? '+' : '-') + Math.abs(d) : ''}` };
+    return toks;
+  }
   if (i >= 0 && toks[i + 1]) { toks[i + 1] = { t: 'word', v: `${n(x)},${n(y)}` }; return toks; }
   let at = bodyStart(toks);
   if (toks[at]?.t === 'str') at++;
   toks.splice(at, 0, { t: 'word', v: 'at' }, { t: 'word', v: `${n(x)},${n(y)}` });
   return toks;
+}
+
+// An anchor written as REF or REF+N / REF-N (below+24, fig1.top+24): the same anchor with its number set to n.
+export function withAnchorNumber(raw: string, n: number): string {
+  const ref = raw.replace(/[+-]\d+(?:\.\d+)?$/, '');
+  const d = Math.round(n * 100) / 100;
+  return d ? `${ref}${d > 0 ? '+' : '-'}${Math.abs(d)}` : ref;
 }
 
 // h 'auto' writes Wxauto: a card whose height follows its rows

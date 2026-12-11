@@ -1,6 +1,6 @@
 # FastDraw guide
 
-FastDraw draws diagrams from a small text file (`.fdraw`). You place every element yourself, at exact coordinates. A separate look file (`.look`) decides how each named style is drawn. A person may later edit the same file in a visual editor, so keep it tidy.
+FastDraw draws diagrams from a small text file (`.fdraw`). You place every element yourself, at exact coordinates or a set distance under what is written above it. A separate look file (`.look`) decides how each named style is drawn. A person may later edit the same file in a visual editor, so keep it tidy.
 
 ## How to work
 
@@ -17,6 +17,8 @@ This guide is the language: how to write a `.fdraw` file, check it and render it
    - **Nothing**: stop there.
 
    Do not open anything before they choose.
+
+When the person asks for a written explanation of how something works (a code base or a part of it, a feature they plan to build, a flow across several parts) rather than one picture, write it as one page: a title, then one section per question on its own sheet, each with paragraphs and a small diagram, and tables or lists at the end, all in one `.fdraw` file, as the skill's "Explaining how something works" says. Every y after the first line follows what is above it ("Placing from what is above"), so a paragraph can grow without moving anything by hand. The page goes through steps 4 and 5 like any diagram. A request to draw something stays one diagram.
 
 When you change an existing diagram: do not move, resize or restyle anything that is already there unless asked. Place only what you add, in free space.
 
@@ -229,7 +231,7 @@ An arrow can end on a row: `orders.user_id -- users.id`. It attaches to the left
 
 A shape's text is styled with `title.size=`, `title.color=`, `title.weight=`, `title.font=` (and `sub.` the same for the second line).
 
-Any appearance property can be overridden on one element: `fill=`, `stroke=`, `sw=` (stroke width), `dash=4,3`, `radius=`. `opacity=0.5` draws the whole element (box, line or text, with its text and arrowheads) see-through, from `0` to `1`. `rotate=30` turns a shape clockwise about its middle, by any angle in degrees (negative turns it the other way); its text, icon and caption turn with it, and lines attach to its turned sides. Lines themselves do not turn. Colours are `#hex`, a colour name from the look, or either followed by `/opacity` (`ink/0.3`). Prefer the look's styles; override only with a reason. For `sw=`, leave the style's width unless a line or outline must read heavier or lighter than its kind; then `sw=1` (thin), `sw=1.6` (medium) or `sw=2.4` (bold) are the widths a person can pick again in the editor, and any other width shows there as the nearest of them.
+Any appearance property can be overridden on one element: `fill=`, `stroke=`, `sw=` (stroke width), `dash=4,3`, `radius=`. `opacity=0.5` draws the whole element (box, line or text, with its text and arrowheads) see-through, from `0` to `1`. `rotate=30` turns a shape clockwise about its middle, by any angle in degrees (negative turns it the other way); its text, icon and caption turn with it, and lines attach to its turned sides. Lines themselves do not turn. Colours are `#hex`, a colour name from the look, or either followed by `/opacity` (`ink/0.3`). A name follows the look into its dark version (the editor's dark theme, `render --dark`) and a `#hex` does not, so a white box is `fill=card`, not `fill=#ffffff`. Prefer the look's styles; override only with a reason. For `sw=`, leave the style's width unless a line or outline must read heavier or lighter than its kind; then `sw=1` (thin), `sw=1.6` (medium) or `sw=2.4` (bold) are the widths a person can pick again in the editor, and any other width shows there as the nearest of them.
 
 ### Connectors
 
@@ -306,6 +308,12 @@ A chip is a small box that sizes itself to its text, for a status number or a co
 
 Spaces inside the quotes are drawn as written, here and in every other text (labels, `sub=`, table cells): leading spaces indent, and a run of spaces stays a run. So indented code or lined-up columns can be one text per line at the same x, with `font=mono` for the columns to line up: `text "  orders:" at 40,58 font=mono`.
 
+### Placing from what is above
+
+A y can follow what is written above it in the file instead of being a number, so a page of text and pictures keeps its spacing when a paragraph grows. `at 80,below+24` puts the element 24pt under everything written above it (the lowest bottom so far), `at 80,intro.bottom+24` 24pt under the element `intro`, and `at 300,intro.top` level with its top. The number may be left out or be negative (`below-8`). Only elements written earlier in the file count; a line is not an element, and neither is a legend, which is sized after everything else, so place what goes under a legend with a number. An icon's caption and a turned shape's whole footprint count for `below`; `id.bottom` is the box's own edge. A chart counts by its plot box only: its axis labels and x title hang up to 40pt under it, and with a key or a y title its title sits 32pt above it, so leave 48pt above and under a chart. A line's point may also follow, by id, an element written after it. A bottom edge counted from is first moved down to the 4pt grid, so what follows a paragraph stays on it; a top edge is used as it is. For an upright text the number places the top of its box, not its baseline (a turned one is better given a number): `text "…" at 80,below+12 style=prose width=680` starts 12pt under the paragraph above.
+
+A shape can end at what is above it: `bottom=below+40` puts its bottom edge 40pt under everything written above, with its size written `Wxauto` (on another shape it replaces the written height); on a `Wxauto` card with rows, a table, a legend or a polygon with no size, which take their height from what is in them, it is an error. So a sheet written after its contents wraps them, and grows with them: `sheet at 40,first.top-40 960xauto bottom=below+40`. A line's point takes the same forms: `80,below+10 -- 960,below+10 style=rule`. The editor keeps these when it moves or resizes an element, and changes only the number.
+
 ### Legend
 
 One statement draws a whole legend: a rule line, a heading, and one entry per style, spaced and wrapped for you.
@@ -348,11 +356,11 @@ Some parts of a diagram have no style of their own. Draw them this way:
 
 ### Drawing order
 
-Shapes whose style is marked "drawn behind everything" (zones) come first, then all connectors, then connector labels, then shapes, then free text. Within each group, file order.
+Shapes whose style is marked "drawn under zones" (a page's sheets) come first, then those marked "drawn behind everything" (zones), then all connectors, then connector labels, then shapes, then free text. Within each group, file order.
 
 ### Title
 
-A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. Headings further down are `h2` (a section), `h3` (a group, column or card) and `h4` (the smallest, over a list); running text is `paragraph` and a pull quote `pullquote`. A look of your own or from GitHub, and the built-in look of a fastdraw 0.9 or older, may lack these: `fastdraw sizes <look>` shows its styles, and a heading is then `h1` with `size=`, a paragraph a `text` with no style, a pull quote `note`.
+A diagram that has a title puts it first: `title: text "What this shows" at 40,52 style=h1`, with an optional one-line dek under it: `text "One plain sentence saying what the diagram shows" at 40,80 style=dek` (`caption` if your look has no `dek`). A title with a dek reads like a magazine graphic. Everything else then starts at y=96 or lower. Headings further down are `h2` (a section), `h3` (a group, column or card) and `h4` (the smallest, over a list); running text is `paragraph` and a pull quote `pullquote`. A look of your own or from GitHub, and the built-in look of a fastdraw 0.9 or older, may lack these: `fastdraw sizes <look>` shows its styles, and a heading is then `h1` with `size=`, a paragraph a `text` with no style, a pull quote `note`. A document page has three more: `prose` for its running text, `figcaption` for the line under a figure, and `sheet` behind each section.
 
 ### Plain lines
 

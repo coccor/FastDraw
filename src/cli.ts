@@ -266,7 +266,7 @@ if (cmd === 'check') {
     const w = table ? 160 : m ? +m[1] : 144, h = table ? 104 : m ? +m[2] : 64;
     const cell = Math.max(w, 144) + 40;
     if (x + cell > W + 40) { x = 40; y += rowH + 44; rowH = 0; }
-    const narrow = w <= 12, back = s.props.layer === 'back';
+    const narrow = w <= 12, back = s.props.layer === 'back' || s.props.layer === 'page';
     if (s.props.shape === 'chart') {
       if (x + 280 > W + 40) { x = 40; y += rowH + 44; rowH = 0; }
       L.push(`p${i}: ${s.name} ${JSON.stringify(s.name)} at ${x + 32},${y + 28} 200x100 x="A,B,C,D"\n  | bars "one" 30 50 40 70\n  | line "two" 40 45 55 60`);

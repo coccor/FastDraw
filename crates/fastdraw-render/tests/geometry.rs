@@ -256,6 +256,7 @@ fn end(p: Pt, dir: Option<Pt>) -> End {
         pt: p,
         dir,
         fanned: None,
+        y_anchor: None,
     }
 }
 

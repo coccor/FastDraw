@@ -353,6 +353,20 @@ pub struct End {
     pub pt: Pt,
     pub dir: Option<Pt>,
     pub fanned: Option<bool>,
+    /// a point whose y follows an element (84,fig4.top+316) or everything written above its line (84,below+10)
+    pub y_anchor: Option<YAnchor>,
+}
+
+/// An anchored y of a connector's point: `id` is "below" or an element's id; `up_to` is how many elements were
+/// placed when the line was read, for "below".
+#[derive(Debug, Clone, PartialEq)]
+pub struct YAnchor {
+    pub id: String,
+    pub top: bool,
+    /// it follows everything written above its line (84,below+10), not an element (an element may be named below)
+    pub below: bool,
+    pub n: f64,
+    pub up_to: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1683,6 +1697,26 @@ fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
 /// A connector end as written: a point, a relative offset, or a shape (with side, table row and position).
 /// Like the TypeScript's `m[2] in DIRS`, Object.prototype names ("constructor", "toString", ...) count as
 /// sides (`Side::Proto`).
+/// The number after an anchor (below+24, top-8): its sign and digits, 0 when there is none.
+fn anchor_number(sign: Option<regex::Match>, digits: Option<regex::Match>) -> f64 {
+    let n = digits.map_or(0.0, |d| to_number(d.as_str()));
+    if sign.map(|s| s.as_str()) == Some("-") {
+        -n
+    } else {
+        n
+    }
+}
+
+/// The y an anchor counts from: a bottom edge moved down to the 4pt grid line at or under it, so what follows a text
+/// of fractional height stays on the grid; a top edge as it is, so id.top is level with that top.
+fn anchor_edge(top: f64, bottom: f64, top_edge: bool) -> f64 {
+    if top_edge {
+        top
+    } else {
+        (bottom / 4.0 - 1e-9).ceil() * 4.0
+    }
+}
+
 pub fn parse_end(raw: &str) -> Option<End> {
     let base = End {
         raw: raw.to_string(),
@@ -1695,6 +1729,7 @@ pub fn parse_end(raw: &str) -> Option<End> {
         pt: Pt { x: 0.0, y: 0.0 },
         dir: None,
         fanned: None,
+        y_anchor: None,
     };
     // relative end: one of the numbers carries a "+" (+0,260  +40,-20  -40,+0). Two minus signs are a
     // plain point (-40,-20), since the canvas runs on past 0 in every direction
@@ -1726,6 +1761,28 @@ pub fn parse_end(raw: &str) -> Option<End> {
                 x: to_number(&m[1]),
                 y: to_number(&m[2]),
             },
+            ..base
+        });
+    }
+    // a point whose y follows an element's top or bottom, or everything above its line, as a shape's or a text's at can
+    static ANCHORED: OnceLock<Regex> = OnceLock::new();
+    if let Some(m) = re(
+        &ANCHORED,
+        r"^(-?[0-9]+(?:\.[0-9]+)?),(below|[A-Za-z_][A-Za-z0-9_-]*\.(?:top|bottom))(?:([+-])([0-9]+(?:\.[0-9]+)?))?$",
+    )
+    .captures(raw)
+    {
+        let (id, top, below) = match m[2].split_once('.') {
+            None => ("below".to_string(), false, true),
+            Some((id, edge)) => (id.to_string(), edge == "top", false),
+        };
+        return Some(End {
+            kind: EndKind::Point,
+            pt: Pt {
+                x: to_number(&m[1]),
+                y: 0.0,
+            },
+            y_anchor: Some(YAnchor { id, top, below, n: anchor_number(m.get(3), m.get(4)), up_to: 0 }),
             ..base
         });
     }
@@ -1950,9 +2007,123 @@ struct Builder {
     legends: Vec<LegendSpec>,
     /// indexes of the shapes with no position
     unplaced: Vec<usize>,
+    /// shapes and texts with a position, in file order, as an anchored y (at x,below+24) finds them
+    placed: Vec<Placed>,
+    /// lows[i]: the lowest of placed[..=i], kept as each is placed (a box does not change once placed)
+    lows: Vec<Placed>,
+    /// the first placed element with each id
+    placed_ids: HashMap<String, Placed>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Placed {
+    Shape(usize),
+    Text(usize),
 }
 
 impl Builder {
+    /// A placed element's id, top and bottom.
+    fn placed_box(&self, e: Placed) -> (&str, f64, f64) {
+        match e {
+            Placed::Shape(i) => (
+                &self.shapes[i].id,
+                self.shapes[i].y,
+                self.shapes[i].y + self.shapes[i].h,
+            ),
+            Placed::Text(i) => (
+                &self.texts[i].id,
+                self.texts[i].y,
+                self.texts[i].y + self.texts[i].h,
+            ),
+        }
+    }
+
+    /// How low a placed element reaches for below: its bottom, or lower when its footprint once turned (rotate=) or
+    /// an icon's caption under it is. id.bottom uses the box's own bottom (placed_box).
+    fn reach(&self, e: Placed) -> f64 {
+        let mut low = self.placed_box(e).2;
+        if let Placed::Shape(i) = e {
+            let s = &self.shapes[i];
+            for b in std::iter::once(Some(footprint(s)))
+                .chain(std::iter::once(caption_footprint(s)))
+                .flatten()
+            {
+                if b.y + b.h > low {
+                    low = b.y + b.h;
+                }
+            }
+        }
+        low
+    }
+
+    /// An element with a position, in file order, once its box is final.
+    fn place(&mut self, e: Placed) {
+        // as the TypeScript: the new one unless it is not as low (a NaN bottom keeps the one before)
+        let low = match self.lows.last() {
+            Some(&a) if self.reach(e) >= self.reach(a) => e,
+            Some(&a) => a,
+            None => e,
+        };
+        self.placed.push(e);
+        self.lows.push(low);
+        let id = self.placed_box(e).0.to_string();
+        self.placed_ids.entry(id).or_insert(e);
+    }
+
+    /// below: the lowest bottom of the first `up_to` elements placed (of two at the same height, the later one)
+    fn lowest(&self, up_to: usize) -> Option<Placed> {
+        up_to.checked_sub(1).map(|i| self.lows[i])
+    }
+
+    fn find_placed(&self, id: &str) -> Option<Placed> {
+        self.placed_ids.get(id).copied()
+    }
+
+    /// A connector's anchored points (84,fig4.top+316), once every element has its place.
+    fn anchored_points(&mut self) {
+        for ci in 0..self.conns.len() {
+            for which in 0..2 {
+                let e = if which == 0 {
+                    &self.conns[ci].a
+                } else {
+                    &self.conns[ci].b
+                };
+                let Some(ya) = e.y_anchor.clone() else {
+                    continue;
+                };
+                let raw = e.raw.clone();
+                let below = ya.below;
+                let found = if below {
+                    self.lowest(ya.up_to)
+                } else {
+                    self.find_placed(&ya.id)
+                };
+                let Some(r) = found else {
+                    let msg = if below {
+                        format!("{raw}: nothing is written above this line to follow")
+                    } else {
+                        format!(
+                            "{} in {raw} is not an element with a position; a point can follow the top or bottom of a box or a text",
+                            ya.id
+                        )
+                    };
+                    let line = self.conns[ci].line;
+                    self.err(line, msg);
+                    continue;
+                };
+                let (_, top, bottom) = self.placed_box(r);
+                let bottom = if below { self.reach(r) } else { bottom };
+                let y = anchor_edge(top, bottom, ya.top) + ya.n;
+                let e = if which == 0 {
+                    &mut self.conns[ci].a
+                } else {
+                    &mut self.conns[ci].b
+                };
+                e.pt.y = y;
+            }
+        }
+    }
+
     fn err(&mut self, line: u32, msg: String) {
         issue(&mut self.issues, line, IssueLevel::Error, msg);
     }
@@ -2113,7 +2284,7 @@ impl Builder {
             );
             return;
         }
-        let (Some(a), Some(b)) = (parse_end(&a_tok.v), parse_end(&b_tok.v)) else {
+        let (Some(mut a), Some(mut b)) = (parse_end(&a_tok.v), parse_end(&b_tok.v)) else {
             let bad = if parse_end(&a_tok.v).is_none() {
                 &a_tok.v
             } else {
@@ -2122,6 +2293,11 @@ impl Builder {
             self.err(line, format!("cannot read the connector end \"{bad}\"; use an id, id.side, id.side@pos, id@pos or x,y"));
             return;
         };
+        for e in [&mut a, &mut b] {
+            if let Some(ya) = e.y_anchor.as_mut().filter(|ya| ya.below) {
+                ya.up_to = self.placed.len();
+            }
+        }
         let op = toks[op_idx].v.as_str();
         let mut over = Props::new();
         let mut text: Option<String> = None;
@@ -2280,6 +2456,9 @@ impl Builder {
         static SIZE: OnceLock<Regex> = OnceLock::new();
         let mut text: Option<String> = None;
         let mut at: Option<Pt> = None;
+        // an anchored y (at x,below+24): what it follows, and the number
+        let mut anchor: Option<(String, f64)> = None;
+        static AT_REL: OnceLock<Regex> = OnceLock::new();
         let mut size: Option<(f64, f64)> = None;
         let mut auto_h = false;
         let mut over = Props::new();
@@ -2350,19 +2529,28 @@ impl Builder {
                 TokKind::Word if t.v == "at" => {
                     i += 1;
                     let v = toks.get(i).map_or("", |t| t.v.as_str());
-                    match re(&AT, r"^(-?[0-9]+(?:\.[0-9]+)?),(-?[0-9]+(?:\.[0-9]+)?)$").captures(v)
+                    let rel = re(
+                        &AT_REL,
+                        r"^(-?[0-9]+(?:\.[0-9]+)?),(below|[A-Za-z_][A-Za-z0-9_-]*\.(?:top|bottom))(?:([+-])([0-9]+(?:\.[0-9]+)?))?$",
+                    )
+                    .captures(v);
+                    match (re(&AT, r"^(-?[0-9]+(?:\.[0-9]+)?),(-?[0-9]+(?:\.[0-9]+)?)$").captures(v), rel)
                     {
-                        None => self.err(
-                            line,
-                            "after \"at\" write the position as x,y with no space, e.g. at 40,240"
-                                .into(),
-                        ),
-                        Some(m) => {
+                        (Some(m), _) => {
                             at = Some(Pt {
                                 x: to_number(&m[1]),
                                 y: to_number(&m[2]),
                             });
                         }
+                        (None, Some(r)) => {
+                            at = Some(Pt { x: to_number(&r[1]), y: f64::NAN });
+                            anchor = Some((r[2].to_string(), anchor_number(r.get(3), r.get(4))));
+                        }
+                        (None, None) => self.err(
+                            line,
+                            "after \"at\" write the position as x,y with no space, e.g. at 40,240 (or at 40,below+24 to start 24pt under the element above)"
+                                .into(),
+                        ),
                     }
                 }
                 TokKind::Word
@@ -2401,6 +2589,45 @@ impl Builder {
             }
         }
         let p = spread(&base, &over);
+        // an anchored y: the element's top sits n points under everything written above it in the file (below), or
+        // under or over an element's top or bottom. Only what is already placed can be an anchor.
+        if let (Some(a), Some((r, n))) = (at, anchor.as_ref()) {
+            let (rid, top_edge) = match r.split_once('.') {
+                None => (None, false),
+                Some((id, edge)) => (Some(id), edge == "top"),
+            };
+            let found = match rid {
+                None => self.lowest(self.placed.len()),
+                Some(id) => self.find_placed(id),
+            };
+            match found {
+                None => {
+                    let msg = match rid {
+                        None => "at x,below has nothing above it to follow; give the first element a number: at 40,40".to_string(),
+                        Some(id) if self.shapes.iter().any(|o| o.id == id) || self.texts.iter().any(|o| o.id == id) => {
+                            format!("{id} has no position of its own (no at x,y), so nothing can be placed from it")
+                        }
+                        Some(id) => format!("{id} is not an element written above this line; an anchor must come first in the file"),
+                    };
+                    self.err(line, msg);
+                    at = Some(Pt { x: a.x, y: 0.0 });
+                }
+                Some(e) => {
+                    // a text's "at" is its baseline: its top is one type size higher
+                    let top = if style.kind == Kind::Text {
+                        num(p.get("size").map(String::as_str), 12.0)
+                    } else {
+                        0.0
+                    };
+                    let (_, y, bottom) = self.placed_box(e);
+                    let bottom = if rid.is_none() { self.reach(e) } else { bottom };
+                    at = Some(Pt {
+                        x: a.x,
+                        y: anchor_edge(y, bottom, top_edge) + top + n,
+                    });
+                }
+            }
+        }
         if style.kind == Kind::Text {
             self.text_element(line, id, style_name, p, text, at);
         } else {
@@ -2582,6 +2809,7 @@ impl Builder {
             ay: at.y,
             lines: wrapped,
         });
+        self.place(Placed::Text(self.texts.len() - 1));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2623,7 +2851,7 @@ impl Builder {
             style: style_name.clone(),
             shape: p.get("shape").cloned().unwrap_or_else(|| "rect".into()),
             text,
-            back: p.get("layer").map(String::as_str) == Some("back"),
+            back: matches!(p.get("layer").map(String::as_str), Some("back" | "page")),
             legend: None,
             rows: None,
             cols: None,
@@ -2632,6 +2860,52 @@ impl Builder {
             poly: None,
             p,
         };
+        // bottom= puts the shape's bottom edge at an element written above: a sheet behind a section is written after
+        // it, from its first line down to its last (bottom=below+40), and grows with it
+        let mut bottom_set = false;
+        if let Some(bv) = over.get("bottom").cloned() {
+            static BOTTOM: OnceLock<Regex> = OnceLock::new();
+            let m = re(
+                &BOTTOM,
+                r"^(below|[A-Za-z_][A-Za-z0-9_-]*\.(?:top|bottom))(?:([+-])([0-9]+(?:\.[0-9]+)?))?$",
+            )
+            .captures(&bv);
+            match m {
+                None => self.err(line, format!("bottom={bv}: the shape's bottom edge follows an element above it, e.g. bottom=below+40 or bottom=intro.bottom+24")),
+                Some(m) => {
+                    let (rid, top_edge) = match m[1].split_once('.') {
+                        None => (None, false),
+                        Some((id, edge)) => (Some(id.to_string()), edge == "top"),
+                    };
+                    let found = match &rid {
+                        None => self.lowest(self.placed.len()),
+                        Some(id) => self.find_placed(id),
+                    };
+                    if at.is_none() {
+                        self.err(line, "bottom= needs the shape's own position: at x,y".into());
+                    } else if let Some(e) = found {
+                        let (_, y, bottom) = self.placed_box(e);
+                        let bottom = if rid.is_none() { self.reach(e) } else { bottom };
+                        let base = anchor_edge(y, bottom, top_edge);
+                        let n = anchor_number(m.get(2), m.get(3));
+                        if base + n <= sh.y {
+                            let msg = format!("bottom={bv} is at y={}, not under the shape's top (y={})", num_str(base + n), num_str(sh.y));
+                            self.err(line, msg);
+                        } else {
+                            sh.h = base + n - sh.y;
+                            bottom_set = true;
+                        }
+                    } else {
+                        let msg = match rid {
+                            None => "bottom=below has nothing above it to follow".to_string(),
+                            Some(id) => format!("{id} is not an element written above this line; an anchor must come first in the file"),
+                        };
+                        self.err(line, msg);
+                    }
+                }
+            }
+        }
+        let h_bottom = if bottom_set { sh.h } else { f64::NAN };
         self.icon_checks(line, &sh.p, &over);
         if sh.shape == "polygon" {
             self.polygon(line, &mut sh, size0.is_some());
@@ -2675,18 +2949,27 @@ impl Builder {
             }
         }
         // a table and a legend already take their height from what is in them; nothing else has rows to grow to
-        if auto_h && !sh.auto_h && sh.shape != "table" && sh.shape != "legend" {
+        if auto_h && !sh.auto_h && !bottom_set && sh.shape != "table" && sh.shape != "legend" {
             let w = num_str(size.0);
             self.err(line, format!("{w}xauto: an auto height is for a card, a box with rows (| \"text\") that it grows to fit; give {} a height, e.g. {w}x64", sh.id));
             sh.h = 48.0;
         }
+        // what lays out its contents sets its own height after bottom= did (a legend's comes later still)
+        if bottom_set && (sh.h != h_bottom || sh.shape == "legend") {
+            let bv = over.get("bottom").cloned().unwrap_or_default();
+            self.err(line, format!("bottom={bv} does nothing on {}: a Wxauto card with rows, a table, a legend and a polygon with no size take their height from what is in them; leave bottom= out", sh.id));
+        }
         if sh.shape == "legend" {
             self.legend(line, &mut sh, &over, size0.is_some());
         }
+        let placed = at.is_some() && sh.shape != "legend";
         if at.is_none() {
             self.unplaced.push(self.shapes.len());
         }
         self.shapes.push(sh);
+        if placed {
+            self.place(Placed::Shape(self.shapes.len() - 1));
+        }
     }
 
     fn icon_checks(&mut self, line: u32, p: &Props, over: &Props) {
@@ -3820,6 +4103,9 @@ pub fn build_scene(src: &str, look_in: Option<Look>, file: &str) -> Scene {
         canvas_size: false,
         legends: Vec::new(),
         unplaced: Vec::new(),
+        placed: Vec::new(),
+        lows: Vec::new(),
+        placed_ids: HashMap::new(),
     };
     if let Some(ls) = look_stmt {
         b.look_statement(ls, named.is_some(), has_look_in);
@@ -3828,6 +4114,7 @@ pub fn build_scene(src: &str, look_in: Option<Look>, file: &str) -> Scene {
         b.statement(st);
     }
     b.lay_out_legends();
+    b.anchored_points();
     b.fallback_placement();
 
     let Builder {

@@ -108,6 +108,12 @@ style code text font=mono size=10 weight=500 color=ink use="a procedure, functio
 style badge text font=mono size=8.5 weight=600 color=ink chip=ink/0.06 chip.border=ink chip.min=22 chip.h=13 use="a chip that sizes itself to a status number or count; inline in any text as {badge: 9}"
 style badge-solid extends badge color=paper chip=ink use="a chip for an end state or the one that matters"
 
+// ---- document pages: an explanation written as one page of text and diagrams ----
+style prose extends paragraph size=12.5 use="a document page: running text; give width= so it wraps"
+style figcaption extends caption size=10 use="a document page: the caption under a figure, starting **Fig. 1**"
+style sheet shape=rect radius=8 fill=card stroke=ink/0.10 sw=0.8 layer=page
+    use="a document page: one section's sheet"
+
 guidance "focal, terminal-focal and primary are the accent. Use the accent on at most two things in one diagram."
 guidance "tag= is a 3 or 4 letter type marker in the corner of a box (EXT, EDGE, API, DB). Use it on architecture boxes, not flowchart shapes."
 guidance "sub= is for technical detail in mono type: a product name, path, port or protocol. Names of things go in the main text."

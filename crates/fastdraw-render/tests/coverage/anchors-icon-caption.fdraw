@@ -1,0 +1,10 @@
+// below counts the caption under an icon (its name and sub= line) and a turned shape's footprint; id.bottom is the
+// icon's own box
+user: icon "Customer" at 80,40 icon=user sub="browser"
+text "Fig. 1 under the caption" at 80,below+20 style=caption
+text "level with the icon's box" at 240,user.bottom+4 style=caption
+box: node "Box" at 400,below+12 144x64
+turned: icon "Turned" at 640,40 icon=user rotate=90
+84,below+10 -- 600,below+10
+tall: node "Turned" at 80,400 200x40 rotate=90
+text "under the turned box" at 80,below+12 style=caption

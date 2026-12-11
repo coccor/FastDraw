@@ -13,7 +13,7 @@ A look can also be named by the https address of its file, such as one in a publ
 3. Run `fastdraw preview-look team.look` and **look at the PNG**. It draws every style on one sheet. `fastdraw sizes team.look` lists the styles and reports mistakes.
 4. Render a real diagram with it (`fastdraw render some.fdraw`) before calling it done. A look that is fine on the sheet can still be too heavy or too faint in a real composition.
 
-Keep the style names from the built-in look (`node`, `focal`, `store`, `cloud`, `external`, `optional`, `step`, `terminal`, `terminal-focal`, `decision`, `zone`, `bar`, `arrow`, `primary`, `link`, `return`, `lifeline`, `rule`, `h1`, `eyebrow`, `caption`, `note`, `small`, `security`, `leader`, `code`, `badge`, `badge-solid`, `h2`, `h3`, `h4`, `paragraph`, `pullquote`). The skill and existing diagrams use those names; a look made with an older `init-look` lacks up to the last ten, so copy them from `fastdraw init-look` when the team's diagrams need them. You may add more styles of your own.
+Keep the style names from the built-in look (`node`, `focal`, `store`, `cloud`, `external`, `optional`, `step`, `terminal`, `terminal-focal`, `decision`, `zone`, `bar`, `arrow`, `primary`, `link`, `return`, `lifeline`, `rule`, `h1`, `eyebrow`, `caption`, `note`, `small`, `security`, `leader`, `code`, `badge`, `badge-solid`, `h2`, `h3`, `h4`, `paragraph`, `pullquote`, `prose`, `figcaption`, `sheet`). The skill and existing diagrams use those names; a look made with an older `init-look` lacks up to the last thirteen, so copy them from `fastdraw init-look` when the team's diagrams need them. You may add more styles of your own.
 
 The looks that ship with FastDraw all define the same styles (the ones above plus `kicker`, `dek`, `legend`, `table`, `matrix`, `chart`, `relation`, `sticky`, `sticky-orange` and `sticky-violet`), so a diagram can move between them without a style going plain. A test holds them to that: after editing one in `looks/`, run `node tools/bundle-looks.mjs`.
 
@@ -138,6 +138,7 @@ Ligatures are turned off in every font, in the editor, the SVG and the PNG: `--`
 | `blend=multiply` | let this style's ink darken what it overlaps, like overprinting (also on line and text styles) |
 | `sketch=0` | with `canvas sketch=` on: draw this style with clean lines (works on line styles too) |
 | `layer=back` | draw behind everything (for regions like `zone`) |
+| `layer=page` | draw behind even the `layer=back` shapes (a document page's `sheet`, written after what it holds) |
 | `title.*` | the main text: `title.font`, `title.size`, `title.weight`, `title.color`, `title.italic=1`, `title.spacing` (in em), `title.caps=1`; `title.pos=top` puts it as a small caption at the top edge, `title.dy=` moves that caption up or down and `title.fill=` colours the patch behind it (`none` for no patch) |
 | `sub.*` | the second line (`sub=` on an element): `sub.font`, `sub.size`, `sub.color` |
 | `tag.*` | the corner markers (`tag=`, `tag.tr=`, `tag.bl=`, `tag.br=`): `tag.color`, `tag.border`, `tag.font`, `tag.size` |

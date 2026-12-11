@@ -1,0 +1,275 @@
+// How FastDraw turns a .fdraw file into a picture: an explanation written as one page.
+// Every y after the first line is anchored: below+N is N points under everything written above,
+// id.bottom+N under one element. Each section ends with its sheet, which runs down to it.
+
+text "How it works" at 40,52 style=kicker
+text "How FastDraw turns a .fdraw file into a picture" at 40,below+8 style=h1 size=34 width=960
+intro: text "FastDraw reads a `.fdraw` text file, works out where every box, line and label goes, and draws the result as SVG, which the command line turns into a PNG. `fastdraw check` reads the same worked-out result and measures it for overlapping boxes, lines through boxes, labels on lines and text that does not fit. This document follows one file through `src/`: the parts, how the statements are read, how a line finds its path, the order things are painted in, how the PNG is written, and how `check` finds problems. It ends with a table of the files and functions involved." at 40,below+12 style=dek width=760
+40,intro.bottom+28 -- 1000,intro.bottom+28 style=rule
+
+// 1. The parts
+parts: text "01" at 80,below+92 style=eyebrow color=accent
+text "The parts" at 80,below+6 style=h2 size=24
+parts_text: text "Both commands start in `src/cli.ts`, which calls `loadScene` in `src/node.ts` to read the diagram and the `.look` file its `look` line names. Everything then goes through the scene builder, in the accent: `buildScene` turns the text into a `Scene`, a plain object holding every shape, text and connector at its final position. `render` hands the scene to the renderer, whose SVG `cli.ts` writes out as the image file, and `check` hands the same scene to the checker, whose issues become the report printed in the terminal. Files are the grey boxes; code is white." at 80,below+12 style=prose width=680
+
+parts_look_in: store "Look" sub="look.ts · parseLook" icon=palette at 316,parts_text.bottom+28 172x64
+parts_file: store "Diagram file" sub=".fdraw text" icon=file-text at 80,parts_text.bottom+156 172x64
+parts_builder: focal "Scene builder" sub="scene.ts · buildScene" icon=tree-structure at 316,parts_text.bottom+156 172x64
+parts_render: node "Renderer" sub="render.ts · renderSvg" icon=paint-brush at 552,parts_text.bottom+156 172x64
+parts_image: store "Image file" sub=".png or .svg" icon=file-image at 788,parts_text.bottom+156 172x64
+parts_checker: node "Checker" sub="check.ts · check" icon=list-checks at 552,parts_text.bottom+284 172x64
+parts_report: node "Report" sub="file:line level message" icon=terminal at 788,parts_text.bottom+284 172x64
+parts_file -> parts_builder
+parts_look_in -> parts_builder
+parts_builder -> parts_render "SCENE"
+parts_render -> parts_image "SVG"
+parts_builder.bottom -> parts_checker.left "SCENE"
+parts_checker -> parts_report "ISSUES"
+
+text "**Fig. 1** The diagram file and the look go into the scene builder; its scene goes to the renderer, whose SVG becomes the image file, and to the checker, which prints a report" at 80,below+20 style=figcaption width=680
+text "The scene is the only input of both, and `check` measures with the renderer's own `iconBox`, `tagLayout`, `textBlock` and `legible`, so what `check` measures is what `render` draws; there is no second layout. The other places that draw a diagram use the same code from `src/`:" at 80,below+12 style=prose width=680
+parts_dot1: text "•" at 80,below+12 style=prose color=muted
+text "the editor (`editor/src/App.tsx`) imports `buildScene`, `renderBody` and `check`;" at 100,parts_dot1.top style=prose width=660
+parts_dot2: text "•" at 80,below+6 style=prose color=muted
+text "the `<fastdraw-diagram>` embed (`editor/src/embed/draw.ts`) and the fastdraw.dev Worker (`worker/svg.ts`) import `buildScene` and `renderSvg`;" at 100,parts_dot2.top style=prose width=660
+parts_dot3: text "•" at 80,below+6 style=prose color=muted
+text "the VS Code extension (`vscode/src/core.ts`) imports `loadScene`, `renderSvg` and `check`." at 100,parts_dot3.top style=prose width=660
+text "A look is read by `parseLook` in `src/look.ts` with the same statement splitter as a diagram. A diagram with no `look` line gets `defaultLook()`, made from `DEFAULT_LOOK` in `src/defaultLook.ts`. `readLook` reads a look from disk only when its name ends in `.look`, because a diagram file is treated as untrusted input." at 80,below+12 style=prose width=680
+parts_sheet: sheet at 40,parts.top-40 960xauto bottom=below+40
+
+// 2. Reading the file
+reading_file: text "02" at 80,below+64 style=eyebrow color=accent
+text "Reading the file" at 80,below+6 style=h2 size=24
+reading_file_text: text "`buildScene` in `src/scene.ts` splits the text into statements, chooses the look, then reads each statement once, from top to bottom. What a statement holds decides what it becomes: one with `->`, `--` or `<->` becomes a connector, one whose style is a text style becomes a text, and anything else becomes a shape. The connector is in the accent because the next section follows it." at 80,below+12 style=prose width=680
+
+reading_file_source: terminal "Diagram text" sub="loadScene reads it" at 400,reading_file_text.bottom+28 240x48
+reading_file_split: step "Split into statements" sub="parse.ts · parseStatements" at 400,reading_file_text.bottom+108 240x48
+reading_file_pick: step "Choose the look" sub="look line, or the built-in" at 400,reading_file_text.bottom+188 240x48
+reading_file_kind: decision "What does the\nstatement hold?" at 400,reading_file_text.bottom+268 240x96
+reading_file_conn: terminal-focal "Connector" sub="Conn · routed later" at 80,reading_file_text.bottom+428 240x48
+reading_file_text_el: terminal "Text" sub="TextEl · measured, wrapped" at 400,reading_file_text.bottom+428 240x48
+reading_file_shape: terminal "Shape" sub="Shape · sized, rows laid out" at 720,reading_file_text.bottom+428 240x48
+reading_file_source -> reading_file_split
+reading_file_split -> reading_file_pick
+reading_file_pick -> reading_file_kind
+reading_file_kind.left -> reading_file_conn.top "-> -- <->" style=primary
+reading_file_kind.bottom -> reading_file_text_el.top "TEXT STYLE"
+reading_file_kind.right -> reading_file_shape.top "SHAPE STYLE"
+
+text "**Fig. 2** buildScene splits the diagram text into statements, chooses the look, and turns each statement into a connector, a text or a shape" at 80,below+20 style=figcaption width=680
+text "Statements and tokens" at 80,below+20 style=h3
+text "`parseStatements` in `src/parse.ts` drops blank lines and comments (`# ` at the start of a line, `//` anywhere outside quotes). An indented line joins the statement above it, which is how table and card rows (`| …`) belong to their box. `tokenize` splits a statement into quoted strings, `key=value` properties and bare words." at 80,below+12 style=prose width=680
+text "What each statement becomes" at 80,below+20 style=h3
+text "A statement that names no style of the look, a text with no `at x,y`, or a connector end that cannot be read is an error with its line number, and that statement is skipped. A shape takes its size from the statement, else from its style's `size=`, else 120x48. Tables (`layoutTable`) and cards (`layoutCard`) lay out their rows here; a chart's rows are only checked here (a known kind of series, numbers, as many values as categories). Connectors are only collected in this loop, because their ends may name shapes written further down the file." at 80,below+12 style=prose width=680
+text "After the loop" at 80,below+20 style=h3
+reading_file_n1: text "1." at 80,below+12 style=prose color=muted
+text "The legends are laid out last, so `like.ID=` can name any element and a legend with no size can take the drawing's width." at 100,reading_file_n1.top style=prose width=660
+reading_file_n2: text "2." at 80,below+6 style=prose color=muted
+text "Shapes with no `at` are placed in a row under everything, with a warning." at 100,reading_file_n2.top style=prose width=660
+reading_file_n3: text "3." at 80,below+6 style=prose color=muted
+text "The connectors are routed, as the next section shows." at 100,reading_file_n3.top style=prose width=660
+reading_file_n4: text "4." at 80,below+6 style=prose color=muted
+text "The picture's size comes from `extent`: the box around everything drawn, 40pt clear on every side, on the 4pt grid." at 100,reading_file_n4.top style=prose width=660
+text "A diagram has no page size; the `canvas` line only changes the background." at 80,below+12 style=prose width=680
+reading_file_sheet: sheet at 40,reading_file.top-40 960xauto bottom=below+40
+
+// 3. Connecting the lines
+connecting_lines: text "03" at 80,below+64 style=eyebrow color=accent
+text "Connecting the lines" at 80,below+6 style=h2 size=24
+connecting_lines_text: text "Each connector is routed in `resolvePass`, inside `buildScene`. The top row happens to every line. The bottom row is the detour taken only when the simple route cuts through a box; the accent marks that detour, `routeAround` in `src/router.ts`." at 80,below+12 style=prose width=680
+
+connecting_lines_conn: terminal "Connector" sub="both ends known" at 80,connecting_lines_text.bottom+28 184x48
+connecting_lines_sides: step "Pick the sides" sub="autoSides" at 312,connecting_lines_text.bottom+28 180x48
+connecting_lines_spread: step "Spread shared sides" sub="end k at k/(N+1)" at 544,connecting_lines_text.bottom+28 188x48
+connecting_lines_simple: step "Draw the simple route" sub="route · L, Z or U" at 776,connecting_lines_text.bottom+28 184x48
+connecting_lines_cuts: decision "Does it cut\nthrough a box?" at 776,connecting_lines_text.bottom+124 184x96
+connecting_lines_around: step "Search around boxes" sub="router.ts · routeAround" fill=accent/0.08 stroke=accent at 428,connecting_lines_text.bottom+148 184x48
+connecting_lines_label: terminal "Place the label" sub="makeLabel" at 80,connecting_lines_text.bottom+148 184x48
+connecting_lines_conn -> connecting_lines_sides
+connecting_lines_sides -> connecting_lines_spread
+connecting_lines_spread -> connecting_lines_simple
+connecting_lines_simple -> connecting_lines_cuts
+connecting_lines_cuts.left -> connecting_lines_around.right "YES" style=primary
+connecting_lines_around.left -> connecting_lines_label.right
+connecting_lines_cuts.bottom -> connecting_lines_label.bottom "NO"
+
+text "**Fig. 3** A connector's sides are picked, shared sides are spread, the simple route is drawn, and only if it cuts through a box does routeAround search for a way round before the label is placed" at 80,below+56 style=figcaption width=680
+text "The simple route" at 80,below+20 style=h3
+text "`autoSides` picks the sides an end leaves and arrives by when the file names none:" at 80,below+12 style=prose width=680
+connecting_lines_dot1: text "•" at 80,below+12 style=prose color=muted
+text "when one box's middle lies within the other's width, the line runs between their bottom and top;" at 100,connecting_lines_dot1.top style=prose width=660
+connecting_lines_dot2: text "•" at 80,below+6 style=prose color=muted
+text "when it lies within the other's height, between their sides;" at 100,connecting_lines_dot2.top style=prose width=660
+connecting_lines_dot3: text "•" at 80,below+6 style=prose color=muted
+text "otherwise it leaves the first box on the side facing the second and enters the second from above or below." at 100,connecting_lines_dot3.top style=prose width=660
+text "Ends that share a side and have no position of their own are spread along it, end k of N at k/(N+1), sorted by where their other ends lie, so the lines do not cross on the way out. `route` then draws the simple path: straight when the ends line up, an L when the two sides are at right angles, a Z with its step half-way when they face each other, and a U that sticks out 36pt (`loop=`) when both face the same way." at 80,below+12 style=prose width=680
+text "The detour" at 80,below+20 style=h3
+text "`crosses` tests the simple path against every box that does not hold one of its end points inside it (its own end boxes count, so a route that doubles back through one is rerouted), is not drawn behind (`layer=back` or `layer=page`) and is more than 12pt across. Only when it hits one does `routeAround` run: a shortest-path search (Dijkstra) over a grid made from the route's two ends and three tracks 12, 24 and 36pt out from each box. A step costs its length, a turn costs 30 more, and running along a stretch an earlier line already uses costs 160 more. A line with `via=` points, a curve (`route=curve`) or a U is never rerouted. When the grid would have more than 60,000 points, the simple route is kept and `check` reports it." at 80,below+12 style=prose width=680
+text "Lines on lines, and labels" at 80,below+20 style=h3
+text "Lines that end on another line are routed in a second pass, after the lines they end on. `makeLabel` puts a line's label at the middle of its longest segment, above a level stretch or right of an upright one, and moves it to the other side when it would land on a box." at 80,below+12 style=prose width=680
+connecting_lines_sheet: sheet at 40,connecting_lines.top-40 960xauto bottom=below+40
+
+// 4. Drawing the SVG
+drawing_svg: text "04" at 80,below+64 style=eyebrow color=accent
+text "Drawing the SVG" at 80,below+6 style=h2 size=24
+drawing_svg_text: text "`renderSvg` in `src/render.ts` writes the `<svg>` element, with the scene's extent as its viewBox and its width and height in points (a unit is 1pt, 4/3 of a CSS pixel, `PT`), and `renderBody` paints the scene in six layers, the bottom one first. The accent marks the lines: they are painted under the shapes, so a box always covers the end of a line that runs into it." at 80,below+12 style=prose width=680
+
+drawing_svg_l6: rect at 200,drawing_svg_text.bottom+28 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l5: rect at 200,drawing_svg_text.bottom+84 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l4: rect at 200,drawing_svg_text.bottom+140 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l3: rect at 200,drawing_svg_text.bottom+196 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l1: rect at 200,drawing_svg_text.bottom+308 760x56 radius=0 fill=card stroke=ink/0.12
+drawing_svg_l2: rect at 200,drawing_svg_text.bottom+252 760x56 radius=0 fill=accent/0.08 stroke=accent
+text "06" at 220,drawing_svg_text.bottom+54 style=eyebrow
+text "Free text" at 280,drawing_svg_text.bottom+48 style=h3 size=14
+text "text statements · drawText" at 940,drawing_svg_text.bottom+53 style=small anchor=end
+text "05" at 220,drawing_svg_text.bottom+110 style=eyebrow
+text "Lines in front" at 280,drawing_svg_text.bottom+104 style=h3 size=14
+text "layer=front, with their labels" at 940,drawing_svg_text.bottom+109 style=small anchor=end
+text "04" at 220,drawing_svg_text.bottom+166 style=eyebrow
+text "Shapes" at 280,drawing_svg_text.bottom+160 style=h3 size=14
+text "boxes, tables, cards, icons · drawShape" at 940,drawing_svg_text.bottom+165 style=small anchor=end
+text "03" at 220,drawing_svg_text.bottom+222 style=eyebrow
+text "Line labels" at 280,drawing_svg_text.bottom+216 style=h3 size=14
+text "names and end labels on a paper patch" at 940,drawing_svg_text.bottom+221 style=small anchor=end
+text "02" at 220,drawing_svg_text.bottom+278 style=eyebrow color=accent
+text "Lines" at 280,drawing_svg_text.bottom+272 style=h3 size=14
+text "every other connector · drawConn" at 940,drawing_svg_text.bottom+277 style=small anchor=end color=accent
+text "01" at 220,drawing_svg_text.bottom+334 style=eyebrow
+text "Page and back shapes" at 280,drawing_svg_text.bottom+328 style=h3 size=14
+text "paper, dots, sheets (layer=page), zones (layer=back)" at 940,drawing_svg_text.bottom+333 style=small anchor=end
+text "Painted last" at 80,drawing_svg_text.bottom+40 style=eyebrow
+124,drawing_svg_text.bottom+344 -> 124,drawing_svg_text.bottom+60
+text "Painted first" at 80,drawing_svg_text.bottom+376 style=eyebrow
+
+text "**Fig. 4** renderBody paints the page and back shapes first, then lines, line labels, shapes, lines marked layer=front, and free text last" at 80,below+20 style=figcaption width=680
+text "Within each layer, elements are painted in file order, with sheets (`layer=page`) before the other back shapes. A filled shape first paints a patch of the paper colour under itself, so a line behind a tinted box does not show through it. Before painting, `legible` gives text that would be almost invisible on the box under it (a contrast ratio below 1.8) the box's title colour, the paper, the ink or white instead; `check` runs the same function first, so it judges the colours that are drawn. Every text is drawn with ligatures off, so `->` and `--` appear as typed, and `keepSpaces` keeps runs of spaces. A change to how anything is drawn has a twin in `crates/fastdraw-render`, the Rust port that parity tests hold to this output (`CONTRIBUTING.md`, \"The Rust renderer\")." at 80,below+12 style=prose width=680
+drawing_svg_sheet: sheet at 40,drawing_svg.top-40 960xauto bottom=below+40
+
+// 5. Writing the PNG
+writing_png: text "05" at 80,below+64 style=eyebrow color=accent
+text "Writing the PNG" at 80,below+6 style=h2 size=24
+text "`fastdraw render` turns the SVG into a PNG with resvg (`@resvg/resvg-js`) at `--scale` pixels per point, 2 by default. It gives resvg the fonts in `fonts/` and those the look brings, through `withoutLigatureFonts` in `src/node.ts`, which writes copies with their ligatures turned off to a temporary folder. `embedPng` in `src/embed.ts` then adds a `tEXt` chunk named `fastdraw-source` that holds the diagram, its look and the icon files it uses, so the editor can open the image again without the repository; an SVG gets the same in a `<metadata>` element, and `--no-embed` leaves it out. With one file, `render` stops only on the errors `buildScene` found; with several files or a folder, it runs `check` on every file first and draws nothing if any has an error." at 80,below+12 style=prose width=680
+writing_png_sheet: sheet at 40,writing_png.top-40 960xauto bottom=below+40
+
+// 6. How check finds problems
+check_finds: text "06" at 80,below+64 style=eyebrow color=accent
+text "How check finds problems" at 80,below+6 style=h2 size=24
+check_finds_text: text "`check` in `src/check.ts` takes the scene, starts from the errors and warnings `buildScene` met while reading (an unknown style, an icon that does not exist, a line to an id that does not exist), and adds what it measures. The five cards are the kinds of thing it measures (boxes, text in boxes, lines, labels and the writing itself); rows marked hint are hints, the others warnings. The accent marks the checker, and the report is what `cli.ts` prints." at 80,below+12 style=prose width=680
+
+check_finds_builder: node "Scene builder" sub="scene.ts · buildScene" icon=tree-structure at 80,check_finds_text.bottom+28 172x64
+check_finds_checker: focal "Checker" sub="check.ts · check" icon=list-checks at 432,check_finds_text.bottom+28 176x64
+check_finds_report: node "Report" sub="file:line level message" icon=terminal at 788,check_finds_text.bottom+28 172x64
+check_finds_boxes: node "Boxes" at 80,check_finds_text.bottom+156 160xauto
+  | list=dot "overlap another box"
+  | list=dot "off the 4pt grid {muted:hint}"
+  | list=dot "edges 1 to 3pt from lining up {muted:hint}"
+check_finds_text_k: node "Text in boxes" at 260,check_finds_text.bottom+156 160xauto
+  | list=dot "name or sub= wider than the box"
+  | list=dot "colour too close to the fill"
+  | list=dot "no room for a tag, kicker or value"
+check_finds_lines: node "Lines" at 440,check_finds_text.bottom+156 160xauto
+  | list=dot "pass through a box"
+  | list=dot "a diagonal step"
+  | list=dot "run on top of another line"
+  | list=dot "parallel, under 8pt apart {muted:hint}"
+check_finds_labels: node "Labels" at 620,check_finds_text.bottom+156 160xauto
+  | list=dot "touch a box or a zone's border"
+  | list=dot "sit on a line"
+  | list=dot "overlap another label"
+  | list=dot "wider than their line"
+check_finds_writing: node "Writing" at 800,check_finds_text.bottom+156 160xauto
+  | list=dot "a key one slip from a known one {muted:hint}"
+  | list=dot "** with no closing ** {muted:hint}"
+  | list=dot "braces that name no style or colour {muted:hint}"
+check_finds_builder -> check_finds_checker "SCENE"
+check_finds_checker -> check_finds_report "ISSUES"
+check_finds_checker.bottom@0.5 -- check_finds_boxes.top route=ortho
+check_finds_checker.bottom@0.5 -- check_finds_text_k.top route=ortho
+check_finds_checker.bottom@0.5 -- check_finds_lines.top route=ortho
+check_finds_checker.bottom@0.5 -- check_finds_labels.top route=ortho
+check_finds_checker.bottom@0.5 -- check_finds_writing.top route=ortho
+
+text "**Fig. 5** The scene builder hands the scene to the checker, which checks boxes, text in boxes, lines, labels and writing, and passes its issues to the report" at 80,below+20 style=figcaption width=680
+text "What is measured" at 80,below+20 style=h3
+text "The checks work on the positions in the scene: box against box, each line segment against each box with `segHits` (the Liang–Barsky test the router uses too), and labels against boxes, lines and other labels. Free text is also checked against boxes, chart bars and other text. A box wholly inside another is nested, not overlapping, and `overlap=ok` on either turns the overlap check off. A line with `layer=back` or `layer=front` is not checked against boxes, and lines that start or end at the same point may share a trunk." at 80,below+12 style=prose width=680
+text "How text is measured" at 80,below+20 style=h3
+text "A name is measured with `textWidth`, an estimate from the font (0.56 to 0.6 of the type size per letter for sans and mono, 0.46 for serif), so a name that fits by a hair is still reported. Wrapping (card rows, texts with `width=`) uses `measureText`, the real widths of the bundled fonts from `src/fontWidths.ts`. Contrast is the WCAG ratio, and below 1.8 text is called unreadable." at 80,below+12 style=prose width=680
+text "The report" at 80,below+20 style=h3
+text "At the end the issues are sorted, errors first and then by line, and an element with no id is named \"the unnamed element on line N\". `report` in `cli.ts` prints each one as `file:line  level  message` with a count. The command exits with 1 when there is an error and 0 otherwise." at 80,below+12 style=prose width=680
+check_finds_sheet: sheet at 40,check_finds.top-40 960xauto bottom=below+40
+
+// Reference Files and functions
+files_functions: text "Reference" at 80,below+64 style=eyebrow color=accent
+text "Files and functions" at 80,below+6 style=h2 size=24
+
+files_functions_parts0: text "Part" at 80,below+28 style=eyebrow width=140
+text "File" at 240,files_functions_parts0.top style=eyebrow width=196
+text "Functions" at 456,files_functions_parts0.top style=eyebrow width=196
+text "What it does" at 672,files_functions_parts0.top style=eyebrow width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts1: text "Command line" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/cli.ts`" at 240,files_functions_parts1.top style=prose size=11 width=196
+text "`report`, `diagramFiles`" at 456,files_functions_parts1.top style=prose size=11 width=196
+text "Reads the arguments, runs `check` or `render` on files or folders, prints the issues and sets the exit code" at 672,files_functions_parts1.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts2: text "Loader" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/node.ts`" at 240,files_functions_parts2.top style=prose size=11 width=196
+text "`loadScene`, `readLook`, `lookFonts`, `withoutLigatureFonts`" at 456,files_functions_parts2.top style=prose size=11 width=196
+text "Reads the diagram and its `.look` from disk, finds the font files, warns about missing fonts" at 672,files_functions_parts2.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts3: text "Statement splitter" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/parse.ts`" at 240,files_functions_parts3.top style=prose size=11 width=196
+text "`parseStatements`, `tokenize`" at 456,files_functions_parts3.top style=prose size=11 width=196
+text "Lines to statements to tokens, for diagrams and looks alike" at 672,files_functions_parts3.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts4: text "Look" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/look.ts`, `src/defaultLook.ts`" at 240,files_functions_parts4.top style=prose size=11 width=196
+text "`parseLook`, `defaultLook`, `color`" at 456,files_functions_parts4.top style=prose size=11 width=196
+text "Styles, colours, fonts and icons; the built-in look" at 672,files_functions_parts4.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts5: text "Scene builder" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/scene.ts`" at 240,files_functions_parts5.top style=prose size=11 width=196
+text "`buildScene`, `autoSides`, `route`, `makeLabel`, `extent`" at 456,files_functions_parts5.top style=prose size=11 width=196
+text "Statements to shapes, texts and connectors at their final positions" at 672,files_functions_parts5.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts6: text "Router" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/router.ts`" at 240,files_functions_parts6.top style=prose size=11 width=196
+text "`crosses`, `routeAround`" at 456,files_functions_parts6.top style=prose size=11 width=196
+text "Finds a right-angled path around boxes when the simple one cuts through one" at 672,files_functions_parts6.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts7: text "Renderer" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/render.ts`" at 240,files_functions_parts7.top style=prose size=11 width=196
+text "`renderSvg`, `renderBody`, `legible`" at 456,files_functions_parts7.top style=prose size=11 width=196
+text "Scene to SVG" at 672,files_functions_parts7.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts8: text "Embedding" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/embed.ts`" at 240,files_functions_parts8.top style=prose size=11 width=196
+text "`embedPng`, `embedSvg`" at 456,files_functions_parts8.top style=prose size=11 width=196
+text "Puts the diagram's source inside the PNG or SVG" at 672,files_functions_parts8.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+files_functions_parts9: text "Checker" at 80,below+22 style=h4 color=ink size=11 width=140
+text "`src/check.ts`, `src/props.ts`" at 240,files_functions_parts9.top style=prose size=11 width=196
+text "`check`, `nearProp`" at 456,files_functions_parts9.top style=prose size=11 width=196
+text "Scene to a sorted list of issues" at 672,files_functions_parts9.top style=prose size=11 width=288
+80,below+10 -- 960,below+10 style=rule
+
+text "Issue levels" at 80,below+44 style=h3
+files_functions_levels0: text "Level" at 80,below+20 style=eyebrow width=64
+text "Comes from" at 164,files_functions_levels0.top style=eyebrow width=340
+text "What happens" at 524,files_functions_levels0.top style=eyebrow width=436
+80,below+10 -- 960,below+10 style=rule
+files_functions_levels1: text "error" at 80,below+22 style=h4 color=ink size=11 width=64
+text "`buildScene`, while reading: an unknown style, a connector end that cannot be read, an icon or id that does not exist" at 164,files_functions_levels1.top style=prose size=11 width=340
+text "`check` exits with 1; `render` draws nothing" at 524,files_functions_levels1.top style=prose size=11 width=436
+80,below+10 -- 960,below+10 style=rule
+files_functions_levels2: text "warn" at 80,below+22 style=h4 color=ink size=11 width=64
+text "`buildScene` and `check`: overlapping boxes, a line through a box, text that does not fit or cannot be read" at 164,files_functions_levels2.top style=prose size=11 width=340
+text "Printed by `check`, and by `render` when it is given several files; `check` exits with 0 and `render` still draws" at 524,files_functions_levels2.top style=prose size=11 width=436
+80,below+10 -- 960,below+10 style=rule
+files_functions_levels3: text "hint" at 80,below+22 style=h4 color=ink size=11 width=64
+text "`check` only: off the 4pt grid, nearly lined up, parallel lines too close, a likely typo" at 164,files_functions_levels3.top style=prose size=11 width=340
+text "Printed by `check`; `render` does not print them" at 524,files_functions_levels3.top style=prose size=11 width=436
+80,below+10 -- 960,below+10 style=rule
+files_functions_sheet: sheet at 40,files_functions.top-40 960xauto bottom=below+40
+

@@ -1,0 +1,33 @@
+// Positions placed from what is above: at x,below+N, at x,id.top+N / id.bottom+N, bottom= and anchored line points
+text "How it works" at 40,52 style=kicker
+title: text "A page placed from the top down" at 40,below+8 style=h1 size=30 width=700
+intro: text "Each line after the title is placed under what is written above it, so a paragraph that grows pushes the rest of the page down with it." at 40,below+12 style=dek width=560
+40,intro.bottom+24 -- 760,intro.bottom+24 style=rule
+
+one: text "01" at 80,below+72 style=eyebrow color=accent
+text "A section on its own sheet" at 80,below+6 style=h2 size=22
+one_text: text "The boxes below are placed from this paragraph's bottom. The caption goes under everything written above it, and the sheet runs down to it." at 80,below+12 style=prose width=520
+one_a: node "Reader" at 80,one_text.bottom+28 160x56
+one_b: focal "Writer" at 320,one_text.top+120 160x56
+one_c: store "Notes" at 560,one_b.top 160x56
+one_a -> one_b
+one_b -> one_c
+text "**Fig. 1** Three boxes, placed from the paragraph above them" at 80,below+20 style=figcaption width=520
+one_dot1: text "•" at 80,below+12 style=prose color=muted
+text "a list item beside its marker, placed from the marker's top" at 100,one_dot1.top style=prose width=500
+one_dot2: text "•" at 80,below+6 style=prose color=muted
+text "a second one, a little closer" at 100,one_dot2.top style=prose width=500
+one_sheet: sheet at 40,one.top-40 720xauto bottom=below+40
+
+two: text "02" at 80,below+64 style=eyebrow color=accent
+text "Rows and rules" at 80,below+6 style=h2 size=22
+row1: text "Part" at 80,below+24 style=eyebrow width=120
+text "What it does" at 220,row1.top style=eyebrow width=340
+80,below+10 -- 720,below+10 style=rule
+row2: text "Scene" at 80,below+22 style=h4 width=120
+text "Works out where every box, line and label goes, and is measured by the checker as it is drawn." at 220,row2.top style=prose size=11 width=200
+80,below+10 -- 720,below+10 style=rule
+side: zone "Beside" at 600,row2.top-2 120x60
+note: text "Under the zone" at 600,side.bottom+16 style=small
+panel: rect at 600,row1.top-8 140x40 bottom=side.top-8 fill=none stroke=muted
+two_sheet: sheet at 40,two.top-40 720xauto bottom=row2.bottom+40

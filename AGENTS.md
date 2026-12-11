@@ -91,7 +91,7 @@ Edit it without asking, except removing a rule's text, which you propose and the
 
 ## 2.1 What it is
 
-A diagram format and tools for diagrams that AI coding agents write and people edit. A diagram is a `.fdraw` text file, one element per line with exact coordinates. `fastdraw check` reports overlaps, crossings, label collisions and overflowing text with line numbers so an agent fixes its own layout; `fastdraw` renders PNG or SVG. The editor at fastdraw.dev/edit opens the same file and saves changes back as small text edits.
+A diagram format and tools for diagrams that AI coding agents write and people edit. A diagram is a `.fdraw` text file, one element per line at exact coordinates or under what is above. `fastdraw check` reports overlaps, crossings, label collisions and overflowing text with line numbers so an agent fixes its own layout; `fastdraw` renders PNG or SVG. The editor at fastdraw.dev/edit opens the same file and saves changes back as small text edits.
 
 ## 2.2 Users
 
@@ -105,7 +105,7 @@ Coding agents (Claude Code, Codex and others) that read `fastdraw guide` and wri
 
 ## 2.4 Not in scope
 
-- Automatic layout of `.fdraw` files: what the file says is what is drawn. (`fastdraw import` lays out a Mermaid diagram once, as it writes the file.)
+- Automatic layout of `.fdraw` files: what the file says is what is drawn, `below+N` included. (`fastdraw import` lays out a Mermaid diagram once, as it writes the file.)
 - Export to other diagram tools in this repository (2026-11-23, owner: it "takes users away from us").
 - The Rust crate as the only renderer, through WebAssembly: parked 2026-11-19 as not worth it yet; don't start it unasked.
 

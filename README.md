@@ -11,7 +11,7 @@
 </div>
 
 FastDraw is a diagram format and set of tools for diagrams that AI coding agents write and people
-edit. A diagram is a `.fdraw` text file with one element per line and exact coordinates. The
+edit. A diagram is a `.fdraw` text file with one element per line, at exact coordinates or a set distance under what is above it. The
 `fastdraw` command checks the file and renders it to PNG or SVG. The browser editor at
 [fastdraw.dev/edit](https://fastdraw.dev/edit/) opens the same file and saves changes back to it as
 small text edits, so the file stays readable in a diff.
@@ -116,6 +116,11 @@ with `npm install -g fastdraw@latest`. Set `FASTDRAW_NO_UPDATE_CHECK=1` to turn 
   [diagram-design](https://github.com/cathrynlavery/diagram-design)'s, with references for its
   kinds of diagram (architecture, flowchart, sequence, database schema, Gantt, swimlane and more),
   and the built-in look is its style guide: a light grey page, one tangerine accent, a serif title.
+- **Explanations as pages.** Ask the agent to write up how something works (a code base, a
+  feature you plan to build) and it writes one `.fdraw` page: a title, a sheet for each section with its paragraphs and
+  one small diagram, and tables or lists at the end. Each line is placed under the one above it (`at 80,below+12`), so
+  a paragraph that grows pushes the rest down. See
+  [`examples/document/how-a-diagram-is-drawn.png`](examples/document/how-a-diagram-is-drawn.png).
 - **Exports that reopen.** PNG and SVG files carry the diagram source, so dropping one on the
   editor opens it for editing.
 - **Embedding.** Show a diagram as a live drawing on a docs site with `<fastdraw-diagram>`, or as
