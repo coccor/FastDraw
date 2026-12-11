@@ -2038,11 +2038,24 @@ impl Builder {
         }
     }
 
+    /// How low a placed element reaches for below: its bottom, or an icon's caption under it when that is lower.
+    /// id.bottom uses the box's own bottom (placed_box).
+    fn reach(&self, e: Placed) -> f64 {
+        let bottom = self.placed_box(e).2;
+        match e {
+            Placed::Shape(i) => match caption_footprint(&self.shapes[i]) {
+                Some(c) if c.y + c.h > bottom => c.y + c.h,
+                _ => bottom,
+            },
+            Placed::Text(_) => bottom,
+        }
+    }
+
     /// An element with a position, in file order, once its box is final.
     fn place(&mut self, e: Placed) {
         // as the TypeScript: the new one unless it is not as low (a NaN bottom keeps the one before)
         let low = match self.lows.last() {
-            Some(&a) if self.placed_box(e).2 >= self.placed_box(a).2 => e,
+            Some(&a) if self.reach(e) >= self.reach(a) => e,
             Some(&a) => a,
             None => e,
         };
@@ -2094,6 +2107,7 @@ impl Builder {
                     continue;
                 };
                 let (_, top, bottom) = self.placed_box(r);
+                let bottom = if below { self.reach(r) } else { bottom };
                 let y = anchor_edge(top, bottom, ya.top) + ya.n;
                 let e = if which == 0 {
                     &mut self.conns[ci].a
@@ -2601,6 +2615,7 @@ impl Builder {
                         0.0
                     };
                     let (_, y, bottom) = self.placed_box(e);
+                    let bottom = if rid.is_none() { self.reach(e) } else { bottom };
                     at = Some(Pt {
                         x: a.x,
                         y: anchor_edge(y, bottom, top_edge) + top + n,
@@ -2865,6 +2880,7 @@ impl Builder {
                         self.err(line, "bottom= needs the shape's own position: at x,y".into());
                     } else if let Some(e) = found {
                         let (_, y, bottom) = self.placed_box(e);
+                        let bottom = if rid.is_none() { self.reach(e) } else { bottom };
                         let base = anchor_edge(y, bottom, top_edge);
                         let n = anchor_number(m.get(2), m.get(3));
                         if base + n <= sh.y {

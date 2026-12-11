@@ -603,13 +603,15 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
   const unplaced: Shape[] = [];
   // shapes and texts with a position, in file order, as an anchored y (at x,below+24) finds them
   const placed: (Box & { id: string })[] = [];
-  // below: the lowest bottom of everything written so far (of two at the same height, the later one)
+  // below: the lowest bottom of everything written so far (of two at the same height, the later one), an icon's
+  // caption under it included; id.bottom is the box's own edge
   // lows[i] is the lowest of placed[0..i], kept as each is placed (a box does not change once placed), and byId the first
   // placed with each id, so a page of many lines is placed in one pass
   const lows: (Box & { id: string })[] = [], byId = new Map<string, Box & { id: string }>();
-  const place = (e: Box & { id: string }) => {
-    const prev = lows[lows.length - 1];
-    placed.push(e); lows.push(!prev || e.y + e.h >= prev.y + prev.h ? e : prev);
+  const place = (e: Box & { id: string }, caption?: Box | null) => {
+    const prev = lows[lows.length - 1], cb = caption ? caption.y + caption.h : NaN;
+    const reach = cb > e.y + e.h ? { x: e.x, y: e.y, w: e.w, h: cb - e.y, id: e.id } : e;
+    placed.push(e); lows.push(!prev || reach.y + reach.h >= prev.y + prev.h ? reach : prev);
     if (!byId.has(e.id)) byId.set(e.id, e);
   };
   const lowest = (upTo = placed.length) => (upTo ? lows[upTo - 1] : undefined);
@@ -950,7 +952,7 @@ export function buildScene(src: string, lookIn: Look | null, file = '', drawIn?:
       if (!entries.length) warn(st.line, 'this legend has no entries; add style="what it means" for each style, e.g. focal="The main service"');
     }
     if (!at) unplaced.push(sh);
-    else if (sh.shape !== 'legend') place(sh);
+    else if (sh.shape !== 'legend') place(sh, captionFootprint(sh));
     if (yBase !== undefined) { sh.yBase = yBase; sh.yRef = yRef; }
     shapes.push(sh);
   }

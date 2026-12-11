@@ -291,3 +291,14 @@ test('an anchored number keeps half a point when a drag lands on one', () => {
   const src = 'a: node "A" at 80,40 144x64\nb: node "B" at 80,a.bottom+20.5 120x40';
   assert.match(moveElements(src, buildScene(src, null), ['b'], 0, 8), /at 80,a\.bottom\+28\.5 /);
 });
+
+test('below counts the caption under an icon; id.bottom is the icon\'s own box', async () => {
+  const { captionFootprint } = await import('../src/scene.ts');
+  const src = 'user: icon "Customer" at 80,40 icon=user sub="browser"\nfig: text "Fig. 1" at 80,below+20 style=caption\nlvl: text "x" at 240,user.bottom+4 style=caption';
+  const sc = buildScene(src, null);
+  const user = sc.shapes.find((s) => s.id === 'user')!, cap = captionFootprint(user)!;
+  const fig = sc.texts.find((t) => t.id === 'fig')!, lvl = sc.texts.find((t) => t.id === 'lvl')!;
+  assert.ok(cap.y + cap.h > user.y + user.h);
+  assert.equal(fig.y, Math.ceil((cap.y + cap.h) / 4 - 1e-9) * 4 + 20);
+  assert.equal(lvl.y, Math.ceil((user.y + user.h) / 4 - 1e-9) * 4 + 4);
+});

@@ -626,8 +626,8 @@ export function align(src: string, sc: Scene, ids: string[], mode: AlignMode): s
   const els = ids.map((id) => find(sc, id)).filter((e): e is El => !!e && e.kind !== 'conn');
   if (els.length < 2) return src;
   const u = unionBox(els.map(boxOf));
-  let cur = src, scene = sc;
-  const want = new Map<number, Place>(), at0 = placesOf(src);
+  let cur = src, scene = sc, sceneAt = placesOf(src);
+  const want = new Map<number, Place>(), at0 = sceneAt;
   for (const e of els) {
     const b = boxOf(e);
     let dx = 0, dy = 0;
@@ -636,14 +636,16 @@ export function align(src: string, sc: Scene, ids: string[], mode: AlignMode): s
     const i = at0.get(e.el.line)!, p = placeOf(e);
     want.set(i, { ...p, x: p.x + Math.round(dx), y: p.y + Math.round(dy) });
     if (!Math.round(dx) && !Math.round(dy)) continue;
-    // a move before this one can have written its statement on fewer lines: find this one again by its place
-    if (cur !== src) {
-      scene = buildScene(cur, null, '', sc.look);
-      const line = [...placesOf(cur)].find(([, k]) => k === i)?.[0];
-      const now = elsOf(scene).find((x) => x.el.line === line);
-      if (!now) continue;
-      cur = moveElements(cur, scene, [now.el.id], Math.round(dx), Math.round(dy));
-    } else cur = moveElements(cur, scene, [e.el.id], Math.round(dx), Math.round(dy));
+    // a move before this one can have written a statement on fewer lines: then build the scene again and find this one
+    // by its place. Otherwise the scene's lines and ids still hold (each element moves once, from its own position).
+    const nowAt = placesOf(cur);
+    if (nowAt.size !== sceneAt.size || [...nowAt.keys()].some((l) => !sceneAt.has(l))) {
+      scene = buildScene(cur, null, '', sc.look); sceneAt = nowAt;
+    }
+    const line = [...sceneAt].find(([, k]) => k === i)?.[0];
+    const now = elsOf(scene).find((x) => x.el.line === line);
+    if (!now) continue;
+    cur = moveElements(cur, scene, [now.el.id], Math.round(dx), Math.round(dy));
   }
   // each was moved against the scene as it was then: one placed from another lands where it should only now
   return anchored(cur) ? settle(cur, sc, want) : cur;

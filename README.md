@@ -120,7 +120,7 @@ with `npm install -g fastdraw@latest`. Set `FASTDRAW_NO_UPDATE_CHECK=1` to turn 
   feature you plan to build) and it writes one `.fdraw` page: a title, a sheet for each section with its paragraphs and
   one small diagram, and tables or lists at the end. Each line is placed under the one above it (`at 80,below+12`), so
   a paragraph that grows pushes the rest down. See
-  [`examples/document/`](examples/document/how-a-diagram-is-drawn.png).
+  [`examples/document/how-a-diagram-is-drawn.png`](examples/document/how-a-diagram-is-drawn.png).
 - **Exports that reopen.** PNG and SVG files carry the diagram source, so dropping one on the
   editor opens it for editing.
 - **Embedding.** Show a diagram as a live drawing on a docs site with `<fastdraw-diagram>`, or as
