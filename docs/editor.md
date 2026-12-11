@@ -25,8 +25,9 @@ corner, fixes its height. Changing one row in the panel keeps the other rows' pr
 A position placed from what is above it (`at 80,below+24`, `at 316,intro.bottom+28`, `bottom=below+40`, a line
 point `80,below+10`) stays that way when you move, resize, align or rotate the element: only its number changes,
 and an element moved together with what it follows keeps its gap. In a file with such positions, Bring to front
-and Send to back move the element's line only past the farthest element of its kind it overlaps, since the order of
-the lines there is also what `below` counts. When an edit would make one land somewhere else, because what it
+and Send to back move the element's line only past the farthest element of its kind it overlaps, and Bring forward
+and Send backward only past the nearest one (an element that overlaps none, such as a section's sheet, stays), since
+the order of the lines there is also what `below` counts. When an edit would make one land somewhere else, because what it
 followed is deleted or moved after it in the file, the editor writes its number again, or a plain position when it
 follows nothing, so the rest of the page stays where it was. A copy (duplicate or paste) is written at plain numbers, and a sheet's copy keeps its height.
 

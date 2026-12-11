@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildScene } from '../src/scene.ts';
 import { setAt } from '../src/edit.ts';
 import { parseStatements } from '../src/parse.ts';
-import { moveElements, resizeShape, align, deleteElements, reorder, reorderStep, reattach, duplicateElements, widenText } from '../editor/src/ops.ts';
+import { moveElements, resizeShape, align, deleteElements, reorder, reorderStep, reattach, duplicateElements, widenText, movePolyPoint } from '../editor/src/ops.ts';
 
 const shape = (src: string, id: string) => buildScene(src, null).shapes.find((s) => s.id === id)!;
 const errors = (src: string) => buildScene(src, null).issues.filter((i) => i.level === 'error').map((i) => i.msg);
@@ -237,4 +237,43 @@ test('a text that loses what it followed keeps a baseline on a half point', () =
   const out = deleteElements(page, sc, ['parts_dot1']);
   const moved = buildScene(out, null).texts.find((t) => t.text === item.text)!;
   assert.equal(moved.ay, item.ay);
+});
+
+// a statement over two lines, written again on one by an edit, and texts without a name under it
+const twoLines = 'intro: text "Intro" at 80,80 style=prose width=300\nbox: node "Box" at 80,below+20 144x64\n    fill=accent\ntext "Heading" at 80,below+20 style=h3\ntext "Para" at 80,below+12 style=prose width=300\n';
+const textY = (src: string, words: string) => buildScene(src, null).texts.find((t) => t.text === words)!.ay;
+
+test('after a statement is written on fewer lines, the texts without a name under it keep their own places', () => {
+  const sc = buildScene(twoLines, null);
+  const del = deleteElements(twoLines, sc, ['intro']);
+  assert.equal(textY(del, 'Heading'), textY(twoLines, 'Heading'));
+  assert.equal(textY(del, 'Para'), textY(twoLines, 'Para'));
+  const heading = sc.texts.find((t) => t.text === 'Heading')!;
+  const drag = moveElements(twoLines, sc, ['box', heading.id], 0, 8);
+  assert.equal(textY(drag, 'Heading'), textY(twoLines, 'Heading') + 8);
+  assert.equal(textY(drag, 'Para'), textY(twoLines, 'Para') + 8); // it follows the heading, as before
+  // align, where the first move writes a statement on fewer lines before the second
+  const al = 'a: node "A" at 240,40 144x64\n    fill=accent\nb: node "B" at 40,120 144x64\nc: node "C" at 120,220 144x64\nd: node "D" at 400,320 144x64\n';
+  const aligned = align(al, buildScene(al, null), ['a', 'c'], 'hcenter');
+  assert.equal(shape(aligned, 'a').x + 72, shape(aligned, 'c').x + 72);
+  assert.equal(shape(aligned, 'd').x, 400);
+});
+
+test('one step forward or back on a page placed from the top down moves only past what it overlaps', () => {
+  const sc = buildScene(page, null);
+  const sheet = sc.shapes.find((s) => s.style === 'sheet')!;
+  assert.equal(reorderStep(page, sc, [sheet.id], 'backward'), page);
+  assert.equal(reorderStep(page, sc, [sheet.id], 'forward'), page);
+});
+
+test('dragging a box leaves the anchored free end of a line that was not carried', () => {
+  const src = 'intro: text "Intro" at 80,80 style=prose width=300\nbox: node "Box" at 480,below+20 144x64\n80,intro.bottom+12 -> box.left@36';
+  const out = moveElements(src, buildScene(src, null), ['box'], 40, 24);
+  assert.match(out, /^80,intro\.bottom\+12 -> box\.left@/m);
+});
+
+test('dragging a corner of an anchored polygon keeps its anchor', () => {
+  const src = 'a: node "A" at 40,40 144x64\ntri: polygon at 40,below+20 points=0,0;80,0;40,60';
+  const s = buildScene(src, null).shapes.find((x) => x.id === 'tri')!;
+  assert.match(movePolyPoint(src, s, 1, { x: s.poly![1].x + 20, y: s.poly![1].y }), /at 40,below\+20 /);
 });
