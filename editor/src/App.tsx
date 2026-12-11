@@ -114,8 +114,8 @@ const ZOOM_MIN = 0.1 * ZOOM_100, ZOOM_MAX = 4 * ZOOM_100, FIT_MAX = 2 * PT;
 // The part of the window a diagram can use: the window less what floats over the canvas. The style panel and the
 // sidebar (open, or as its rail) take a strip off their side; everything else (the menu button, the toolbar and its
 // banners, the bars along the bottom) takes a band off the top or the bottom. `panel: false` leaves the style panel
-// out, for a diagram being opened: opening clears the selection, which closes the panel. An open menu is left out: it
-// closes on the next press, and a fit should not shrink the drawing to keep clear of it. The problem list stays open
+// out, for a diagram being opened: opening clears the selection, which closes the panel. An open menu is left out: making a
+// fit closes it (fit and fitWidth below), so the drawing should not shrink to keep clear of it. The problem list stays open
 // until its badge is pressed, so it counts.
 function freeArea(panel = true) {
   const vw = window.innerWidth, vh = window.innerHeight, pad = 24;
@@ -1202,9 +1202,10 @@ export function App() {
   });
   const zoomBy = (f: number) => zoomTo((k) => k * f);
   const zoomRef = useRef(zoomTo); zoomRef.current = zoomTo;
-  const fit = () => setView(fitView(stateRef.current.scene));
+  // a fit closes the menus: freeArea leaves them out, so the drawing would end up under one left open
+  const fit = () => { setMenuOpen(false); setZoomOpen(false); setView(fitView(stateRef.current.scene)); };
   const fitRef = useRef(fit); fitRef.current = fit;
-  const fitWidth = () => setView((v) => fitWidthView(stateRef.current.scene, v));
+  const fitWidth = () => { setMenuOpen(false); setZoomOpen(false); setView((v) => fitWidthView(stateRef.current.scene, v)); };
   const fitWidthRef = useRef(fitWidth); fitWidthRef.current = fitWidth;
 
   // The source with a new shape of `styleName` drawn from `a` to `b`: a drag sets its size, a click uses the style's own.

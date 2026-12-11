@@ -2647,6 +2647,12 @@ test('the zoom percentage opens a menu: Zoom to 100%, Fit to screen, Fit to widt
   await page.getByRole('menuitem', { name: /Fit to screen/ }).click();
   const drawn = await page.evaluate(() => Math.max(...[...document.querySelectorAll('svg.canvas rect[data-id]')].map((e) => e.getBoundingClientRect().bottom)));
   expect(drawn).toBeLessThanOrEqual(list.y);
+  // an open menu does not count, and a fit closes it: Shift+1 with the main menu open gives the same zoom
+  const fitted = await pct.textContent();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.keyboard.press('Shift+Digit1');
+  await expect(page.locator('.dropdown')).toHaveCount(0);
+  await expect(pct).toHaveText(fitted!);
   // a blank diagram
   await page.goto('/edit/');
   await page.getByRole('button', { name: /New diagram/ }).click();

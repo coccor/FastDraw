@@ -15,8 +15,8 @@ pixel), so a box's 12pt name reads at 20px; an exported SVG shows the diagram at
 the window the toolbar, the panels and the bars along the bottom leave free (up to 160%); the Fit button beside
 the zoom, or Shift+1, does the same at any time. Clicking the zoom percentage opens a menu with **Zoom to 100%**,
 **Fit to screen** and **Fit to width** (Shift+2). Fit to width fills the free width with the drawing (up to 160%),
-for a tall page read from top to bottom; when the drawing is taller than the window, what is in its middle stays
-there. The style panel opens over the
+for a tall page read from top to bottom; when the drawing at that zoom is taller than the free part of the window,
+what is at the middle of that part stays there, and the drawing still reaches its top and bottom edges. The style panel opens over the
 left of the canvas while something is selected; Escape closes it.
 
 A card (a box with `|` rows) lists its rows in the panel. The button before each row makes it a plain row, a
