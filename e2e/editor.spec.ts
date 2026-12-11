@@ -1654,6 +1654,13 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   expect(await source(page)).toBe(before);
+  // right-click a box, up (to nudge it, out of habit), Enter: up goes to the menu's first item, Edit text, not to
+  // Delete at its end
+  await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: /Edit text/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await source(page)).toBe(before);
   // right-click a box, then Enter: its text opens, as the menu's Edit text says
   await page.locator('rect[data-id="api"]').first().click({ button: 'right' });
   await page.keyboard.press('Enter');
@@ -1709,6 +1716,17 @@ test('the zoom menu works from the keyboard, with boxes selected', async ({ page
   await page.keyboard.press('Escape');
   expect((await source(page)).split('Orders API').length).toBe(copies);
   await page.keyboard.press('Control+z');
+  await expect.poll(() => source(page)).toBe(before);
+  // Tab out of the text being edited reaches the Menu button, and Enter opens the menu
+  await page.keyboard.press('Escape');
+  await page.locator('rect[data-id="user"], path[data-id="user"]').first().click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.textedit')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: /Export image/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect.poll(() => source(page)).toBe(before);
   // a click on a button, then on a box: Enter opens the box's text
   // (db, not api: a second press on api this soon would count as a double-click and open the text itself)

@@ -381,10 +381,13 @@ export function App() {
   // the focus got where it is from the keyboard (Tab, or the arrows in a menu) rather than by a press: Enter presses a
   // button only then. A button just clicked keeps the focus in Chrome, and Enter after it opens the selected text
   const keyFocus = useRef(false);
+  // Tab is seen before the text editor and the pop-ups, which keep their keys from the window
   useEffect(() => {
     const press = () => { keyFocus.current = false; };
+    const tab = (e: KeyboardEvent) => { if (e.key === 'Tab') keyFocus.current = true; };
     document.addEventListener('pointerdown', press, true);
-    return () => document.removeEventListener('pointerdown', press, true);
+    document.addEventListener('keydown', tab, true);
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', tab, true); };
   }, []);
   const saveTimer = useRef<number | undefined>(undefined);
   const clip = useRef<string[]>([]);
@@ -1554,7 +1557,6 @@ export function App() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key === 'Tab') keyFocus.current = true;
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       // While a dialog is open (Export, the icons, the templates, paste), wherever the focus is, no key is the
@@ -1576,7 +1578,9 @@ export function App() {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || e.altKey || e.ctrlKey || e.metaKey) return;
           const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].filter((i) => i.offsetParent);
           const at = items.indexOf(document.activeElement as HTMLElement);
-          const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          // from outside the menu either arrow goes to its first item: up would wrap to the last, the right-click menu's
+          // Delete, one Enter away
+          const next = at < 0 ? 0 : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
           if (items[next]) { e.preventDefault(); keyFocus.current = true; items[next].focus(); }
           return;
         }
