@@ -341,7 +341,7 @@ button.primary:hover { background: var(--accent-ink); }
   .bottomright { bottom: 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dropdown, .sidebar { animation: pop .09s ease-out; }
+  .dropdown, .sidebar, .closeask { animation: pop .09s ease-out; }
   @keyframes pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 }
 
@@ -379,6 +379,11 @@ button.primary:hover { background: var(--accent-ink); }
 .tabx:hover { background: rgba(22, 24, 40, .07); color: var(--ink); }
 .tabname { width: 150px; padding: 3px 6px; margin: 1px 4px 1px 2px; }
 .tabnew { width: 30px; height: 30px; padding: 0; flex: none; color: var(--mute); }
+/* asks before a diagram whose only copy is the browser's is closed, just above the tab's close button */
+.closeask { position: fixed; z-index: 40; width: 300px; max-width: calc(100vw - 16px); padding: 14px; display: flex; flex-direction: column; gap: 12px; outline: none; }
+.closeask p { margin: 0; line-height: 1.45; }
+.closeaskbtns { display: flex; justify-content: flex-end; gap: 6px; }
+.closeaskbtns button { border: 1px solid var(--line); }
 .reconnect { padding: 2px 8px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); font-size: 12px; }
 @media (max-width: 900px) {
   .bottomcenter { bottom: 64px; max-width: calc(100% - 24px); }

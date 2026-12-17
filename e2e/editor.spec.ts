@@ -1928,24 +1928,106 @@ test('each tab keeps its own diagram and history; closing one asks first and sta
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['pasted diagram', 'second']);
 
-  let asked = '';
-  page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
-  await page.getByRole('button', { name: 'Close second' }).click();
-  expect(asked).toContain('kept only in this browser');
+  // closing a diagram kept only in this browser asks first, in a box just above the tab's close button
+  const closeX = page.getByRole('button', { name: 'Close second' });
+  const ask = page.getByRole('alertdialog', { name: 'Close second' });
+  await closeX.click();
+  await expect(ask).toContainText('kept only in this browser');
+  const [x, box] = [(await closeX.boundingBox())!, (await ask.boundingBox())!];
+  expect(box.y + box.height).toBeLessThanOrEqual(x.y);
+  expect(x.y - (box.y + box.height)).toBeLessThan(20);
+  expect(box.x).toBeLessThan(x.x + x.width);
+  expect(box.x + box.width).toBeGreaterThan(x.x);
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused(); // Enter does not delete it by accident
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(closeX).toBeFocused();
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Close second' }).click();
+  await closeX.click();
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  // while it asks no key is the canvas's, wherever the focus went: not after a click on its text, nor on the ✕ again
+  const second = await source(page);
+  await page.locator('svg.canvas').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('Control+a');
+  await closeX.click();
+  await ask.locator('p').click();
+  for (const k of ['Delete', 'ArrowRight', 'Control+z']) await page.keyboard.press(k);
+  await closeX.click();
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await closeX.focus();
+  for (const k of ['Backspace', 'ArrowLeft', 'Control+y']) await page.keyboard.press(k);
+  expect(await source(page)).toBe(second);
+  // a click elsewhere, a resize or a scroll keeps the diagram and puts the question away
+  await page.locator('svg.canvas').click({ position: { x: 5, y: 300 } });
+  await expect(ask).toHaveCount(0);
+  await closeX.click();
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await expect(ask).toHaveCount(0);
+  await closeX.click();
+  await page.locator('.tabs').dispatchEvent('scroll');
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  await closeX.click();
+  await ask.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['pasted diagram']);
   await expect.poll(() => kept(page)).toEqual({ tabs: ['pasted diagram'], active: 'pasted diagram' });
   await page.reload();
   await page.waitForSelector('svg.canvas');
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['pasted diagram']);
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Close pasted diagram' }).click();
+  await page.getByRole('alertdialog', { name: 'Close pasted diagram' }).getByRole('button', { name: 'Close', exact: true }).click();
   await page.waitForSelector('.welcome');
   await expect.poll(() => kept(page)).toEqual({ tabs: [], active: null });
   await page.reload();
   await page.waitForSelector('.welcome');
+});
+
+test('closing a diagram that waits to reconnect to its file asks first when it has edits the file lacks', async ({ page }) => {
+  await openFolder(page, folder());
+  // after the reload the browser no longer lets the page write to the file without a click on Reconnect
+  await page.addInitScript(() => { (FileSystemHandle.prototype as unknown as { queryPermission: () => Promise<string> }).queryPermission = async () => 'prompt'; });
+  await page.reload();
+  await page.waitForSelector('svg.canvas');
+  await expect(page.locator('.status')).toHaveText('not connected to the file');
+  await clearOfPanel(page);
+  const name = (await page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab').textContent())!;
+  const closeX = page.getByRole('button', { name: `Close ${name}` });
+  await doubleClick(page, await corner(page, 'reader'));
+  await page.keyboard.type('Visitor');
+  await page.keyboard.press('Enter');
+  await closeX.click();
+  const ask = page.getByRole('alertdialog', { name: `Close ${name}` });
+  await expect(ask).toContainText(`not in ${SEQ.split('/').pop()} yet`);
+  await expect(ask).toContainText('Reconnect');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await page.keyboard.press('Control+z'); // back to what the file has: nothing to lose, so no question
+  await closeX.click();
+  await page.waitForSelector('.welcome');
+  expect(await diskText(page, SEQ)).toBe(repoText(SEQ));
+});
+
+test('a saved diagram from a folder closes without a question after a reload, though another tab was on screen', async ({ page }) => {
+  await openFolder(page, { 'a.fdraw': SMALL, 'b.fdraw': 'canvas 600x400\nx: node "Second" at 80,80\n' });
+  await clearOfPanel(page);
+  await doubleClick(page, await corner(page, 'api'));
+  await page.keyboard.type('Orders service');
+  await page.keyboard.press('Enter');
+  await saved(page);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Open folder' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await saved(page);
+  await page.reload();
+  await page.waitForSelector('svg.canvas');
+  // a.fdraw waits to reconnect, but the file has all its edits: nothing to lose, so no question
+  await page.getByRole('button', { name: 'Close a.fdraw' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['b.fdraw']);
+  expect(await diskText(page, 'a.fdraw')).toContain('"Orders service"');
 });
 
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {
@@ -2109,6 +2191,31 @@ test('`fastdraw open` lends the diagram: it opens with its look and icons, edits
     await expect(page.locator('.status')).toHaveText('updated from disk');
     expect(lineOf(await source(page), 'vm')).toContain('"Web VM 2"');
     expect(errors).toEqual([]);
+  } finally { await s.close(); }
+});
+
+test('a diagram from `fastdraw open` asks before it closes after a reload, as its file can no longer be reached', async ({ page, baseURL }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fdopen-'));
+  cpSync(resolve(import.meta.dirname, '../examples/look-test'), dir, { recursive: true });
+  const s = await serveDiagrams(dir, { editor: baseURL!, open: 'team-icons.fdraw' });
+  try {
+    await page.goto(s.url);
+    await page.waitForSelector('svg.canvas');
+    const k = await zoom(page);
+    await drag(page, await corner(page, 'vm'), 40 * k, 0);
+    await saved(page);
+    await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+    await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+    await page.reload();
+    await page.waitForSelector('svg.canvas');
+    // its lent file cannot be reached after a reload, and whether it has every edit is not known: it asks, without
+    // the Reconnect advice, which cannot work for it
+    await page.getByRole('button', { name: 'Close team-icons.fdraw' }).click();
+    const ask = page.getByRole('alertdialog', { name: 'Close team-icons.fdraw' });
+    await expect(ask).toContainText('can no longer reach `fastdraw open` for team-icons.fdraw');
+    await expect(ask).not.toContainText('Reconnect');
+    await ask.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(1);
   } finally { await s.close(); }
 });
 
