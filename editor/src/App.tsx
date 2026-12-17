@@ -573,6 +573,13 @@ export function App() {
     saveTimers.current.set(s, window.setTimeout(async () => {
       const before = s.written;
       try {
+        // Changed outside the editor since it last read or wrote the file (an agent, while this diagram was in another
+        // tab or before the watcher's next look): the file wins, as on Reconnect. The watcher loads it when this
+        // diagram is on the canvas, with this edit one undo away; writing would drop the outside change unseen. The
+        // watcher may load it while this reads (`written` moves): that too stops the write.
+        const disk = await file.getFile();
+        const outside = disk.lastModified !== s.fileMod && (await disk.text()) !== before;
+        if (outside || s.written !== before) return;
         s.written = text; // before the write ends, so the watcher does not take the editor's own write for an outside one
         s.fileMod = await files.writeHandle(file, text);
         s.failed = undefined;
@@ -946,7 +953,7 @@ export function App() {
               // the file's text wins: a write of this diagram still waiting would put the older text back over it,
               // and that text is one undo away already
               window.clearTimeout(saveTimers.current.get(s));
-              s.written = text; s.failed = undefined; srcRef.current = text; setSrcState(text); setDraft(null); setEditing(null);
+              s.written = text; srcRef.current = text; setSrcState(text); setDraft(null); setEditing(null);
               setStatus('updated from disk');
             }
           }

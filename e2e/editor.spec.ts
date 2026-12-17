@@ -2066,8 +2066,8 @@ test('an edit saves into its own file when another diagram opens right after it'
   await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
   await page.clock.runFor(300);
   await expect.poll(() => onDisk('b.fdraw')).toContain('"Third"');
-  expect(await diskText(page, 'a.fdraw')).toContain('"Orders backend"');
-  expect(await diskText(page, 'a.fdraw')).not.toContain('Third');
+  await expect.poll(() => onDisk('a.fdraw')).toContain('"Orders backend"');
+  expect(await onDisk('a.fdraw')).not.toContain('Third');
   await expect(page.locator('.status')).toHaveText('saved');
   // a write that fails after its diagram left the canvas is reported, naming the file, and still shows on return
   await page.evaluate(() => {
@@ -2094,9 +2094,14 @@ test('an edit saves into its own file when another diagram opens right after it'
     proto.createWritable = proto.real;
   });
   await edit('x', 'Fifth');
+  // asked while that write waits: the box keeps the error it asked about when the write then lands
+  await page.getByRole('button', { name: 'Close b.fdraw' }).click();
+  await expect(ask).toContainText('(the disk is full)');
   await page.clock.runFor(300);
-  await expect(page.locator('.status')).toHaveText('saved');
   await expect.poll(() => onDisk('b.fdraw')).toContain('"Fifth"');
+  await expect(ask).toContainText('(the disk is full)');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.status')).toHaveText('saved');
   await page.getByRole('button', { name: 'Close b.fdraw' }).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['a.fdraw']);
@@ -2141,6 +2146,63 @@ test('a change on disk read while another tab comes on stays with its own diagra
   await expect(page.locator('rect[data-id="agentbox"]')).toHaveCount(1);
   await expect(page.locator('.status')).toHaveText('updated from disk');
   expect(await diskText(page, 'b.fdraw')).toBe(B);
+});
+
+test('an edit never writes over a change made to its file outside the editor: the file wins, the edit is one undo away', async ({ page }) => {
+  const B = 'canvas 600x400\nx: node "Second" at 80,80\n';
+  let now = new Date('2026-01-01T08:00:00').getTime();
+  await page.clock.install({ time: now });
+  const onDisk = (path: string) => diskText(page, path).catch(() => ''); // not while the editor writes it
+  const edit = async (id: string, text: string) => {
+    await doubleClick(page, await corner(page, id));
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  // an agent's change to a.fdraw: a box added to what the file has
+  const agent = async (id: string, y: number) => writeDisk(page, 'a.fdraw', (await onDisk('a.fdraw')) + `${id}: node "${id}" at 40,${y}\n`);
+  // the watcher looks once a second; run the held clock until it has loaded a change, so the next look is ~1 s away
+  const look = async (id: string, y: number) => {
+    await agent(id, y);
+    for (let i = 0; i < 30 && !(await page.locator(`rect[data-id="${id}"]`).count()); i++) await page.clock.runFor(50);
+    await expect(page.locator(`rect[data-id="${id}"]`)).toHaveCount(1);
+  };
+  await openFolder(page, { 'a.fdraw': SMALL, 'b.fdraw': B });
+  await clearOfPanel(page);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Open folder' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await page.getByRole('tab').first().click();
+  now += 3_600_000; await page.clock.pauseAt(now);
+  await look('p1', 20);
+  // changed while a.fdraw was in another tab, then edited as soon as it is back: its save comes before the watcher
+  await page.getByRole('tab').last().click();
+  await agent('agentbox', 300);
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
+  await edit('api', 'Orders service');
+  await page.clock.runFor(300);
+  expect(await onDisk('a.fdraw')).toContain('agentbox');
+  expect(await onDisk('a.fdraw')).not.toContain('Orders service');
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox"]')).toHaveCount(1);
+  await expect(page.locator('.status')).toHaveText('updated from disk');
+  await page.keyboard.press('Control+z');
+  expect(await source(page)).toContain('"Orders service"');
+  await page.keyboard.press('Control+y');
+  // changed just after an edit, with the watcher's look before the edit's save: the waiting save is dropped
+  await look('p2', 60);
+  await page.clock.runFor(800); // the look was 0–150 ms ago: the next is 50–200 ms away, before this edit's save
+  await edit('db', 'Orders store');
+  await agent('agentbox2', 340);
+  await page.clock.runFor(225); // to the look, not yet the save (250 ms after the edit); the look loads the change
+  await expect(page.locator('rect[data-id="agentbox2"]')).toHaveCount(1);
+  await page.clock.runFor(1000); // the save's time comes after the load
+  expect(await onDisk('a.fdraw')).toContain('agentbox2');
+  expect(await onDisk('a.fdraw')).not.toContain('Orders store');
+  await page.keyboard.press('Control+z');
+  expect(await source(page)).toContain('"Orders store"');
 });
 
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {
