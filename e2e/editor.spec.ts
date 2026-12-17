@@ -2030,6 +2030,310 @@ test('a saved diagram from a folder closes without a question after a reload, th
   expect(await diskText(page, 'a.fdraw')).toContain('"Orders service"');
 });
 
+test('an edit saves into its own file when another diagram opens right after it', async ({ page }) => {
+  const B = 'canvas 600x400\nx: node "Second" at 80,80\n';
+  // the page's clock is held while a save waits (250 ms after an edit), so another diagram opens inside the wait
+  let now = new Date('2026-01-01T08:00:00').getTime();
+  await page.clock.install({ time: now });
+  const hold = async () => { now += 3_600_000; await page.clock.pauseAt(now); };
+  const edit = async (id: string, text: string) => {
+    await doubleClick(page, await corner(page, id));
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  // a file the editor is writing cannot be read at that moment (NotReadableError): read again
+  const onDisk = (path: string) => diskText(page, path).catch(() => '');
+  await openFolder(page, { 'a.fdraw': SMALL, 'b.fdraw': B });
+  await clearOfPanel(page);
+  await hold();
+  // another file of the folder picked in the wait
+  await edit('api', 'Orders service');
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await page.clock.runFor(300);
+  await expect.poll(() => onDisk('a.fdraw')).toContain('"Orders service"');
+  expect(await diskText(page, 'b.fdraw')).toBe(B);
+  // another tab chosen in the wait, and edited in it too: each edit goes to its own file
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Open folder' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2); // the second shows a.fdraw
+  await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
+  await edit('api', 'Orders backend');
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await edit('x', 'Third');
+  await page.getByRole('tab').last().click();
+  await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
+  await page.clock.runFor(300);
+  await expect.poll(() => onDisk('b.fdraw')).toContain('"Third"');
+  await expect.poll(() => onDisk('a.fdraw')).toContain('"Orders backend"');
+  expect(await onDisk('a.fdraw')).not.toContain('Third');
+  await expect(page.locator('.status')).toHaveText('saved');
+  // a write that fails after its diagram left the canvas is reported, naming the file, and still shows on return
+  await page.evaluate(() => {
+    const proto = FileSystemFileHandle.prototype as unknown as { createWritable: (this: FileSystemFileHandle) => Promise<unknown>; real?: unknown };
+    proto.real = proto.createWritable;
+    proto.createWritable = function () { return this.name === 'b.fdraw' ? Promise.reject(new Error('the disk is full')) : (proto.real as typeof proto.createWritable).call(this); };
+  });
+  await page.getByRole('tab').first().click();
+  await edit('x', 'Fourth');
+  await page.getByRole('tab').last().click();
+  await page.clock.runFor(300);
+  await expect(page.locator('.status')).toHaveText('could not save b.fdraw: the disk is full');
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('.status')).toHaveText('could not save: the disk is full');
+  expect(await diskText(page, 'b.fdraw')).not.toContain('Fourth');
+  // its edit is now only in the browser, so the ✕ asks first
+  await page.getByRole('button', { name: 'Close b.fdraw' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Close b.fdraw' });
+  await expect(ask).toContainText('could not be written to b.fdraw (the disk is full)');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  // a write that lands again puts the question away: b.fdraw, written once the disk takes it, closes at once
+  await page.evaluate(() => {
+    const proto = FileSystemFileHandle.prototype as unknown as { createWritable: unknown; real?: unknown };
+    proto.createWritable = proto.real;
+  });
+  await edit('x', 'Fifth');
+  // pressed while that write waits: the write is made first, lands, and nothing is left to ask about
+  await page.getByRole('button', { name: 'Close b.fdraw' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(1);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await onDisk('b.fdraw')).toContain('"Fifth"');
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['a.fdraw']);
+});
+
+test('a change on disk read while another tab comes on stays with its own diagram, and loads when it comes back', async ({ page }) => {
+  const B = 'canvas 600x400\nx: node "Second" at 80,80\n';
+  let now = new Date('2026-01-01T08:00:00').getTime();
+  await page.clock.install({ time: now });
+  await openFolder(page, { 'a.fdraw': SMALL, 'b.fdraw': B });
+  // a second tab on b.fdraw, then back to a.fdraw
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Open folder' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
+  now += 3_600_000; await page.clock.pauseAt(now); // the watcher looks only when the test says
+  // reading a.fdraw is held halfway, as a slow disk would
+  await page.evaluate(() => {
+    const w = window as unknown as { hold: boolean; release?: () => void };
+    const real = File.prototype.text;
+    w.hold = true;
+    File.prototype.text = function (this: File) {
+      if (!(this.name === 'a.fdraw' && w.hold)) return real.call(this);
+      return new Promise<string>((done) => { w.release = () => done(real.call(this)); });
+    };
+  });
+  await writeDisk(page, 'a.fdraw', SMALL + 'agentbox: node "Added by agent" at 40,40\n');
+  await page.clock.runFor(1000);
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { release?: unknown }).release)).toBe('function');
+  await page.getByRole('tab').last().click(); // b.fdraw comes on while a.fdraw is read
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await page.evaluate(() => { const w = window as unknown as { hold: boolean; release: () => void }; w.hold = false; w.release(); });
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox"]')).toHaveCount(0); // not drawn into b.fdraw
+  expect(await source(page)).toBe(B);
+  // back on a.fdraw the change is read again and loads
+  await page.getByRole('tab').first().click();
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox"]')).toHaveCount(1);
+  await expect(page.locator('.status')).toHaveText('updated from disk');
+  expect(await diskText(page, 'b.fdraw')).toBe(B);
+});
+
+test('an edit never writes over a change made to its file outside the editor: the file wins, the edit is one undo away', async ({ page }) => {
+  const B = 'canvas 600x400\nx: node "Second" at 80,80\n';
+  let now = new Date('2026-01-01T08:00:00').getTime();
+  await page.clock.install({ time: now });
+  const onDisk = (path: string) => diskText(page, path).catch(() => ''); // not while the editor writes it
+  const edit = async (id: string, text: string) => {
+    await doubleClick(page, await corner(page, id));
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  // an agent's change to a.fdraw: a box added to what the file has
+  // read until readable: a read while the editor writes the file fails, and an empty text would replace the whole file
+  const settled = async (path: string) => { for (;;) { try { return await diskText(page, path); } catch { await page.waitForTimeout(20); } } };
+  const agent = async (id: string, y: number) => writeDisk(page, 'a.fdraw', (await settled('a.fdraw')) + `${id}: node "${id}" at 40,${y}\n`);
+  // the watcher looks once a second; run the held clock until it has loaded a change, so the next look is ~1 s away
+  const look = async (id: string, y: number) => {
+    await agent(id, y);
+    for (let i = 0; i < 30 && !(await page.locator(`rect[data-id="${id}"]`).count()); i++) await page.clock.runFor(50);
+    await expect(page.locator(`rect[data-id="${id}"]`)).toHaveCount(1);
+  };
+  await openFolder(page, { 'a.fdraw': SMALL, 'b.fdraw': B });
+  await clearOfPanel(page);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Open folder' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await page.getByRole('tab').first().click();
+  now += 3_600_000; await page.clock.pauseAt(now);
+  await look('p1', 20);
+  // changed while a.fdraw was in another tab, then edited as soon as it is back: its save comes before the watcher
+  await page.getByRole('tab').last().click();
+  await agent('agentbox', 300);
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
+  await edit('api', 'Orders service');
+  await page.clock.runFor(300);
+  expect(await onDisk('a.fdraw')).toContain('agentbox');
+  expect(await onDisk('a.fdraw')).not.toContain('Orders service');
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox"]')).toHaveCount(1);
+  await expect(page.locator('.status')).toHaveText('updated from disk');
+  await page.keyboard.press('Control+z');
+  expect(await source(page)).toContain('"Orders service"');
+  await page.keyboard.press('Control+y');
+  // changed just after an edit, with the watcher's look before the edit's save: the waiting save is dropped
+  await look('p2', 60);
+  await page.clock.runFor(800); // the look was 0–150 ms ago: the next is 50–200 ms away, before this edit's save
+  await edit('db', 'Orders store');
+  await agent('agentbox2', 340);
+  await page.clock.runFor(225); // to the look, not yet the save (250 ms after the edit); the look loads the change
+  await expect(page.locator('rect[data-id="agentbox2"]')).toHaveCount(1);
+  await page.clock.runFor(1000); // the save's time comes after the load
+  expect(await onDisk('a.fdraw')).toContain('agentbox2');
+  expect(await onDisk('a.fdraw')).not.toContain('Orders store');
+  await page.keyboard.press('Control+z');
+  expect(await source(page)).toContain('"Orders store"');
+  await page.keyboard.press('Control+y');
+  // changed outside, then edited and closed before any save: the save is made first, and the edit the file lacks is
+  // asked about, not dropped
+  await page.clock.runFor(1000);
+  await agent('agentbox3', 380);
+  await edit('user', 'Buyer');
+  await page.getByRole('button', { name: 'Close a.fdraw' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Close a.fdraw' });
+  await expect(ask).toContainText('a.fdraw changed outside the editor, so its latest changes were not written to it');
+  expect(await onDisk('a.fdraw')).toContain('agentbox3');
+  expect(await onDisk('a.fdraw')).not.toContain('Buyer');
+  // the watcher's look loads the file while the box is open: the box keeps the reason it asked with, and its
+  // Download saves the diagram as it was when the ✕ was pressed, with the edit
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox3"]')).toHaveCount(1);
+  await expect(ask).toContainText('a.fdraw changed outside the editor, so its latest changes were not written to it');
+  const [dl] = await Promise.all([page.waitForEvent('download'), ask.getByRole('button', { name: 'Download' }).click()]);
+  expect(dl.suggestedFilename()).toBe('a.fdraw');
+  expect(readFileSync((await dl.path())!, 'utf8')).toContain('"Buyer"');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  // loaded, the file and the diagram agree again: its tab says saved when it comes back
+  await page.getByRole('tab').last().click();
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('.status')).toHaveText('saved');
+  // changed outside, then edited and another file picked in its place before any save: the pick opens in a new tab
+  await agent('agentbox4', 420);
+  await edit('user', 'Visitor');
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(3);
+  await page.getByRole('tab').first().click();
+  expect(await source(page)).toContain('"Visitor"');
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox4"]')).toHaveCount(1);
+  // nothing is left to lose, so no question
+  await page.getByRole('button', { name: 'Close a.fdraw' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+});
+
+test('one diagram\'s saves run one at a time, and a change loaded while a save reads its file stops that save', async ({ page }) => {
+  let now = new Date('2026-01-01T08:00:00').getTime();
+  await page.clock.install({ time: now });
+  const onDisk = (path: string) => diskText(page, path).catch(() => '');
+  const edit = async (id: string, text: string) => {
+    await doubleClick(page, await corner(page, id));
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  // read until readable: a read while the editor writes the file fails, and an empty text would replace the whole file
+  const settled = async (path: string) => { for (;;) { try { return await diskText(page, path); } catch { await page.waitForTimeout(20); } } };
+  const agent = async (id: string, y: number) => writeDisk(page, 'a.fdraw', (await settled('a.fdraw')) + `${id}: node "${id}" at 40,${y}\n`);
+  const look = async (id: string, y: number) => {
+    await agent(id, y);
+    for (let i = 0; i < 30 && !(await page.locator(`rect[data-id="${id}"]`).count()); i++) await page.clock.runFor(50);
+    await expect(page.locator(`rect[data-id="${id}"]`)).toHaveCount(1);
+  };
+  await openFolder(page, { 'a.fdraw': SMALL });
+  await clearOfPanel(page);
+  now += 3_600_000; await page.clock.pauseAt(now);
+  // the next reads of a.fdraw by the page (`armed` of them) wait until the test lets each go, as a slow disk would
+  // and the writes to a.fdraw are counted
+  await page.evaluate(() => {
+    const w = window as unknown as { armed: number; held: (() => void)[]; writes: number };
+    const real = FileSystemFileHandle.prototype.getFile, realWrite = FileSystemFileHandle.prototype.createWritable;
+    w.armed = 0; w.held = []; w.writes = 0;
+    FileSystemFileHandle.prototype.getFile = function (this: FileSystemFileHandle) {
+      if (!(w.armed > 0 && this.name === 'a.fdraw')) return real.call(this);
+      w.armed--;
+      return new Promise<File>((done) => w.held.push(() => done(real.call(this))));
+    };
+    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, ...a) {
+      if (this.name === 'a.fdraw') w.writes++;
+      return realWrite.apply(this, a);
+    };
+  });
+  const writes = () => page.evaluate(() => (window as unknown as { writes: number }).writes);
+  const countFromNow = () => page.evaluate(() => { (window as unknown as { writes: number }).writes = 0; });
+  // one more edit, written: saves run in order, so every earlier save of a.fdraw has ended by then
+  const drain = async (text: string) => {
+    await edit('user', text);
+    await page.clock.runFor(300);
+    await expect.poll(() => settled('a.fdraw')).toContain(`"${text}"`);
+  };
+  const arm = (n: number) => page.evaluate((k) => { (window as unknown as { armed: number }).armed = k; }, n);
+  const heldReads = () => page.evaluate(() => (window as unknown as { held: unknown[] }).held.length);
+  const letOneGo = () => page.evaluate(() => (window as unknown as { held: (() => void)[] }).held.shift()!());
+  // two edits whose saves would overlap: the second waits for the first, then writes from what it left
+  await look('p1', 20);
+  await arm(2);
+  await edit('user', 'Buyer');
+  await page.clock.runFor(260);
+  await edit('user', 'Buyer two');
+  await page.clock.runFor(260);
+  await expect.poll(heldReads).toBe(1);
+  await letOneGo();
+  await expect.poll(heldReads).toBe(1); // the first save's own read after its write (files.writeHandle)
+  await letOneGo();
+  await expect.poll(() => onDisk('a.fdraw')).toContain('"Buyer two"');
+  await expect(page.locator('.status')).toHaveText('saved');
+  // a change on disk that the watcher loads while a save reads the file: that save does not write
+  await look('p2', 60);
+  await arm(1);
+  await edit('db', 'Orders store');
+  await page.clock.runFor(260);
+  await expect.poll(heldReads).toBe(1);
+  await agent('agentbox', 300);
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox"]')).toHaveCount(1);
+  await countFromNow();
+  await letOneGo();
+  await drain('Shopper 2');
+  expect(await writes()).toBe(1); // the drain's own
+  expect(await settled('a.fdraw')).toContain('agentbox');
+  expect(await settled('a.fdraw')).not.toContain('Orders store');
+  // and a save queued behind a slow one when the change is loaded: it does not write either
+  await look('p3', 100);
+  await arm(1);
+  await edit('api', 'Orders service');
+  await page.clock.runFor(260);
+  await expect.poll(heldReads).toBe(1);
+  await edit('api', 'Orders backend');
+  await page.clock.runFor(260); // the second save waits for the first
+  await agent('agentbox2', 340);
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox2"]')).toHaveCount(1);
+  await countFromNow();
+  await letOneGo();
+  await drain('Shopper 3');
+  expect(await writes()).toBe(1); // the drain's own: neither waiting save wrote
+  expect(await settled('a.fdraw')).toContain('agentbox2');
+  expect(await settled('a.fdraw')).not.toContain('Orders backend');
+});
+
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {
   await openFolder(page, folder());
   await clearOfPanel(page);
