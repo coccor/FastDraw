@@ -1947,6 +1947,25 @@ test('each tab keeps its own diagram and history; closing one asks first and sta
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  // while it asks no key is the canvas's, wherever the focus went: not after a click on its text, nor on the ✕ again
+  const second = await source(page);
+  await page.locator('svg.canvas').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('Control+a');
+  await closeX.click();
+  await ask.locator('p').click();
+  for (const k of ['Delete', 'ArrowRight', 'Control+z']) await page.keyboard.press(k);
+  await closeX.click();
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await closeX.focus();
+  for (const k of ['Backspace', 'ArrowLeft', 'Control+y']) await page.keyboard.press(k);
+  expect(await source(page)).toBe(second);
+  // a click elsewhere, a resize or a scroll keeps the diagram and puts the question away
+  await page.locator('svg.canvas').click({ position: { x: 5, y: 300 } });
+  await expect(ask).toHaveCount(0);
+  await closeX.click();
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
   await closeX.click();
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['pasted diagram']);
@@ -1960,6 +1979,30 @@ test('each tab keeps its own diagram and history; closing one asks first and sta
   await expect.poll(() => kept(page)).toEqual({ tabs: [], active: null });
   await page.reload();
   await page.waitForSelector('.welcome');
+});
+
+test('closing a diagram that waits to reconnect to its file asks first when it has edits the file lacks', async ({ page }) => {
+  await openFolder(page, folder());
+  // after the reload the browser no longer lets the page write to the file without a click on Reconnect
+  await page.addInitScript(() => { (FileSystemHandle.prototype as unknown as { queryPermission: () => Promise<string> }).queryPermission = async () => 'prompt'; });
+  await page.reload();
+  await page.waitForSelector('svg.canvas');
+  await expect(page.locator('.status')).toHaveText('not connected to the file');
+  await clearOfPanel(page);
+  const name = (await page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab').textContent())!;
+  const closeX = page.getByRole('button', { name: `Close ${name}` });
+  await doubleClick(page, await corner(page, 'reader'));
+  await page.keyboard.type('Visitor');
+  await page.keyboard.press('Enter');
+  await closeX.click();
+  const ask = page.getByRole('alertdialog', { name: `Close ${name}` });
+  await expect(ask).toContainText(`not in ${SEQ.split('/').pop()} yet`);
+  await expect(ask).toContainText('Reconnect');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await page.keyboard.press('Control+z'); // back to what the file has: nothing to lose, so no question
+  await closeX.click();
+  await page.waitForSelector('.welcome');
+  expect(await diskText(page, SEQ)).toBe(repoText(SEQ));
 });
 
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {

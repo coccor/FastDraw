@@ -637,16 +637,23 @@ export function App() {
     show(d);
   };
 
-  // A diagram kept only in this browser is asked about first, in a box above its close button (`anchor`): the
-  // browser's own confirm opens at the top of the page, far from the tabs at the bottom.
-  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement } | null>(null);
-  const closeTab = (id: string, anchor?: HTMLElement) => {
+  // The ✕ on a tab. Closing deletes the browser's copy, so a diagram whose only copy that is asks first, in a box above
+  // the ✕ (`anchor`; the browser's own confirm opens at the top of the page, far from the tabs at the bottom): one
+  // kept only in this browser, and one saved to a file but waiting to reconnect to it, with edits the file lacks
+  // (Reconnect writes them). `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
+  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved'; n: number } | null>(null);
+  const askClose = (id: string, anchor: HTMLElement) => {
     if (id === docId) stash();
     const d = docs.current.get(id);
     if (!d) return;
-    const onlyHere = !d.io.file && !d.io.pending && d.src !== BLANK;
-    if (onlyHere && anchor) { setClosing({ id, anchor }); return; }
+    const why = !d.io.file && !d.io.pending ? (d.src !== BLANK ? 'browser' : null) : d.io.pending && d.src !== d.io.written ? 'unsaved' : null;
+    if (why) setClosing((c) => ({ id, anchor, why, n: (c?.n ?? 0) + 1 }));
+    else closeNow(id);
+  };
+  const closeNow = (id: string) => {
+    if (id === docId) stash();
     setClosing(null);
+    if (!docs.current.has(id)) return;
     docs.current.delete(id);
     ws.removeDoc(id);
     const i = tabs.indexOf(id), rest = tabs.filter((t) => t !== id);
@@ -1554,9 +1561,10 @@ export function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       // While a dialog is open (Export, the icons, the templates, paste), wherever the focus is, no key is the
       // canvas's: nothing behind it moves, is deleted or opens, and no menu under it is reached. A dialog closes with
-      // its own Escape or its close button. A colour or pattern pop-up keeps its keys too
+      // its own Escape or its close button. The question before a tab closes takes every key the same way, wherever
+      // the focus is, as the browser's own confirm did. A colour or pattern pop-up keeps its keys too
       const target = e.target as HTMLElement;
-      if (target.closest?.('[role="dialog"], .modal') || document.querySelector('.modal')) return;
+      if (target.closest?.('[role="dialog"], [role="alertdialog"], .modal') || document.querySelector('.modal, [role="alertdialog"]')) return;
       // Enter on anything in an open menu (an item, a background swatch or pattern), or on a button that opens a menu,
       // presses it; Delete and Backspace there do nothing, rather than delete the selection behind the menu. On any
       // other button Enter does what it did before menus took keys: with one element selected it opens that element's
@@ -1971,17 +1979,23 @@ export function App() {
                       {io.current.pending && <button className="reconnect" title={`Let the editor write to ${io.current.pending.file.name} again`} onClick={() => reconnect(true)}>Reconnect</button>}
                     </span>
                   : <span className="savestate" aria-hidden="true"><span className="dot off" /></span>}
-                <button className="tabx" aria-label={`Close ${tabName(id)}`} title="Close" onClick={(e) => closeTab(id, e.currentTarget)}><X size={13} /></button>
+                <button className="tabx" aria-label={`Close ${tabName(id)}`} title="Close" onClick={(e) => askClose(id, e.currentTarget)}><X size={13} /></button>
               </div>
             );
           })}
           <button className="tabnew" aria-label="New diagram in a new tab" title="New diagram" onClick={() => newDiagram()}><Plus size={15} /></button>
         </div>
       </div>
-      {closing && docs.current.has(closing.id) && (
-        <CloseConfirm anchor={closing.anchor} name={docs.current.get(closing.id)!.name}
-          onClose={() => closeTab(closing.id)} onCancel={(back) => { setClosing(null); if (back) closing.anchor.focus(); }} />
-      )}
+      {closing && docs.current.has(closing.id) && (() => {
+        const d = docs.current.get(closing.id)!, file = d.io.pending?.file.name ?? 'its file';
+        return (
+          <CloseConfirm key={closing.n} anchor={closing.anchor} name={tabName(closing.id)}
+            text={closing.why === 'browser'
+              ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, download it from the menu first.'
+              : `Its changes since the page was reloaded are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
+            onClose={() => closeNow(closing.id)} onCancel={(back) => { setClosing(null); if (back) closing.anchor.focus(); }} />
+        );
+      })()}
 
       {ctx && (
         <div className="island dropdown ctx" style={{ left: ctx.x, top: ctx.y }} role="menu" onPointerDown={(e) => e.stopPropagation()}>
@@ -2010,11 +2024,12 @@ export function App() {
   );
 }
 
-// Pasted text is FastDraw text, or a Mermaid diagram (bare, or in a ```mermaid block), which is laid out first.
-// Asks before a diagram kept only in this browser is closed, in a box just above the tab's close button. Escape, Cancel
-// or a click anywhere else keeps the diagram; Cancel has the focus, so Enter does not delete it by accident. Escape and
-// Cancel hand the focus back to the close button (`back`); a click elsewhere leaves it where the click put it.
-function CloseConfirm({ anchor, name, onClose, onCancel }: { anchor: HTMLElement; name: string; onClose: () => void; onCancel: (back: boolean) => void }) {
+// Asks before a diagram is closed (see askClose), in a box just above the tab's ✕. Escape, Cancel or a click anywhere
+// else keeps the diagram; Cancel has the focus, so Enter does not delete it by accident. Escape and Cancel hand the
+// focus back to the ✕ (`back`); a click elsewhere leaves it where the click put it. A resize or a scroll of the tabs
+// cancels it, as the box would no longer sit over its tab. While it is open no key is the canvas's (the window's key
+// handler skips them), wherever the focus is.
+function CloseConfirm({ anchor, name, text, onClose, onCancel }: { anchor: HTMLElement; name: string; text: string; onClose: () => void; onCancel: (back: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   useEscape(() => onCancel(true));
@@ -2028,13 +2043,16 @@ function CloseConfirm({ anchor, name, onClose, onCancel }: { anchor: HTMLElement
   cancel.current = onCancel;
   useEffect(() => {
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) cancel.current(false); };
+    const moved = (e: Event) => { if (!(e.target instanceof Node && box.current?.contains(e.target))) cancel.current(false); };
     document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
+    document.addEventListener('scroll', moved, true); // scroll does not bubble: caught on the way down, from the tab strip too
+    window.addEventListener('resize', moved);
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('scroll', moved, true); window.removeEventListener('resize', moved); };
   }, [anchor]);
   return createPortal(
-    <div ref={box} className="island closeask" role="alertdialog" aria-label={`Close ${name}`} aria-describedby="closeask-text"
+    <div ref={box} tabIndex={-1} className="island closeask" role="alertdialog" aria-label={`Close ${name}`} aria-describedby="closeask-text"
       style={pos ?? { visibility: 'hidden' }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      <p id="closeask-text">Close <b>{name}</b>? It is kept only in this browser, so closing it deletes it. To keep a copy, download it from the menu first.</p>
+      <p id="closeask-text">Close <b>{name}</b>? {text}</p>
       <div className="closeaskbtns">
         <button className="cancel" onClick={() => onCancel(true)}>Cancel</button>
         <button className="primary" onClick={onClose}>Close</button>
