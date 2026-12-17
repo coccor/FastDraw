@@ -74,7 +74,7 @@ type Editing = { id: string; value: string; box: Box; entry?: string; had?: numb
 // turn: the label is drawn turned by a degrees about cx,cy (a turned shape or text), and so is the field
 type EdLook = { family: string; size: number; weight: string; style: string; color: string; spacing: string; transform: string; anchor: string; ax: number; top: number; pitch: number; wrap: number; turn?: { a: number; cx: number; cy: number } };
 // pending: handles kept from before a reload, used once the browser lets the page write them again
-type Io = { file?: files.Handle; look?: files.Handle; fileMod: number; lookMod: number; written: string; folder?: files.Folder; path?: string; pending?: { file: files.Handle; look?: files.Handle } };
+type Io = { file?: files.Handle; look?: files.Handle; fileMod: number; lookMod: number; written: string; folder?: files.Folder; path?: string; pending?: { file: files.Handle; look?: files.Handle }; failed?: string };
 type History = { past: string[]; future: string[] };
 // One open diagram. The active one lives in the component's state; the others wait in `docs`.
 type Doc = { id: string; name: string; src: string; lookSrc: string | null; carried: Record<string, string>; view: ws.View; io: Io; hist: History; folderFiles: string[] };
@@ -378,7 +378,7 @@ export function App() {
   const svgRef = useRef<SVGSVGElement>(null);
   const srcRef = useRef<string | null>(null);
   const space = useRef(false);
-  const saveTimer = useRef<number | undefined>(undefined);
+  const saveTimers = useRef(new WeakMap<Io, number>()); // one waiting write per diagram, so one's edit never cancels another's
   const clip = useRef<string[]>([]);
   // the last click on an element, for a double-click: t is the event's own time (timeStamp), when the press happened,
   // not when it was handled; a slow redraw after the first press would otherwise push the second past the limit
@@ -564,20 +564,31 @@ export function App() {
 
   // ---- saving and history -------------------------------------------------
   const save = useCallback((text: string) => {
-    window.clearTimeout(saveTimer.current);
-    if (!io.current.file) { setStatus(io.current.pending ? 'not connected to the file' : IN_BROWSER); return; }
+    // The diagram the text belongs to, taken now: by the time the write runs another one may be on the canvas (a tab
+    // switched or closed, another file of the folder picked), and the text must not go into that one's file.
+    const s = io.current, file = s.file;
+    window.clearTimeout(saveTimers.current.get(s));
+    if (!file) { setStatus(s.pending ? 'not connected to the file' : IN_BROWSER); return; }
     setStatus('saving…');
-    saveTimer.current = window.setTimeout(async () => {
+    saveTimers.current.set(s, window.setTimeout(async () => {
+      const before = s.written;
       try {
-        io.current.written = text;
-        io.current.fileMod = await files.writeHandle(io.current.file!, text);
-        setStatus('saved');
+        s.written = text; // before the write ends, so the watcher does not take the editor's own write for an outside one
+        s.fileMod = await files.writeHandle(file, text);
+        s.failed = undefined;
+        if (s === io.current) setStatus('saved');
         // the browser's copy keeps what the file now has, or after a reload this diagram would seem to have edits the
         // file lacks; quietly, as the file is saved and the status should say so
-        const d = live.current;
+        const d = s === io.current ? live.current : [...docs.current.values()].find((x) => x.io === s);
         if (d) { docs.current.set(d.id, { ...d }); ws.putDoc(toStored(d)).catch(() => {}); }
-      } catch (e) { setStatus('could not save: ' + (e as Error).message); }
-    }, 250);
+      } catch (e) {
+        // the file keeps what it had: the watcher must not take that for a change made outside the editor, and the ✕
+        // asks before the only copy of the edit goes (askClose)
+        s.written = before; s.failed = (e as Error).message;
+        // said on the diagram on the canvas too, naming the file, and again when its own diagram comes back (statusOf)
+        setStatus(s === io.current ? 'could not save: ' + s.failed : `could not save ${file.name}: ${s.failed}`);
+      }
+    }, 250));
   }, []);
 
   const commit = useCallback((next: string, keepSel?: string[]) => {
@@ -604,7 +615,7 @@ export function App() {
   }, [save]);
 
   // ---- open diagrams (tabs) -----------------------------------------------
-  const statusOf = (s: Io) => (s.file ? 'saved' : s.pending ? 'not connected to the file' : IN_BROWSER);
+  const statusOf = (s: Io) => (s.file ? (s.failed ? 'could not save: ' + s.failed : 'saved') : s.pending ? 'not connected to the file' : IN_BROWSER);
 
   // Put a diagram on the canvas. The one there before must already be stashed in `docs`.
   const show = useCallback((d: Doc) => {
@@ -644,18 +655,24 @@ export function App() {
   // The ✕ on a tab. Closing deletes the browser's copy, so a diagram whose only copy that is asks first, in a box above
   // the ✕ (`anchor`; the browser's own confirm opens at the top of the page, far from the tabs at the bottom): one
   // kept only in this browser; one saved to a file but waiting to reconnect to it, with edits the file lacks
-  // (Reconnect writes them); and one lent by `fastdraw open` before a reload, which can no longer reach its file.
+  // (Reconnect writes them); one connected to its file whose last write failed; and one lent by `fastdraw open`
+  // before a reload, which can no longer reach its file. A connected diagram whose write is still waiting closes
+  // without a question: the write goes on to its file after the tab is gone (save).
   // `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
-  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'served'; n: number } | null>(null);
+  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'failed' | 'served'; n: number } | null>(null);
   const askClose = (id: string, anchor: HTMLElement) => {
     if (id === docId) stash();
     const d = docs.current.get(id);
     if (!d) return;
     // a handle lent by `fastdraw open` comes back from the browser's storage without its methods: it cannot reconnect,
-    // and whether its last write reached the file is not known (`written` is set before a write), so it always asks
+    // and whether its last write reached the file is not known (a reload can cut a write short, after `written` was
+    // set), so it always asks. A folder or file diagram waiting to reconnect goes by `written`, which a failed write
+    // puts back (save): Reconnect compares it with the file and writes what the file lacks.
     const lost = !!d.io.pending && typeof d.io.pending.file.getFile !== 'function';
     const why = !d.io.file && !d.io.pending ? (d.src !== BLANK ? 'browser' : null)
-      : lost ? 'served' : d.io.pending && d.src !== d.io.written ? 'unsaved' : null;
+      : lost ? 'served'
+      : d.io.pending ? (d.src !== d.io.written ? 'unsaved' : null)
+      : d.io.failed && d.src !== d.io.written ? 'failed' : null;
     if (why) setClosing((c) => ({ id, anchor, why, n: (c?.n ?? 0) + 1 }));
     else closeNow(id);
   };
@@ -749,7 +766,7 @@ export function App() {
         s.written = text; srcRef.current = text; setSrcState(text); setDraft(null);
         setStatus('updated from disk');
       }
-      if (s.look) { try { const r = await files.readHandle(s.look); s.lookMod = r.modified; setLookSrc(r.text); } catch { s.look = undefined; } }
+      if (s.look) { try { const r = await files.readHandle(s.look); if (s !== io.current) return; s.lookMod = r.modified; setLookSrc(r.text); } catch { s.look = undefined; } }
     } catch {
       if (s !== io.current) return;
       s.pending = undefined;
@@ -915,11 +932,14 @@ export function App() {
       const s = io.current;
       if (drag.current) return;
       try {
+        // another diagram may come onto the canvas while a file is read: what was read is this one's, not that one's
         if (s.file) {
           const f = await s.file.getFile();
+          if (s !== io.current) return;
           if (f.lastModified !== s.fileMod) {
             s.fileMod = f.lastModified;
             const text = await f.text();
+            if (s !== io.current) return;
             if (text !== srcRef.current && text !== s.written) {
               if (srcRef.current !== null) hist.current.past.push(srcRef.current);
               hist.current.future = [];
@@ -930,7 +950,10 @@ export function App() {
         }
         if (s.look) {
           const f = await s.look.getFile();
-          if (f.lastModified !== s.lookMod) { s.lookMod = f.lastModified; setLookSrc(await f.text()); setStatus('look updated from disk'); }
+          if (s !== io.current || f.lastModified === s.lookMod) return;
+          const text = await f.text();
+          if (s !== io.current) return;
+          s.lookMod = f.lastModified; setLookSrc(text); setStatus('look updated from disk');
         }
       } catch { /* file moved or permission lost; keep working in memory */ }
     }, 1000);
@@ -1996,11 +2019,13 @@ export function App() {
         </div>
       </div>
       {closing && docs.current.has(closing.id) && (() => {
-        const d = docs.current.get(closing.id)!, file = d.io.pending?.file.name ?? 'its file';
+        const d = docs.current.get(closing.id)!, file = (d.io.file ?? d.io.pending?.file)?.name ?? 'its file';
         return (
           <CloseConfirm key={closing.n} anchor={closing.anchor} name={tabName(closing.id)}
             text={closing.why === 'browser'
               ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, open it and download it from the menu first.'
+              : closing.why === 'failed'
+                ? `Its latest changes could not be written to ${file} (${d.io.failed}), so closing deletes them. To keep them, open it and download it from the menu first.`
               : closing.why === 'served'
                 ? `This page can no longer reach \`fastdraw open\` for ${file}, so closing deletes this copy and any edits the file lacks. To keep a copy, open it and download it from the menu first.`
                 : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}

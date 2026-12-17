@@ -2030,6 +2030,69 @@ test('a saved diagram from a folder closes without a question after a reload, th
   expect(await diskText(page, 'a.fdraw')).toContain('"Orders service"');
 });
 
+test('an edit saves into its own file when another diagram opens right after it', async ({ page }) => {
+  const B = 'canvas 600x400\nx: node "Second" at 80,80\n';
+  // the page's clock is held while a save waits (250 ms after an edit), so another diagram opens inside the wait
+  let now = new Date('2026-01-01T08:00:00').getTime();
+  await page.clock.install({ time: now });
+  const hold = async () => { now += 3_600_000; await page.clock.pauseAt(now); };
+  const edit = async (id: string, text: string) => {
+    await doubleClick(page, await corner(page, id));
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  await openFolder(page, { 'a.fdraw': SMALL, 'b.fdraw': B });
+  await clearOfPanel(page);
+  await hold();
+  // another file of the folder picked in the wait
+  await edit('api', 'Orders service');
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await page.clock.runFor(300);
+  await expect.poll(() => diskText(page, 'a.fdraw')).toContain('"Orders service"');
+  expect(await diskText(page, 'b.fdraw')).toBe(B);
+  // another tab chosen in the wait, and edited in it too: each edit goes to its own file
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Open folder' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2); // the second shows a.fdraw
+  await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
+  await edit('api', 'Orders backend');
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await edit('x', 'Third');
+  await page.getByRole('tab').last().click();
+  await expect(page.locator('rect[data-id="api"]')).toHaveCount(1);
+  await page.clock.runFor(300);
+  await expect.poll(() => diskText(page, 'b.fdraw')).toContain('"Third"');
+  expect(await diskText(page, 'a.fdraw')).toContain('"Orders backend"');
+  expect(await diskText(page, 'a.fdraw')).not.toContain('Third');
+  await expect(page.locator('.status')).toHaveText('saved');
+  // a write that fails after its diagram left the canvas is reported, naming the file, and still shows on return
+  await page.evaluate(() => {
+    const proto = FileSystemFileHandle.prototype as unknown as { createWritable: (this: FileSystemFileHandle) => Promise<unknown>; real?: unknown };
+    proto.real = proto.createWritable;
+    proto.createWritable = function () { return this.name === 'b.fdraw' ? Promise.reject(new Error('the disk is full')) : (proto.real as typeof proto.createWritable).call(this); };
+  });
+  await page.getByRole('tab').first().click();
+  await edit('x', 'Fourth');
+  await page.getByRole('tab').last().click();
+  await page.clock.runFor(300);
+  await expect(page.locator('.status')).toHaveText('could not save b.fdraw: the disk is full');
+  await page.getByRole('tab').first().click();
+  await expect(page.locator('.status')).toHaveText('could not save: the disk is full');
+  expect(await diskText(page, 'b.fdraw')).not.toContain('Fourth');
+  // its edit is now only in the browser, so the ✕ asks first
+  await page.getByRole('button', { name: 'Close b.fdraw' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Close b.fdraw' });
+  await expect(ask).toContainText('could not be written to b.fdraw (the disk is full)');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  // a write that lands again puts the question away: a.fdraw, whose writes work, closes at once
+  await page.getByRole('tab').last().click();
+  await page.getByRole('button', { name: 'Close a.fdraw' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['b.fdraw']);
+});
+
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {
   await openFolder(page, folder());
   await clearOfPanel(page);
