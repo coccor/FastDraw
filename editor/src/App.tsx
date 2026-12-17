@@ -74,7 +74,11 @@ type Editing = { id: string; value: string; box: Box; entry?: string; had?: numb
 // turn: the label is drawn turned by a degrees about cx,cy (a turned shape or text), and so is the field
 type EdLook = { family: string; size: number; weight: string; style: string; color: string; spacing: string; transform: string; anchor: string; ax: number; top: number; pitch: number; wrap: number; turn?: { a: number; cx: number; cy: number } };
 // pending: handles kept from before a reload, used once the browser lets the page write them again
-type Io = { file?: files.Handle; look?: files.Handle; fileMod: number; lookMod: number; written: string; folder?: files.Folder; path?: string; pending?: { file: files.Handle; look?: files.Handle }; failed?: string };
+type Io = { file?: files.Handle; look?: files.Handle; fileMod: number; lookMod: number; written: string; folder?: files.Folder; path?: string; pending?: { file: files.Handle; look?: files.Handle };
+  // why the last edit is not in the file: its write failed, or the file had changed outside the editor (save)
+  unsaved?: { message: string; outside: boolean };
+  loads?: number; // changes loaded from disk over the editor's text, counted, so a save made before one stops (save)
+};
 type History = { past: string[]; future: string[] };
 // One open diagram. The active one lives in the component's state; the others wait in `docs`.
 type Doc = { id: string; name: string; src: string; lookSrc: string | null; carried: Record<string, string>; view: ws.View; io: Io; hist: History; folderFiles: string[] };
@@ -381,7 +385,7 @@ export function App() {
   // Per diagram: the save waiting its 250 ms (one each, so one diagram's edit never cancels another's), and the last
   // save started, which the next one waits for: one diagram's saves run one at a time, each from what the last left.
   const waiting = useRef(new WeakMap<Io, { timer: number; run: () => Promise<void> }>());
-  const saving = useRef(new WeakMap<Io, Promise<void>>());
+  const saving = useRef(new WeakMap<Io, Promise<void>>()); // never rejects: write catches its own errors
   // Make a diagram's waiting save now and wait for its saves to end, so what its file lacks is known (askClose).
   const flush = useCallback(async (s: Io) => {
     const w = waiting.current.get(s);
@@ -574,7 +578,7 @@ export function App() {
   const save = useCallback((text: string) => {
     // The diagram the text belongs to, taken now: by the time the write runs another one may be on the canvas (a tab
     // switched or closed, another file of the folder picked), and the text must not go into that one's file.
-    const s = io.current, file = s.file;
+    const s = io.current, file = s.file, loads = s.loads ?? 0;
     window.clearTimeout(waiting.current.get(s)?.timer);
     waiting.current.delete(s);
     if (!file) { setStatus(s.pending ? 'not connected to the file' : IN_BROWSER); return; }
@@ -585,20 +589,20 @@ export function App() {
         // Changed outside the editor since it last read or wrote the file (an agent, while this diagram was in another
         // tab or before the watcher's next look): the file wins, as on Reconnect, and the edit is kept as one the file
         // lacks: the ✕ asks, and the watcher loads the file when this diagram is on the canvas, with the edit one undo
-        // away. Writing would drop the outside change unseen. The watcher may load it while this reads (`written`
-        // moves; no other save of this diagram runs meanwhile): that too stops the write. (A change in the moment
-        // between this look and the write, or within one tick of the file's clock, is not seen.)
+        // away. Writing would drop the outside change unseen. A change loaded from disk since this edit (while this
+        // save waited, queued behind another or read the file) stops it too: the text is older than the file's.
+        // (A change in the moment between this look and the write, or within one tick of the file's clock, is not seen.)
         const disk = await file.getFile();
         const outside = disk.lastModified !== s.fileMod && (await disk.text()) !== before;
-        if (s.written !== before) return;
+        if ((s.loads ?? 0) !== loads) return;
         if (outside) {
-          s.failed = `${file.name} changed outside the editor`;
-          setStatus('could not save: ' + s.failed); // the message names the file
+          s.unsaved = { message: `${file.name} changed outside the editor`, outside: true };
+          setStatus('could not save: ' + s.unsaved.message); // the message names the file
           return;
         }
         s.written = text; // before the write ends, so the watcher does not take the editor's own write for an outside one
         s.fileMod = await files.writeHandle(file, text);
-        s.failed = undefined;
+        s.unsaved = undefined;
         if (s === io.current) setStatus('saved');
         // the browser's copy keeps what the file now has, or after a reload this diagram would seem to have edits the
         // file lacks; quietly, as the file is saved and the status should say so
@@ -607,14 +611,15 @@ export function App() {
       } catch (e) {
         // the file keeps what it had: the watcher must not take that for a change made outside the editor, and the ✕
         // asks before the only copy of the edit goes (askClose)
-        s.written = before; s.failed = (e as Error).message;
+        const message = (e as Error).message;
+        s.written = before; s.unsaved = { message, outside: false };
         // said on the diagram on the canvas too, naming the file, and again when its own diagram comes back (statusOf)
-        setStatus(s === io.current ? 'could not save: ' + s.failed : `could not save ${file.name}: ${s.failed}`);
+        setStatus(s === io.current ? 'could not save: ' + message : `could not save ${file.name}: ${message}`);
       }
     };
     const run = () => {
       waiting.current.delete(s);
-      const done = (saving.current.get(s) ?? Promise.resolve()).then(write);
+      const done = (saving.current.get(s) ?? Promise.resolve()).then(write).catch(() => {});
       saving.current.set(s, done);
       return done;
     };
@@ -645,7 +650,7 @@ export function App() {
   }, [save]);
 
   // ---- open diagrams (tabs) -----------------------------------------------
-  const statusOf = (s: Io) => (s.file ? (s.failed ? 'could not save: ' + s.failed : 'saved') : s.pending ? 'not connected to the file' : IN_BROWSER);
+  const statusOf = (s: Io) => (s.file ? (s.unsaved ? 'could not save: ' + s.unsaved.message : 'saved') : s.pending ? 'not connected to the file' : IN_BROWSER);
 
   // Put a diagram on the canvas. The one there before must already be stashed in `docs`.
   const show = useCallback((d: Doc) => {
@@ -689,7 +694,7 @@ export function App() {
   // before a reload, which can no longer reach its file. A connected diagram's waiting save is made first (flush),
   // so a write that fails or a file changed outside the editor is known before it is decided.
   // `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
-  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'failed' | 'served'; error?: string; n: number } | null>(null);
+  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'failed' | 'outside' | 'served'; error?: string; n: number } | null>(null);
   const askClose = async (id: string, anchor: HTMLElement) => {
     if (id === docId) stash();
     const first = docs.current.get(id);
@@ -707,8 +712,8 @@ export function App() {
     const why = !d.io.file && !d.io.pending ? (d.src !== BLANK ? 'browser' : null)
       : lost ? 'served'
       : d.io.pending ? (d.src !== d.io.written ? 'unsaved' : null)
-      : d.io.failed && d.src !== d.io.written ? 'failed' : null;
-    if (why) setClosing((c) => ({ id, anchor, why, error: d.io.failed, n: (c?.n ?? 0) + 1 })); // the error as it was when asked
+      : d.io.unsaved && d.src !== d.io.written ? (d.io.unsaved.outside ? 'outside' : 'failed') : null;
+    if (why) setClosing((c) => ({ id, anchor, why, error: d.io.unsaved?.message, n: (c?.n ?? 0) + 1 })); // the error as it was when asked
     else closeLatest.current(id); // the tabs as they are now, after the wait
   };
   const closeLatest = useRef((_: string) => {});
@@ -800,6 +805,7 @@ export function App() {
       else if (text === s.written) save(mine); // only this copy changed: the reload came before the write finished
       else {
         hist.current.past.push(mine); hist.current.future = [];
+        s.loads = (s.loads ?? 0) + 1;
         s.written = text; srcRef.current = text; setSrcState(text); setDraft(null);
         setStatus('updated from disk');
       }
@@ -818,7 +824,7 @@ export function App() {
     // In place of the diagram on the canvas only when its file has all its edits: its waiting save is made first, and
     // one that did not land (a failed write, a file changed outside the editor) opens the pick in a new tab instead.
     const cur = io.current;
-    if (replace) { await flush(cur); if (cur.failed && srcRef.current !== cur.written) replace = false; }
+    if (replace) { await flush(cur); if (cur.unsaved && srcRef.current !== cur.written) replace = false; }
     const h = await files.resolveIn(folder.root, path);
     if (!h) return;
     const { text, modified } = await files.readHandle(h);
@@ -988,7 +994,8 @@ export function App() {
               // and that text is one undo away already
               window.clearTimeout(waiting.current.get(s)?.timer);
               waiting.current.delete(s);
-              s.written = text; s.failed = undefined; srcRef.current = text; setSrcState(text); setDraft(null); setEditing(null);
+              s.loads = (s.loads ?? 0) + 1;
+              s.written = text; s.unsaved = undefined; srcRef.current = text; setSrcState(text); setDraft(null); setEditing(null);
               setStatus('updated from disk');
             }
           }
@@ -2071,6 +2078,8 @@ export function App() {
               ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, open it and download it from the menu first.'
               : closing.why === 'failed'
                 ? `Its latest changes could not be written to ${file} (${closing.error}), so closing deletes them. To keep them, open it and download it from the menu first.`
+              : closing.why === 'outside'
+                ? `${file} changed outside the editor, so its latest changes were not written to it, and closing deletes them. Opening it loads the file, with them one undo away: to keep them, open it, press Undo, and download it from the menu.`
               : closing.why === 'served'
                 ? `This page can no longer reach \`fastdraw open\` for ${file}, so closing deletes this copy and any edits the file lacks. To keep a copy, open it and download it from the menu first.`
                 : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}

@@ -2154,7 +2154,9 @@ test('an edit never writes over a change made to its file outside the editor: th
     await page.keyboard.press('Enter');
   };
   // an agent's change to a.fdraw: a box added to what the file has
-  const agent = async (id: string, y: number) => writeDisk(page, 'a.fdraw', (await onDisk('a.fdraw')) + `${id}: node "${id}" at 40,${y}\n`);
+  // read until readable: a read while the editor writes the file fails, and an empty text would replace the whole file
+  const settled = async (path: string) => { for (;;) { try { return await diskText(page, path); } catch { await page.waitForTimeout(20); } } };
+  const agent = async (id: string, y: number) => writeDisk(page, 'a.fdraw', (await settled('a.fdraw')) + `${id}: node "${id}" at 40,${y}\n`);
   // the watcher looks once a second; run the held clock until it has loaded a change, so the next look is ~1 s away
   const look = async (id: string, y: number) => {
     await agent(id, y);
@@ -2206,13 +2208,13 @@ test('an edit never writes over a change made to its file outside the editor: th
   await edit('user', 'Buyer');
   await page.getByRole('button', { name: 'Close a.fdraw' }).click();
   const ask = page.getByRole('alertdialog', { name: 'Close a.fdraw' });
-  await expect(ask).toContainText('(a.fdraw changed outside the editor)');
+  await expect(ask).toContainText('a.fdraw changed outside the editor, so its latest changes were not written to it');
   expect(await onDisk('a.fdraw')).toContain('agentbox3');
   expect(await onDisk('a.fdraw')).not.toContain('Buyer');
   // the watcher's look loads the file while the box is open: the box keeps the reason it asked with
   await page.clock.runFor(1000);
   await expect(page.locator('rect[data-id="agentbox3"]')).toHaveCount(1);
-  await expect(ask).toContainText('(a.fdraw changed outside the editor)');
+  await expect(ask).toContainText('a.fdraw changed outside the editor, so its latest changes were not written to it');
   await ask.getByRole('button', { name: 'Cancel' }).click();
   // loaded, the file and the diagram agree again: its tab says saved when it comes back
   await page.getByRole('tab').last().click();
@@ -2243,7 +2245,9 @@ test('one diagram\'s saves run one at a time, and a change loaded while a save r
     await page.keyboard.type(text);
     await page.keyboard.press('Enter');
   };
-  const agent = async (id: string, y: number) => writeDisk(page, 'a.fdraw', (await onDisk('a.fdraw')) + `${id}: node "${id}" at 40,${y}\n`);
+  // read until readable: a read while the editor writes the file fails, and an empty text would replace the whole file
+  const settled = async (path: string) => { for (;;) { try { return await diskText(page, path); } catch { await page.waitForTimeout(20); } } };
+  const agent = async (id: string, y: number) => writeDisk(page, 'a.fdraw', (await settled('a.fdraw')) + `${id}: node "${id}" at 40,${y}\n`);
   const look = async (id: string, y: number) => {
     await agent(id, y);
     for (let i = 0; i < 30 && !(await page.locator(`rect[data-id="${id}"]`).count()); i++) await page.clock.runFor(50);
@@ -2275,7 +2279,7 @@ test('one diagram\'s saves run one at a time, and a change loaded while a save r
   await page.clock.runFor(260);
   await expect.poll(heldReads).toBe(1);
   await letOneGo();
-  await expect.poll(heldReads).toBe(1); // the second save reads now
+  await expect.poll(heldReads).toBe(1); // the first save's own read after its write (files.writeHandle)
   await letOneGo();
   await expect.poll(() => onDisk('a.fdraw')).toContain('"Buyer two"');
   await expect(page.locator('.status')).toHaveText('saved');
@@ -2294,6 +2298,22 @@ test('one diagram\'s saves run one at a time, and a change loaded while a save r
   expect(await onDisk('a.fdraw')).not.toContain('Orders store');
   await page.keyboard.press('Control+z');
   expect(await source(page)).toContain('"Orders store"');
+  await page.keyboard.press('Control+y');
+  // and a save queued behind a slow one when the change is loaded: it does not write either
+  await look('p3', 100);
+  await arm(1);
+  await edit('api', 'Orders service');
+  await page.clock.runFor(260);
+  await expect.poll(heldReads).toBe(1);
+  await edit('api', 'Orders backend');
+  await page.clock.runFor(260); // the second save waits for the first
+  await agent('agentbox2', 340);
+  await page.clock.runFor(1000);
+  await expect(page.locator('rect[data-id="agentbox2"]')).toHaveCount(1);
+  await letOneGo();
+  await page.clock.runFor(300);
+  await expect.poll(() => onDisk('a.fdraw')).toContain('agentbox2');
+  expect(await onDisk('a.fdraw')).not.toContain('Orders backend');
 });
 
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {
