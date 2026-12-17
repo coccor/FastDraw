@@ -659,7 +659,7 @@ export function App() {
   // before a reload, which can no longer reach its file. A connected diagram whose write is still waiting closes
   // without a question: the write goes on to its file after the tab is gone (save).
   // `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
-  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'failed' | 'served'; n: number } | null>(null);
+  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'failed' | 'served'; error?: string; n: number } | null>(null);
   const askClose = (id: string, anchor: HTMLElement) => {
     if (id === docId) stash();
     const d = docs.current.get(id);
@@ -673,7 +673,7 @@ export function App() {
       : lost ? 'served'
       : d.io.pending ? (d.src !== d.io.written ? 'unsaved' : null)
       : d.io.failed && d.src !== d.io.written ? 'failed' : null;
-    if (why) setClosing((c) => ({ id, anchor, why, n: (c?.n ?? 0) + 1 }));
+    if (why) setClosing((c) => ({ id, anchor, why, error: d.io.failed, n: (c?.n ?? 0) + 1 })); // the error as it was when asked
     else closeNow(id);
   };
   const closeNow = (id: string) => {
@@ -937,13 +937,16 @@ export function App() {
           const f = await s.file.getFile();
           if (s !== io.current) return;
           if (f.lastModified !== s.fileMod) {
-            s.fileMod = f.lastModified;
             const text = await f.text();
-            if (s !== io.current) return;
+            if (s !== io.current) return; // and the change stays unread (fileMod is not taken), for when it comes back
+            s.fileMod = f.lastModified;
             if (text !== srcRef.current && text !== s.written) {
               if (srcRef.current !== null) hist.current.past.push(srcRef.current);
               hist.current.future = [];
-              s.written = text; srcRef.current = text; setSrcState(text); setDraft(null); setEditing(null);
+              // the file's text wins: a write of this diagram still waiting would put the older text back over it,
+              // and that text is one undo away already
+              window.clearTimeout(saveTimers.current.get(s));
+              s.written = text; s.failed = undefined; srcRef.current = text; setSrcState(text); setDraft(null); setEditing(null);
               setStatus('updated from disk');
             }
           }
@@ -2025,7 +2028,7 @@ export function App() {
             text={closing.why === 'browser'
               ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, open it and download it from the menu first.'
               : closing.why === 'failed'
-                ? `Its latest changes could not be written to ${file} (${d.io.failed}), so closing deletes them. To keep them, open it and download it from the menu first.`
+                ? `Its latest changes could not be written to ${file} (${closing.error}), so closing deletes them. To keep them, open it and download it from the menu first.`
               : closing.why === 'served'
                 ? `This page can no longer reach \`fastdraw open\` for ${file}, so closing deletes this copy and any edits the file lacks. To keep a copy, open it and download it from the menu first.`
                 : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
