@@ -2211,10 +2211,14 @@ test('an edit never writes over a change made to its file outside the editor: th
   await expect(ask).toContainText('a.fdraw changed outside the editor, so its latest changes were not written to it');
   expect(await onDisk('a.fdraw')).toContain('agentbox3');
   expect(await onDisk('a.fdraw')).not.toContain('Buyer');
-  // the watcher's look loads the file while the box is open: the box keeps the reason it asked with
+  // the watcher's look loads the file while the box is open: the box keeps the reason it asked with, and its
+  // Download saves the diagram as it was when the ✕ was pressed, with the edit
   await page.clock.runFor(1000);
   await expect(page.locator('rect[data-id="agentbox3"]')).toHaveCount(1);
   await expect(ask).toContainText('a.fdraw changed outside the editor, so its latest changes were not written to it');
+  const [dl] = await Promise.all([page.waitForEvent('download'), ask.getByRole('button', { name: 'Download' }).click()]);
+  expect(dl.suggestedFilename()).toBe('a.fdraw');
+  expect(readFileSync((await dl.path())!, 'utf8')).toContain('"Buyer"');
   await ask.getByRole('button', { name: 'Cancel' }).click();
   // loaded, the file and the diagram agree again: its tab says saved when it comes back
   await page.getByRole('tab').last().click();
@@ -2257,16 +2261,29 @@ test('one diagram\'s saves run one at a time, and a change loaded while a save r
   await clearOfPanel(page);
   now += 3_600_000; await page.clock.pauseAt(now);
   // the next reads of a.fdraw by the page (`armed` of them) wait until the test lets each go, as a slow disk would
+  // and the writes to a.fdraw are counted
   await page.evaluate(() => {
-    const w = window as unknown as { armed: number; held: (() => void)[] };
-    const real = FileSystemFileHandle.prototype.getFile;
-    w.armed = 0; w.held = [];
+    const w = window as unknown as { armed: number; held: (() => void)[]; writes: number };
+    const real = FileSystemFileHandle.prototype.getFile, realWrite = FileSystemFileHandle.prototype.createWritable;
+    w.armed = 0; w.held = []; w.writes = 0;
     FileSystemFileHandle.prototype.getFile = function (this: FileSystemFileHandle) {
       if (!(w.armed > 0 && this.name === 'a.fdraw')) return real.call(this);
       w.armed--;
       return new Promise<File>((done) => w.held.push(() => done(real.call(this))));
     };
+    FileSystemFileHandle.prototype.createWritable = function (this: FileSystemFileHandle, ...a) {
+      if (this.name === 'a.fdraw') w.writes++;
+      return realWrite.apply(this, a);
+    };
   });
+  const writes = () => page.evaluate(() => (window as unknown as { writes: number }).writes);
+  const countFromNow = () => page.evaluate(() => { (window as unknown as { writes: number }).writes = 0; });
+  // one more edit, written: saves run in order, so every earlier save of a.fdraw has ended by then
+  const drain = async (text: string) => {
+    await edit('user', text);
+    await page.clock.runFor(300);
+    await expect.poll(() => settled('a.fdraw')).toContain(`"${text}"`);
+  };
   const arm = (n: number) => page.evaluate((k) => { (window as unknown as { armed: number }).armed = k; }, n);
   const heldReads = () => page.evaluate(() => (window as unknown as { held: unknown[] }).held.length);
   const letOneGo = () => page.evaluate(() => (window as unknown as { held: (() => void)[] }).held.shift()!());
@@ -2292,13 +2309,12 @@ test('one diagram\'s saves run one at a time, and a change loaded while a save r
   await agent('agentbox', 300);
   await page.clock.runFor(1000);
   await expect(page.locator('rect[data-id="agentbox"]')).toHaveCount(1);
+  await countFromNow();
   await letOneGo();
-  await page.clock.runFor(300);
-  await expect.poll(() => onDisk('a.fdraw')).toContain('agentbox');
-  expect(await onDisk('a.fdraw')).not.toContain('Orders store');
-  await page.keyboard.press('Control+z');
-  expect(await source(page)).toContain('"Orders store"');
-  await page.keyboard.press('Control+y');
+  await drain('Shopper 2');
+  expect(await writes()).toBe(1); // the drain's own
+  expect(await settled('a.fdraw')).toContain('agentbox');
+  expect(await settled('a.fdraw')).not.toContain('Orders store');
   // and a save queued behind a slow one when the change is loaded: it does not write either
   await look('p3', 100);
   await arm(1);
@@ -2310,10 +2326,12 @@ test('one diagram\'s saves run one at a time, and a change loaded while a save r
   await agent('agentbox2', 340);
   await page.clock.runFor(1000);
   await expect(page.locator('rect[data-id="agentbox2"]')).toHaveCount(1);
+  await countFromNow();
   await letOneGo();
-  await page.clock.runFor(300);
-  await expect.poll(() => onDisk('a.fdraw')).toContain('agentbox2');
-  expect(await onDisk('a.fdraw')).not.toContain('Orders backend');
+  await drain('Shopper 3');
+  expect(await writes()).toBe(1); // the drain's own: neither waiting save wrote
+  expect(await settled('a.fdraw')).toContain('agentbox2');
+  expect(await settled('a.fdraw')).not.toContain('Orders backend');
 });
 
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {

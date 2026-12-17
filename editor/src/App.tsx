@@ -694,7 +694,7 @@ export function App() {
   // before a reload, which can no longer reach its file. A connected diagram's waiting save is made first (flush),
   // so a write that fails or a file changed outside the editor is known before it is decided.
   // `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
-  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'failed' | 'outside' | 'served'; error?: string; n: number } | null>(null);
+  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'failed' | 'outside' | 'served'; error?: string; src: string; n: number } | null>(null);
   const askClose = async (id: string, anchor: HTMLElement) => {
     if (id === docId) stash();
     const first = docs.current.get(id);
@@ -713,7 +713,8 @@ export function App() {
       : lost ? 'served'
       : d.io.pending ? (d.src !== d.io.written ? 'unsaved' : null)
       : d.io.unsaved && d.src !== d.io.written ? (d.io.unsaved.outside ? 'outside' : 'failed') : null;
-    if (why) setClosing((c) => ({ id, anchor, why, error: d.io.unsaved?.message, n: (c?.n ?? 0) + 1 })); // the error as it was when asked
+    // the error and the text as they were when asked: the watcher may load the file over the text while the box is open
+    if (why) setClosing((c) => ({ id, anchor, why, error: d.io.unsaved?.message, src: d.src, n: (c?.n ?? 0) + 1 }));
     else closeLatest.current(id); // the tabs as they are now, after the wait
   };
   const closeLatest = useRef((_: string) => {});
@@ -2075,14 +2076,15 @@ export function App() {
         return (
           <CloseConfirm key={closing.n} anchor={closing.anchor} name={tabName(closing.id)}
             text={closing.why === 'browser'
-              ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, open it and download it from the menu first.'
+              ? 'It is kept only in this browser, so closing it deletes it. Download saves a copy of it first.'
               : closing.why === 'failed'
-                ? `Its latest changes could not be written to ${file} (${closing.error}), so closing deletes them. To keep them, open it and download it from the menu first.`
+                ? `Its latest changes could not be written to ${file} (${closing.error}), so closing deletes them. Download saves a copy of the diagram with them first.`
               : closing.why === 'outside'
-                ? `${file} changed outside the editor, so its latest changes were not written to it, and closing deletes them. Opening it loads the file, with them one undo away: to keep them, open it, press Undo, and download it from the menu.`
+                ? `${file} changed outside the editor, so its latest changes were not written to it, and closing deletes them. Download saves a copy of the diagram with them first.`
               : closing.why === 'served'
-                ? `This page can no longer reach \`fastdraw open\` for ${file}, so closing deletes this copy and any edits the file lacks. To keep a copy, open it and download it from the menu first.`
-                : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
+                ? `This page can no longer reach \`fastdraw open\` for ${file}, so closing deletes this copy and any edits the file lacks. Download saves a copy first.`
+                : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. Download saves a copy of the diagram with them first, or open it and press Reconnect.`}
+            onDownload={() => files.download(tabName(closing.id).replace(/\.fdraw$/, '').replace(/\s+/g, '-') + '.fdraw', closing.src)}
             onClose={() => closeNow(closing.id)} onCancel={(back) => { setClosing(null); if (back) closing.anchor.focus(); }} />
         );
       })()}
@@ -2119,7 +2121,8 @@ export function App() {
 // focus back to the ✕ (`back`); a click elsewhere leaves it where the click put it. A resize or a scroll of the tabs
 // cancels it, as the box would no longer sit over its tab. While it is open no key is the canvas's (the window's key
 // handler skips them), wherever the focus is.
-function CloseConfirm({ anchor, name, text, onClose, onCancel }: { anchor: HTMLElement; name: string; text: string; onClose: () => void; onCancel: (back: boolean) => void }) {
+// Download saves the diagram's text as it was when the ✕ was pressed (the menu's Download saves the one on screen).
+function CloseConfirm({ anchor, name, text, onDownload, onClose, onCancel }: { anchor: HTMLElement; name: string; text: string; onDownload: () => void; onClose: () => void; onCancel: (back: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   useEscape(() => onCancel(true));
@@ -2145,6 +2148,7 @@ function CloseConfirm({ anchor, name, text, onClose, onCancel }: { anchor: HTMLE
       <p id="closeask-text">Close <b>{name}</b>? {text}</p>
       <div className="closeaskbtns">
         <button className="cancel" onClick={() => onCancel(true)}>Cancel</button>
+        <button onClick={onDownload}>Download</button>
         <button className="primary" onClick={onClose}>Close</button>
       </div>
     </div>,
