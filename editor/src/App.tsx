@@ -643,18 +643,19 @@ export function App() {
 
   // The ✕ on a tab. Closing deletes the browser's copy, so a diagram whose only copy that is asks first, in a box above
   // the ✕ (`anchor`; the browser's own confirm opens at the top of the page, far from the tabs at the bottom): one
-  // kept only in this browser, and one saved to a file but waiting to reconnect to it, with edits the file lacks
-  // (Reconnect writes them). `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
+  // kept only in this browser; one saved to a file but waiting to reconnect to it, with edits the file lacks
+  // (Reconnect writes them); and one lent by `fastdraw open` before a reload, which can no longer reach its file.
+  // `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
   const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'served'; n: number } | null>(null);
   const askClose = (id: string, anchor: HTMLElement) => {
     if (id === docId) stash();
     const d = docs.current.get(id);
     if (!d) return;
-    // a handle lent by `fastdraw open` comes back from the browser's storage without its methods: it cannot
-    // reconnect, so edits its file lacks are only in the browser, and Reconnect cannot write them
+    // a handle lent by `fastdraw open` comes back from the browser's storage without its methods: it cannot reconnect,
+    // and whether its last write reached the file is not known (`written` is set before a write), so it always asks
     const lost = !!d.io.pending && typeof d.io.pending.file.getFile !== 'function';
     const why = !d.io.file && !d.io.pending ? (d.src !== BLANK ? 'browser' : null)
-      : d.io.pending && d.src !== d.io.written ? (lost ? 'served' : 'unsaved') : null;
+      : lost ? 'served' : d.io.pending && d.src !== d.io.written ? 'unsaved' : null;
     if (why) setClosing((c) => ({ id, anchor, why, n: (c?.n ?? 0) + 1 }));
     else closeNow(id);
   };
@@ -1999,9 +2000,9 @@ export function App() {
         return (
           <CloseConfirm key={closing.n} anchor={closing.anchor} name={tabName(closing.id)}
             text={closing.why === 'browser'
-              ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, download it from the menu first.'
+              ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, open it and download it from the menu first.'
               : closing.why === 'served'
-                ? `Its latest changes are not in ${file} yet, and this page can no longer reach \`fastdraw open\` to write them, so closing deletes them. To keep a copy, download it from the menu first.`
+                ? `This page can no longer reach \`fastdraw open\` for ${file}, so closing deletes this copy and any edits the file lacks. To keep a copy, open it and download it from the menu first.`
                 : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
             onClose={() => closeNow(closing.id)} onCancel={(back) => { setClosing(null); if (back) closing.anchor.focus(); }} />
         );

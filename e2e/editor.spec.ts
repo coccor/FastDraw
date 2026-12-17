@@ -2194,7 +2194,7 @@ test('`fastdraw open` lends the diagram: it opens with its look and icons, edits
   } finally { await s.close(); }
 });
 
-test('a diagram from `fastdraw open` closes without a question after a reload when its file has every edit', async ({ page, baseURL }) => {
+test('a diagram from `fastdraw open` asks before it closes after a reload, as its file can no longer be reached', async ({ page, baseURL }) => {
   const dir = mkdtempSync(join(tmpdir(), 'fdopen-'));
   cpSync(resolve(import.meta.dirname, '../examples/look-test'), dir, { recursive: true });
   const s = await serveDiagrams(dir, { editor: baseURL!, open: 'team-icons.fdraw' });
@@ -2208,9 +2208,13 @@ test('a diagram from `fastdraw open` closes without a question after a reload wh
     await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
     await page.reload();
     await page.waitForSelector('svg.canvas');
-    // its lent file cannot be reached after a reload, but it has every edit: nothing to lose, so no question
+    // its lent file cannot be reached after a reload, and whether it has every edit is not known: it asks, without
+    // the Reconnect advice, which cannot work for it
     await page.getByRole('button', { name: 'Close team-icons.fdraw' }).click();
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    const ask = page.getByRole('alertdialog', { name: 'Close team-icons.fdraw' });
+    await expect(ask).toContainText('can no longer reach `fastdraw open` for team-icons.fdraw');
+    await expect(ask).not.toContainText('Reconnect');
+    await ask.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(1);
   } finally { await s.close(); }
 });
