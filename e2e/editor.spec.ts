@@ -1928,20 +1928,34 @@ test('each tab keeps its own diagram and history; closing one asks first and sta
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['pasted diagram', 'second']);
 
-  let asked = '';
-  page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
-  await page.getByRole('button', { name: 'Close second' }).click();
-  expect(asked).toContain('kept only in this browser');
+  // closing a diagram kept only in this browser asks first, in a box just above the tab's close button
+  const closeX = page.getByRole('button', { name: 'Close second' });
+  const ask = page.getByRole('alertdialog', { name: 'Close second' });
+  await closeX.click();
+  await expect(ask).toContainText('kept only in this browser');
+  const [x, box] = [(await closeX.boundingBox())!, (await ask.boundingBox())!];
+  expect(box.y + box.height).toBeLessThanOrEqual(x.y);
+  expect(x.y - (box.y + box.height)).toBeLessThan(20);
+  expect(box.x).toBeLessThan(x.x + x.width);
+  expect(box.x + box.width).toBeGreaterThan(x.x);
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused(); // Enter does not delete it by accident
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(closeX).toBeFocused();
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Close second' }).click();
+  await closeX.click();
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  await closeX.click();
+  await ask.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['pasted diagram']);
   await expect.poll(() => kept(page)).toEqual({ tabs: ['pasted diagram'], active: 'pasted diagram' });
   await page.reload();
   await page.waitForSelector('svg.canvas');
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['pasted diagram']);
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Close pasted diagram' }).click();
+  await page.getByRole('alertdialog', { name: 'Close pasted diagram' }).getByRole('button', { name: 'Close', exact: true }).click();
   await page.waitForSelector('.welcome');
   await expect.poll(() => kept(page)).toEqual({ tabs: [], active: null });
   await page.reload();

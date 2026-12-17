@@ -637,12 +637,16 @@ export function App() {
     show(d);
   };
 
-  const closeTab = (id: string) => {
+  // A diagram kept only in this browser is asked about first, in a box above its close button (`anchor`): the
+  // browser's own confirm opens at the top of the page, far from the tabs at the bottom.
+  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const closeTab = (id: string, anchor?: HTMLElement) => {
     if (id === docId) stash();
     const d = docs.current.get(id);
     if (!d) return;
     const onlyHere = !d.io.file && !d.io.pending && d.src !== BLANK;
-    if (onlyHere && !window.confirm(`Close “${d.name}”? It is kept only in this browser, so closing it deletes it. To keep a copy, download it from the menu first.`)) return;
+    if (onlyHere && anchor) { setClosing({ id, anchor }); return; }
+    setClosing(null);
     docs.current.delete(id);
     ws.removeDoc(id);
     const i = tabs.indexOf(id), rest = tabs.filter((t) => t !== id);
@@ -1967,13 +1971,17 @@ export function App() {
                       {io.current.pending && <button className="reconnect" title={`Let the editor write to ${io.current.pending.file.name} again`} onClick={() => reconnect(true)}>Reconnect</button>}
                     </span>
                   : <span className="savestate" aria-hidden="true"><span className="dot off" /></span>}
-                <button className="tabx" aria-label={`Close ${tabName(id)}`} title="Close" onClick={() => closeTab(id)}><X size={13} /></button>
+                <button className="tabx" aria-label={`Close ${tabName(id)}`} title="Close" onClick={(e) => closeTab(id, e.currentTarget)}><X size={13} /></button>
               </div>
             );
           })}
           <button className="tabnew" aria-label="New diagram in a new tab" title="New diagram" onClick={() => newDiagram()}><Plus size={15} /></button>
         </div>
       </div>
+      {closing && docs.current.has(closing.id) && (
+        <CloseConfirm anchor={closing.anchor} name={docs.current.get(closing.id)!.name}
+          onClose={() => closeTab(closing.id)} onCancel={(back) => { setClosing(null); if (back) closing.anchor.focus(); }} />
+      )}
 
       {ctx && (
         <div className="island dropdown ctx" style={{ left: ctx.x, top: ctx.y }} role="menu" onPointerDown={(e) => e.stopPropagation()}>
@@ -2003,6 +2011,39 @@ export function App() {
 }
 
 // Pasted text is FastDraw text, or a Mermaid diagram (bare, or in a ```mermaid block), which is laid out first.
+// Asks before a diagram kept only in this browser is closed, in a box just above the tab's close button. Escape, Cancel
+// or a click anywhere else keeps the diagram; Cancel has the focus, so Enter does not delete it by accident. Escape and
+// Cancel hand the focus back to the close button (`back`); a click elsewhere leaves it where the click put it.
+function CloseConfirm({ anchor, name, onClose, onCancel }: { anchor: HTMLElement; name: string; onClose: () => void; onCancel: (back: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
+  useEscape(() => onCancel(true));
+  useLayoutEffect(() => {
+    const a = anchor.getBoundingClientRect(), w = box.current!.offsetWidth;
+    setPos({ left: Math.min(Math.max(8, a.left + a.width / 2 - w / 2), innerWidth - w - 8), bottom: innerHeight - a.top + 10 });
+  }, [anchor]);
+  const placed = pos != null; // it is hidden until placed, and a hidden button takes no focus
+  useEffect(() => { if (placed) box.current?.querySelector<HTMLButtonElement>('button.cancel')?.focus(); }, [placed]);
+  const cancel = useRef(onCancel);
+  cancel.current = onCancel;
+  useEffect(() => {
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) cancel.current(false); };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [anchor]);
+  return createPortal(
+    <div ref={box} className="island closeask" role="alertdialog" aria-label={`Close ${name}`} aria-describedby="closeask-text"
+      style={pos ?? { visibility: 'hidden' }} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <p id="closeask-text">Close <b>{name}</b>? It is kept only in this browser, so closing it deletes it. To keep a copy, download it from the menu first.</p>
+      <div className="closeaskbtns">
+        <button className="cancel" onClick={() => onCancel(true)}>Cancel</button>
+        <button className="primary" onClick={onClose}>Close</button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function PasteDialog({ onClose, onLoad }: { onClose: () => void; onLoad: (text: string, what: string) => void }) {
   const [v, setV] = useState('');
   const [err, setErr] = useState('');
