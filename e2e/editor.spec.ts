@@ -2194,6 +2194,27 @@ test('`fastdraw open` lends the diagram: it opens with its look and icons, edits
   } finally { await s.close(); }
 });
 
+test('a diagram from `fastdraw open` closes without a question after a reload when its file has every edit', async ({ page, baseURL }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fdopen-'));
+  cpSync(resolve(import.meta.dirname, '../examples/look-test'), dir, { recursive: true });
+  const s = await serveDiagrams(dir, { editor: baseURL!, open: 'team-icons.fdraw' });
+  try {
+    await page.goto(s.url);
+    await page.waitForSelector('svg.canvas');
+    const k = await zoom(page);
+    await drag(page, await corner(page, 'vm'), 40 * k, 0);
+    await saved(page);
+    await page.getByRole('button', { name: 'New diagram in a new tab' }).click();
+    await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+    await page.reload();
+    await page.waitForSelector('svg.canvas');
+    // its lent file cannot be reached after a reload, but it has every edit: nothing to lose, so no question
+    await page.getByRole('button', { name: 'Close team-icons.fdraw' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(1);
+  } finally { await s.close(); }
+});
+
 test('`fastdraw open --editor local`: the local editor opens the diagram from this computer alone, saves edits, and leads to fastdraw.dev', async ({ page }) => {
   const build = resolve(import.meta.dirname, '../dist-local');
   test.skip(!existsSync(join(build, 'edit', 'index.html')), 'run npm run build:local first (CI does)');

@@ -572,7 +572,10 @@ export function App() {
         io.current.written = text;
         io.current.fileMod = await files.writeHandle(io.current.file!, text);
         setStatus('saved');
-        persist(); // the browser's copy keeps what the file now has, or after a reload this diagram would seem to have edits the file lacks
+        // the browser's copy keeps what the file now has, or after a reload this diagram would seem to have edits the
+        // file lacks; quietly, as the file is saved and the status should say so
+        const d = live.current;
+        if (d) { docs.current.set(d.id, { ...d }); ws.putDoc(toStored(d)).catch(() => {}); }
       } catch (e) { setStatus('could not save: ' + (e as Error).message); }
     }, 250);
   }, []);
@@ -642,15 +645,16 @@ export function App() {
   // the ✕ (`anchor`; the browser's own confirm opens at the top of the page, far from the tabs at the bottom): one
   // kept only in this browser, and one saved to a file but waiting to reconnect to it, with edits the file lacks
   // (Reconnect writes them). `n` counts the asks, so pressing the ✕ again opens the box afresh, Cancel focused.
-  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved'; n: number } | null>(null);
+  const [closing, setClosing] = useState<{ id: string; anchor: HTMLElement; why: 'browser' | 'unsaved' | 'served'; n: number } | null>(null);
   const askClose = (id: string, anchor: HTMLElement) => {
     if (id === docId) stash();
     const d = docs.current.get(id);
     if (!d) return;
     // a handle lent by `fastdraw open` comes back from the browser's storage without its methods: it cannot
-    // reconnect, so its diagram is the browser's only copy
+    // reconnect, so edits its file lacks are only in the browser, and Reconnect cannot write them
     const lost = !!d.io.pending && typeof d.io.pending.file.getFile !== 'function';
-    const why = (!d.io.file && !d.io.pending) || lost ? (d.src !== BLANK ? 'browser' : null) : d.io.pending && d.src !== d.io.written ? 'unsaved' : null;
+    const why = !d.io.file && !d.io.pending ? (d.src !== BLANK ? 'browser' : null)
+      : d.io.pending && d.src !== d.io.written ? (lost ? 'served' : 'unsaved') : null;
     if (why) setClosing((c) => ({ id, anchor, why, n: (c?.n ?? 0) + 1 }));
     else closeNow(id);
   };
@@ -1996,7 +2000,9 @@ export function App() {
           <CloseConfirm key={closing.n} anchor={closing.anchor} name={tabName(closing.id)}
             text={closing.why === 'browser'
               ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, download it from the menu first.'
-              : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
+              : closing.why === 'served'
+                ? `Its latest changes are not in ${file} yet, and this page can no longer reach \`fastdraw open\` to write them, so closing deletes them. To keep a copy, download it from the menu first.`
+                : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
             onClose={() => closeNow(closing.id)} onCancel={(back) => { setClosing(null); if (back) closing.anchor.focus(); }} />
         );
       })()}
