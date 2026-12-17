@@ -1965,6 +1965,9 @@ test('each tab keeps its own diagram and history; closing one asks first and sta
   await closeX.click();
   await page.setViewportSize({ width: 1100, height: 700 });
   await expect(ask).toHaveCount(0);
+  await closeX.click();
+  await page.locator('.tabs').dispatchEvent('scroll');
+  await expect(ask).toHaveCount(0);
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
   await closeX.click();
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
@@ -2003,6 +2006,28 @@ test('closing a diagram that waits to reconnect to its file asks first when it h
   await closeX.click();
   await page.waitForSelector('.welcome');
   expect(await diskText(page, SEQ)).toBe(repoText(SEQ));
+});
+
+test('a saved diagram from a folder closes without a question after a reload, though another tab was on screen', async ({ page }) => {
+  await openFolder(page, { 'a.fdraw': SMALL, 'b.fdraw': 'canvas 600x400\nx: node "Second" at 80,80\n' });
+  await clearOfPanel(page);
+  await doubleClick(page, await corner(page, 'api'));
+  await page.keyboard.type('Orders service');
+  await page.keyboard.press('Enter');
+  await saved(page);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Open folder' }).click();
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Diagram' }).selectOption('b.fdraw');
+  await expect(page.locator('rect[data-id="x"]')).toHaveCount(1);
+  await saved(page);
+  await page.reload();
+  await page.waitForSelector('svg.canvas');
+  // a.fdraw waits to reconnect, but the file has all its edits: nothing to lose, so no question
+  await page.getByRole('button', { name: 'Close a.fdraw' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['b.fdraw']);
+  expect(await diskText(page, 'a.fdraw')).toContain('"Orders service"');
 });
 
 test('after a reload a diagram from a folder reconnects to its file and keeps saving there', async ({ page }) => {

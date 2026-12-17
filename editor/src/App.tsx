@@ -572,6 +572,7 @@ export function App() {
         io.current.written = text;
         io.current.fileMod = await files.writeHandle(io.current.file!, text);
         setStatus('saved');
+        persist(); // the browser's copy keeps what the file now has, or after a reload this diagram would seem to have edits the file lacks
       } catch (e) { setStatus('could not save: ' + (e as Error).message); }
     }, 250);
   }, []);
@@ -646,7 +647,10 @@ export function App() {
     if (id === docId) stash();
     const d = docs.current.get(id);
     if (!d) return;
-    const why = !d.io.file && !d.io.pending ? (d.src !== BLANK ? 'browser' : null) : d.io.pending && d.src !== d.io.written ? 'unsaved' : null;
+    // a handle lent by `fastdraw open` comes back from the browser's storage without its methods: it cannot
+    // reconnect, so its diagram is the browser's only copy
+    const lost = !!d.io.pending && typeof d.io.pending.file.getFile !== 'function';
+    const why = (!d.io.file && !d.io.pending) || lost ? (d.src !== BLANK ? 'browser' : null) : d.io.pending && d.src !== d.io.written ? 'unsaved' : null;
     if (why) setClosing((c) => ({ id, anchor, why, n: (c?.n ?? 0) + 1 }));
     else closeNow(id);
   };
@@ -1992,7 +1996,7 @@ export function App() {
           <CloseConfirm key={closing.n} anchor={closing.anchor} name={tabName(closing.id)}
             text={closing.why === 'browser'
               ? 'It is kept only in this browser, so closing it deletes it. To keep a copy, download it from the menu first.'
-              : `Its changes since the page was reloaded are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
+              : `Its latest changes are not in ${file} yet: the editor is not connected to the file, and closing deletes them. To keep them, open the diagram and press Reconnect first.`}
             onClose={() => closeNow(closing.id)} onCancel={(back) => { setClosing(null); if (back) closing.anchor.focus(); }} />
         );
       })()}
