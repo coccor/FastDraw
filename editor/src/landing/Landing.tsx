@@ -229,7 +229,7 @@ export function Landing() {
       <main>
         <section className="hero">
           <span className="kicker">Open source · for Claude Code, Codex, OpenCode and Copilot</span>
-          <h1>Diagrams your agent writes <br /><em>as text.</em></h1>
+          <h1>Create diagrams <br /><em>with AI</em></h1>
           <div className="start">
             <Command text="npx skills add coccor/fastdraw" />
             <a className="btn focal big" href="edit/">Open the editor</a>

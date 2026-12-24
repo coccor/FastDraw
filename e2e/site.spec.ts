@@ -11,7 +11,7 @@ test('the landing page says what FastDraw is and sets up an agent', async ({ pag
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Diagrams your agent writes as text.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create diagrams with AI');
   // the one command sits beside the headline
   await expect(page.locator('.hero .command code')).toHaveText('npx skills add coccor/fastdraw');
   // the setup tabs switch the command
