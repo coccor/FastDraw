@@ -1463,7 +1463,7 @@ fn draw_icon_only(look: &Look, p: &Props, x: f64, y: f64, size: f64) -> String {
         let (tint, front) = icon_layers(
             name,
             style,
-            weight_for((px > 0.0).then(|| (px * ICON_BOX) / size)),
+            weight_for((px > 0.0).then_some((px * ICON_BOX) / size)),
         );
         let under = match style {
             IconStyle::Duotone => Some(own_fill.clone().unwrap_or_else(|| ink.clone())),
