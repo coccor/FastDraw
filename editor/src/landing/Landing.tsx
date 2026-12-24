@@ -8,6 +8,7 @@ import { TEMPLATES } from '../templates.ts';
 import { ThemeToggle } from '../ThemeToggle.tsx';
 import { useTheme, type Theme } from '../theme.ts';
 import { inTheme } from './inTheme.ts';
+import { ownIds } from './ownIds.ts';
 import { Workbench, type Doc } from './Workbench.tsx';
 import checkout from './checkout.fdraw?raw';
 
@@ -36,10 +37,10 @@ function Command({ text }: { text: string }) {
   return <div className={text.startsWith('/') ? 'command slash' : 'command'}><code>{text}</code><CopyButton text={text} /></div>;
 }
 
-// a drawing of a diagram text, for thumbnails
-function draw(text: string, theme: Theme) {
+// a drawing of a diagram text, for thumbnails; key is different for every drawing on the page
+function draw(text: string, theme: Theme, key: string) {
   const sc = buildScene(inTheme(text, theme), null);
-  return { body: renderBody(sc), box: `${sc.x} ${sc.y} ${sc.w} ${sc.h}`, ratio: sc.w / sc.h };
+  return { body: ownIds(renderBody(sc), key), box: `${sc.x} ${sc.y} ${sc.w} ${sc.h}`, ratio: sc.w / sc.h };
 }
 
 type Agent = { id: string; name: string; body: React.ReactNode };
@@ -106,7 +107,7 @@ function Setup() {
 
 // '' is the built-in look, which needs no line in the file
 const LOOKS: { id: string; name: string; about: string }[] = [
-  { id: '', name: 'Built-in', about: 'White boxes with a thin outline, one orange accent and a serif title, from diagram-design. Used when the file names no look.' },
+  { id: '', name: 'Built-in', about: 'Boxes with a thin outline, one orange accent and a serif title, from diagram-design. Used when the file names no look.' },
   { id: 'whiteboard', name: 'Whiteboard', about: 'Sticky-note colours, rounded boxes and curved lines.' },
   { id: 'sketch', name: 'Sketch', about: 'Outlines and lettering drawn by hand, for early ideas.' },
   { id: 'shade', name: 'Shade', about: 'Hairline boxes that cast a hatched shadow.' },
@@ -116,7 +117,7 @@ const LOOKS: { id: string; name: string; about: string }[] = [
 // Under the editor: one pill per look, each with the diagram drawn small in it. Choosing one writes the look line.
 function LookPills({ doc, pick }: { doc: Doc; pick: (id: string) => void }) {
   const theme = useTheme();
-  const thumbs = useMemo(() => LOOKS.map((l) => draw((l.id ? `look ${l.id}\n` : '') + doc.body, theme)), [doc.body, theme]);
+  const thumbs = useMemo(() => LOOKS.map((l) => draw((l.id ? `look ${l.id}\n` : '') + doc.body, theme, `look-${l.name}`)), [doc.body, theme]);
   const on = LOOKS.find((l) => l.id === doc.look) ?? LOOKS[0];
   return (
     <div id="looks" className="looks">
@@ -144,10 +145,10 @@ const WALL = [
 function Wall({ pick }: { pick: (kind: string) => void }) {
   const theme = useTheme();
   const rows = useMemo(() => WALL.map((row) => row.map((k) => TEMPLATES.find((t) => t.kind === k)).filter((t) => !!t)
-    .map((t) => ({ t, ...draw(t.text, theme) }))), [theme]);
+    .map((t) => ({ t, ...draw(t.text, theme, `wall-${t.kind}`) }))), [theme]);
   return (
     <div className="wall">
-      <div className="wallrows" role="img" aria-label="Twelve example diagrams, among them a database schema, a Sankey diagram and a deployment diagram">
+      <div className="wallrows" role="img" aria-label="Example diagrams, among them a database schema, a Sankey diagram and a deployment diagram">
         {rows.map((row, i) => (
           <div key={i} className="wallrow">
             {row.map(({ t, body, box, ratio }) => (
@@ -169,7 +170,7 @@ const SHOWN = ['architecture', 'flowchart', 'sequence', 'er', 'kanban', 'journey
 function Kinds({ current, pick }: { current: string | null; pick: (kind: string) => void }) {
   const theme = useTheme();
   const shown = useMemo(() => SHOWN.map((k) => TEMPLATES.find((t) => t.kind === k)).filter((t) => !!t)
-    .map((t) => ({ t, ...draw(t.text, theme) })), [theme]);
+    .map((t) => ({ t, ...draw(t.text, theme, `kind-${t.kind}`) })), [theme]);
   return (
     <section id="kinds" className="band grey" aria-labelledby="kinds-title">
       <div className="wrap">
@@ -202,7 +203,7 @@ function Kinds({ current, pick }: { current: string | null; pick: (kind: string)
 // the checker's report on a broken copy of the diagram, then on the fixed one
 function Checker() {
   const theme = useTheme();
-  const art = useMemo(() => draw(checkout, theme), [theme]);
+  const art = useMemo(() => draw(checkout, theme, 'check'), [theme]);
   return (
     <section className="band grey" aria-labelledby="check-title">
       <div className="wrap">
@@ -214,7 +215,8 @@ function Checker() {
         <div className="check">
           <div className="term" aria-label="A terminal session">
             <div><b>$</b> fastdraw check docs/checkout.fdraw</div>
-            <div className="bad">line 9: "Cache" overlaps "Catalog" (line 8)</div>
+            {/* what the checker prints with Cache at 640,300; test/landing.test.ts holds this line to it */}
+            <div className="bad">{'checkout.fdraw:9  warn   cache overlaps cat by 20pt; move one of them'}</div>
             <div className="dim"># the agent moves Cache back into the Data zone</div>
             <div><b>$</b> fastdraw check docs/checkout.fdraw</div>
             <div className="ok">ok: no problems found</div>
@@ -232,6 +234,9 @@ export function Landing() {
   const [doc, setDoc] = useState<Doc>(START);
   // the looks are redrawn when a drag ends, not on every pixel of it
   const [settled, setSettled] = useState<Doc>(START);
+  // diagrams the visitor changed and then left for another example, the last one left at the end
+  const [left, setLeft] = useState<Doc[]>([]);
+  const edited = doc.body !== doc.orig;
   const set = (d: Doc) => { setDoc(d); };
   const settle = (d: Doc) => { setDoc(d); setSettled(d); };
   const toTop = () => document.getElementById('try')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -239,8 +244,15 @@ export function Landing() {
   const pickKind = (kind: string) => {
     const t = TEMPLATES.find((x) => x.kind === kind)!;
     const body = t.text.replace(/^\n+/, '');
+    if (edited) setLeft([...left, doc]);
     settle({ name: `${kind}.fdraw`, kind, look: '', body, orig: body });
     toTop();
+  };
+
+  // the changed diagram this one replaces goes to the front, so pressing again goes round all of them
+  const goBack = () => {
+    setLeft([...(edited ? [doc] : []), ...left.slice(0, -1)]);
+    settle(left[left.length - 1]!);
   };
 
   return (
@@ -265,6 +277,7 @@ export function Landing() {
             edit the same file on a canvas in your browser.
           </p>
           <div className="start"><Command text="npx skills add coccor/fastdraw" /></div>
+          <p className="small muted">Adds the FastDraw skill to the current repository. With <code>-g</code> it works in all of them. <a href="#setup">Other ways to set up</a></p>
         </section>
 
         <Wall pick={pickKind} />
@@ -283,7 +296,7 @@ export function Landing() {
         </section>
 
         <div className="stage">
-          <Workbench doc={doc} setDoc={set} onSettle={settle} />
+          <Workbench doc={doc} setDoc={set} onSettle={settle} back={left.length ? { name: left[left.length - 1]!.name, go: goBack } : null} />
           <LookPills doc={settled} pick={pickLook} />
         </div>
       </main>

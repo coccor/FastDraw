@@ -7,6 +7,7 @@ import { patchSource, setAt, appendStatements, freshId } from '../../../src/edit
 import { color } from '../../../src/look.ts';
 import { useTheme } from '../theme.ts';
 import { inTheme } from './inTheme.ts';
+import { ownIds } from './ownIds.ts';
 
 export type Doc = { name: string; kind: string | null; look: string; body: string; orig: string };
 export const docText = (d: Doc) => (d.look ? `look ${d.look}\n` : '') + d.body;
@@ -45,7 +46,8 @@ function sourceLines(doc: Doc): Line[] {
   return out;
 }
 
-export function Workbench({ doc, setDoc, onSettle }: { doc: Doc; setDoc: (d: Doc) => void; onSettle: (d: Doc) => void }) {
+// back: a diagram the visitor changed before opening this one, to return to
+export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (d: Doc) => void; onSettle: (d: Doc) => void; back: { name: string; go: () => void } | null }) {
   const theme = useTheme();
   const svgRef = useRef<SVGSVGElement>(null), srcRef = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -59,7 +61,7 @@ export function Workbench({ doc, setDoc, onSettle }: { doc: Doc; setDoc: (d: Doc
   const front = useMemo(() => sc.shapes.filter((s) => !s.back && s.shape !== 'legend' && s.id), [sc]);
   const picked = front.find((s) => s.id === sel);
   const box = frozen ?? `${sc.x} ${sc.y} ${sc.w} ${sc.h}`;
-  const body = renderBody(sc) + (picked ? `<rect class="wb-sel" x="${picked.x - 5}" y="${picked.y - 5}" width="${picked.w + 10}" height="${picked.h + 10}" rx="3"/>` : '');
+  const body = ownIds(renderBody(sc), 'try') + (picked ? `<rect class="wb-sel" x="${picked.x - 5}" y="${picked.y - 5}" width="${picked.w + 10}" height="${picked.h + 10}" rx="3"/>` : '');
   const lines = useMemo(() => sourceLines(doc), [doc]);
   const changed = lines.filter((l) => l.changed);
 
@@ -151,6 +153,7 @@ export function Workbench({ doc, setDoc, onSettle }: { doc: Doc; setDoc: (d: Doc
         <button onClick={addBox}>Add a box</button>
         <button onClick={moveOne}>Move a box</button>
         <button onClick={reset} disabled={!dirty}>Reset</button>
+        {back && <button onClick={() => { setSel(null); back.go(); }}>Back to your {back.name}</button>}
         <a className="wb-open" href="edit/?from=site" onClick={openFull}>Open in the full editor</a>
       </div>
       <div className="wb-split">

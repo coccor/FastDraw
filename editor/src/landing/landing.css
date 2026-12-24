@@ -66,6 +66,7 @@ h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: -.01em;
 .hero .lede { margin: 24px auto 0; }
 .start { display: flex; justify-content: center; width: 100%; margin-top: 24px; }
 .start .command { margin: 0; min-width: 0; }
+.start + p { margin-top: 12px; }
 
 /* the wall: two rows of examples across the whole window, cut by both edges */
 .wall { margin-inline: calc(50% - 50vw); padding-bottom: 104px; text-align: center; }
@@ -160,7 +161,7 @@ h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: -.01em;
 .check { margin-top: 44px; background: var(--code-bg); border-radius: 24px; padding: 36px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 36px; align-items: center; }
 .term { font: 13.5px/1.9 var(--mono); color: #c9cbd6; overflow-x: auto; white-space: nowrap; }
 .term b { color: #ff8a80; font-weight: 400; }
-.term .bad { color: #fca5a5; }
+.term .bad { color: #fca5a5; white-space: pre-wrap; }
 .term .ok { color: #86efac; }
 .term .dim { color: #6b6f80; }
 .check .pane { background: var(--canvas); border-radius: 14px; padding: 18px; }
@@ -215,6 +216,8 @@ footer .muted { color: var(--soft); }
   .close { padding: 72px 0; }
   footer { padding: 28px 16px 36px; }
 }
+
+@media (max-width: 374px) { .hero .command code { font-size: 11.5px; } }
 
 /* dark: the Night look's page; diagrams that name no look are drawn in Night */
 html[data-theme="dark"] {

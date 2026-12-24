@@ -94,6 +94,37 @@ test('the wall of examples fills a wide window, and clicking one opens it in the
   await expect(page.locator('.wb-canvas svg')).toBeInViewport();
 });
 
+test('a diagram changed in the small editor can be gone back to after another example is opened', async ({ page }) => {
+  await page.goto('/');
+  const file = page.locator('.wb-file'), status = page.locator('.wb-status');
+  const back = page.getByRole('button', { name: 'Back to your' });
+  // nothing changed: nothing to go back to
+  await page.getByTitle('Sankey diagram').click();
+  await expect(file).toHaveText('sankey.fdraw');
+  await expect(back).toHaveCount(0);
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await expect(status).toContainText('changed');
+  const mine = await page.locator('.wb-src').innerText();
+  await page.getByTitle('Database schema diagram').first().click();
+  await expect(file).toHaveText('db-schema.fdraw');
+  // both changed: going back twice returns to the second
+  await page.getByRole('button', { name: 'Add a box' }).click();
+  await page.getByRole('button', { name: 'Back to your swimlane.fdraw' }).click();
+  await expect(file).toHaveText('swimlane.fdraw');
+  expect(await page.locator('.wb-src').innerText()).toBe(mine);
+  await page.getByRole('button', { name: 'Back to your db-schema.fdraw' }).click();
+  await expect(page.locator('.wb-ln').last()).toContainText('New box');
+});
+
+test('every drawing on the page has pattern names of its own', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.walltile svg')).toHaveCount(12);
+  const ids = await page.locator('svg pattern').evaluateAll((all) => all.map((p) => p.id));
+  expect(ids.length).toBeGreaterThan(12);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
 test('the page does not scroll sideways on a phone, and the small editor still works there', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
@@ -105,6 +136,9 @@ test('the page does not scroll sideways on a phone, and the small editor still w
   expect(await page.locator('.hero .command code').evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Move a box' }).click();
   await expect(page.locator('.wb-status')).toHaveText('Line 10 changed. The other 15 lines are as they were.');
+  // a narrower phone still shows the whole command
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.locator('.hero .command code').evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('the guide is served for agents: llms.txt points to the skill, and the look guide is served', async ({ request }) => {
