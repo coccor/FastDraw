@@ -1,5 +1,5 @@
-// fastdraw.dev: says what FastDraw is, puts a small editor under it to try with the looks as pills beneath,
-// then the example diagrams, how to set an agent up, and the checker. The full editor lives at /edit/.
+// fastdraw.dev: says what FastDraw is over a wall of example diagrams, then a recorded session, a small editor to
+// try with the looks as pills beneath, the example diagrams, how to set an agent up, and the checker. The full editor lives at /edit/.
 import React, { useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { buildScene } from '../../../src/scene.ts';
@@ -8,6 +8,7 @@ import { TEMPLATES } from '../templates.ts';
 import { ThemeToggle } from '../ThemeToggle.tsx';
 import { useTheme, type Theme } from '../theme.ts';
 import { inTheme } from './inTheme.ts';
+import { ownIds } from './ownIds.ts';
 import { Workbench, type Doc } from './Workbench.tsx';
 import checkout from './checkout.fdraw?raw';
 
@@ -36,10 +37,10 @@ function Command({ text }: { text: string }) {
   return <div className={text.startsWith('/') ? 'command slash' : 'command'}><code>{text}</code><CopyButton text={text} /></div>;
 }
 
-// a drawing of a diagram text, for thumbnails
-function draw(text: string, theme: Theme) {
+// a drawing of a diagram text, for thumbnails; key is different for every drawing on the page
+function draw(text: string, theme: Theme, key: string) {
   const sc = buildScene(inTheme(text, theme), null);
-  return { body: renderBody(sc), box: `${sc.x} ${sc.y} ${sc.w} ${sc.h}` };
+  return { body: ownIds(renderBody(sc), key), box: `${sc.x} ${sc.y} ${sc.w} ${sc.h}`, ratio: sc.w / sc.h };
 }
 
 type Agent = { id: string; name: string; body: React.ReactNode };
@@ -47,7 +48,7 @@ const AGENTS: Agent[] = [
   {
     id: 'claude', name: 'Claude Code',
     body: <>
-      <p>Type this in Claude Code. It installs the FastDraw plugin for every repository; Claude Code loads its skill whenever a diagram is asked for.</p>
+      <p>Type this in Claude Code. It installs the FastDraw plugin for every repository, and Claude Code loads the skill whenever you ask for a diagram.</p>
       <Command text="/plugin install fastdraw --marketplace coccor/fastdraw" />
       <p className="muted">Updates come through <code>/plugin</code>. On Claude Code older than 2.1.275, first run <code>/plugin marketplace add coccor/fastdraw</code>, then <code>/plugin install fastdraw@fastdraw</code>.</p>
     </>,
@@ -106,7 +107,7 @@ function Setup() {
 
 // '' is the built-in look, which needs no line in the file
 const LOOKS: { id: string; name: string; about: string }[] = [
-  { id: '', name: 'Built-in', about: 'White boxes with a thin outline, one orange accent and a serif title, from diagram-design. Used when the file names no look.' },
+  { id: '', name: 'Built-in', about: 'Boxes with a thin outline, one orange accent and a serif title, from diagram-design. Used when the file names no look.' },
   { id: 'whiteboard', name: 'Whiteboard', about: 'Sticky-note colours, rounded boxes and curved lines.' },
   { id: 'sketch', name: 'Sketch', about: 'Outlines and lettering drawn by hand, for early ideas.' },
   { id: 'shade', name: 'Shade', about: 'Hairline boxes that cast a hatched shadow.' },
@@ -116,7 +117,7 @@ const LOOKS: { id: string; name: string; about: string }[] = [
 // Under the editor: one pill per look, each with the diagram drawn small in it. Choosing one writes the look line.
 function LookPills({ doc, pick }: { doc: Doc; pick: (id: string) => void }) {
   const theme = useTheme();
-  const thumbs = useMemo(() => LOOKS.map((l) => draw((l.id ? `look ${l.id}\n` : '') + doc.body, theme)), [doc.body, theme]);
+  const thumbs = useMemo(() => LOOKS.map((l) => draw((l.id ? `look ${l.id}\n` : '') + doc.body, theme, `look-${l.name}`)), [doc.body, theme]);
   const on = LOOKS.find((l) => l.id === doc.look) ?? LOOKS[0];
   return (
     <div id="looks" className="looks">
@@ -133,19 +134,50 @@ function LookPills({ doc, pick }: { doc: Doc; pick: (id: string) => void }) {
   );
 }
 
-const SHOWN = ['architecture', 'swimlane', 'sankey', 'state', 'db-schema', 'gantt'];
+// The first screen: examples at a size that reads, in two rows that run off both edges. Clicking one loads it into
+// the small editor. Every one of them is also a button in the Kinds list, so to a screen reader and the keyboard
+// the wall is one picture. Each row is wider than a 2560px screen.
+const WALL = [
+  ['radar', 'swimlane', 'db-schema', 'sankey', 'gantt', 'quadrant'],
+  ['waterfall', 'state', 'deployment', 'venn', 'timeline', 'org-chart'],
+];
+
+function Wall({ pick }: { pick: (kind: string) => void }) {
+  const theme = useTheme();
+  const rows = useMemo(() => WALL.map((row) => row.map((k) => TEMPLATES.find((t) => t.kind === k)).filter((t) => !!t)
+    .map((t) => ({ t, ...draw(t.text, theme, `wall-${t.kind}`) }))), [theme]);
+  return (
+    <div className="wall">
+      <div className="wallrows" role="img" aria-label="Example diagrams, among them a database schema, a Sankey diagram and a deployment diagram">
+        {rows.map((row, i) => (
+          <div key={i} className="wallrow">
+            {row.map(({ t, body, box, ratio }) => (
+              <div key={t.kind} className="walltile" title={t.title} style={{ aspectRatio: ratio }} onClick={() => pick(t.kind)}>
+                <svg viewBox={box} aria-hidden="true" dangerouslySetInnerHTML={{ __html: body }} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <p className="small muted">A coding agent wrote all of these. Click one to open it in the editor below, or <a href="#kinds">see all {TEMPLATES.length} examples</a>.</p>
+    </div>
+  );
+}
+
+// the large drawings over the list: kinds that are not on the wall
+const SHOWN = ['architecture', 'flowchart', 'sequence', 'er', 'kanban', 'journey'];
 
 function Kinds({ current, pick }: { current: string | null; pick: (kind: string) => void }) {
   const theme = useTheme();
   const shown = useMemo(() => SHOWN.map((k) => TEMPLATES.find((t) => t.kind === k)).filter((t) => !!t)
-    .map((t) => ({ t, ...draw(t.text, theme) })), [theme]);
+    .map((t) => ({ t, ...draw(t.text, theme, `kind-${t.kind}`) })), [theme]);
   return (
     <section id="kinds" className="band grey" aria-labelledby="kinds-title">
       <div className="wrap">
-        <h2 id="kinds-title"><em>{TEMPLATES.length} example diagrams</em> to start from.</h2>
+        <h2 id="kinds-title">Start from one of <em>{TEMPLATES.length} examples.</em></h2>
         <p className="lede">
-          Every example was written by an agent and is in the repository unchanged. Choose one to load it into
-          the editor above.
+          An agent wrote every one of these, and they are in the repository unchanged. Choose one and it opens in
+          the editor above, where you can move its boxes and see which lines of the file change.
         </p>
         {/* the large drawings repeat names from the list below, so they are a mouse shortcut only */}
         <div className="kindgrid" aria-hidden="true">
@@ -171,19 +203,20 @@ function Kinds({ current, pick }: { current: string | null; pick: (kind: string)
 // the checker's report on a broken copy of the diagram, then on the fixed one
 function Checker() {
   const theme = useTheme();
-  const art = useMemo(() => draw(checkout, theme), [theme]);
+  const art = useMemo(() => draw(checkout, theme, 'check'), [theme]);
   return (
     <section className="band grey" aria-labelledby="check-title">
       <div className="wrap">
-        <h2 id="check-title">The agent runs the checker <em>before it answers.</em></h2>
+        <h2 id="check-title">Your agent checks the layout <em>before you see it.</em></h2>
         <p className="lede">
-          <code>fastdraw check</code> reports overlapping boxes, text that does not fit and lines with no room, each
-          with its line number. The agent fixes them before you see the diagram.
+          <code>fastdraw check</code> measures the drawing and reports boxes that overlap, text that does not fit and
+          arrows that cross a box. Each problem comes with its line number, so the agent knows which line to fix.
         </p>
         <div className="check">
           <div className="term" aria-label="A terminal session">
             <div><b>$</b> fastdraw check docs/checkout.fdraw</div>
-            <div className="bad">line 9: "Cache" overlaps "Catalog" (line 8)</div>
+            {/* what the checker prints with Cache at 640,300; test/landing.test.ts holds this line to it */}
+            <div className="bad">{'checkout.fdraw:9  warn   cache overlaps cat by 20pt; move one of them'}</div>
             <div className="dim"># the agent moves Cache back into the Data zone</div>
             <div><b>$</b> fastdraw check docs/checkout.fdraw</div>
             <div className="ok">ok: no problems found</div>
@@ -201,6 +234,9 @@ export function Landing() {
   const [doc, setDoc] = useState<Doc>(START);
   // the looks are redrawn when a drag ends, not on every pixel of it
   const [settled, setSettled] = useState<Doc>(START);
+  // diagrams the visitor changed and then left for another example, the last one left at the end
+  const [left, setLeft] = useState<Doc[]>([]);
+  const edited = doc.body !== doc.orig;
   const set = (d: Doc) => { setDoc(d); };
   const settle = (d: Doc) => { setDoc(d); setSettled(d); };
   const toTop = () => document.getElementById('try')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -208,8 +244,15 @@ export function Landing() {
   const pickKind = (kind: string) => {
     const t = TEMPLATES.find((x) => x.kind === kind)!;
     const body = t.text.replace(/^\n+/, '');
+    if (edited) setLeft([...left, doc]);
     settle({ name: `${kind}.fdraw`, kind, look: '', body, orig: body });
     toTop();
+  };
+
+  // the changed diagram this one replaces goes to the front, so pressing again goes round all of them
+  const goBack = () => {
+    setLeft([...(edited ? [doc] : []), ...left.slice(0, -1)]);
+    settle(left[left.length - 1]!);
   };
 
   return (
@@ -228,13 +271,23 @@ export function Landing() {
 
       <main>
         <section className="hero">
-          <span className="kicker">Open source · for Claude Code, Codex, OpenCode and Copilot</span>
-          <h1>Diagrams your agent writes <br /><em>as text.</em></h1>
-          <div className="start">
-            <Command text="npx skills add coccor/fastdraw" />
-            <a className="btn focal big" href="edit/">Open the editor</a>
-          </div>
-          <p className="small muted">The command installs the FastDraw skill for the coding agents it finds: Claude Code, Codex, OpenCode, Cursor and others. <a href="#setup">Claude Code's plugin, Copilot and chat assistants</a> are below.</p>
+          <h1>Create diagrams with AI</h1>
+          <p className="lede">
+            Ask your coding agent for a diagram. It writes a small text file and checks the layout, and you
+            edit the same file on a canvas in your browser.
+          </p>
+          <div className="start"><Command text="npx skills add coccor/fastdraw" /></div>
+          <p className="small muted">Adds the FastDraw skill to the current repository. With <code>-g</code> it works in all of them. <a href="#setup">Other ways to set up</a></p>
+        </section>
+
+        <Wall pick={pickKind} />
+
+        <section className="film" aria-labelledby="film-title">
+          <h2 id="film-title">A recorded session <em>with Claude Code.</em></h2>
+          <p className="lede">
+            A person asks for a checkout diagram, then for a Redis cache, a Stripe payment and a look of their own.
+            At the end they move boxes and add one in the editor. The time Claude spent working is cut out.
+          </p>
           {/* a recorded session: a person asks Claude Code for a diagram and three changes, then edits it by hand */}
           <video className="herovideo" src="demo.mp4" poster="demo-poster.jpg" autoPlay={!reducedMotion()} muted loop playsInline controls preload="metadata" width={1920} height={1080}
             aria-label="Recording: a person asks Claude Code for a checkout diagram, a Redis cache, a Stripe payment and a look of their own, then moves boxes and adds one in the editor">
@@ -243,7 +296,7 @@ export function Landing() {
         </section>
 
         <div className="stage">
-          <Workbench doc={doc} setDoc={set} onSettle={settle} />
+          <Workbench doc={doc} setDoc={set} onSettle={settle} back={left.length ? { name: left[left.length - 1]!.name, go: goBack } : null} />
           <LookPills doc={settled} pick={pickLook} />
         </div>
       </main>
@@ -252,16 +305,15 @@ export function Landing() {
 
       <section id="setup" className="band white" aria-labelledby="setup-title">
         <div className="wrap">
-          <h2 id="setup-title">Set up <em>in three steps.</em></h2>
+          <h2 id="setup-title">Draw your first diagram <em>in three steps.</em></h2>
           <p className="lede">
-            One command installs the FastDraw skill, once for every repository. It tells your agent how to choose
-            what to draw and how to lay it out, and how to write it as a FastDraw file. The tool runs through
-            <code>npx</code>, so there is nothing else to install. It needs Node 20 or later.
+            The FastDraw skill teaches your agent to choose what to draw, lay it out and write it as
+            a <code>.fdraw</code> file. The agent runs the command-line tool through <code>npx</code>, which needs Node 20 or later.
           </p>
           <ol className="steps">
-            <li><i>1</i><h3>Install the skill</h3><p>Choose your agent below. Each command installs the skill and nothing else.</p></li>
+            <li><i>1</i><h3>Install the skill</h3><p>Choose your agent below and copy its command. A chat assistant that can read web pages needs only a message.</p></li>
             <li><i>2</i><h3>Ask for a diagram</h3><p>“Draw this repo's architecture as docs/architecture.fdraw.” The agent decides what the reader needs to see, writes the file and checks it.</p></li>
-            <li><i>3</i><h3>Open it and move things</h3><p><code>npx fastdraw open docs/architecture.fdraw</code> opens the editor. What you change is saved into the file, and the agent reads it before its next edit.</p></li>
+            <li><i>3</i><h3>Open it and move things</h3><p><code>npx fastdraw open docs/architecture.fdraw</code> opens the editor. Your changes are saved into the file, and the agent reads them before its next edit.</p></li>
           </ol>
           <Setup />
         </div>
@@ -271,11 +323,11 @@ export function Landing() {
 
       <section className="close" aria-labelledby="close-title">
         <div className="wrap">
-          <h2 id="close-title">Set it up <em>in your repository.</em></h2>
+          <h2 id="close-title">Keep the diagram <em>next to the code.</em></h2>
           <p>
-            The diagram sits next to the code it describes, so a change to it shows up in a pull request as a few
-            changed lines. Exported PNG and SVG files carry the diagram text inside them, so either one can be opened
-            and edited again. The editor runs in your browser; nothing is uploaded.
+            Commit the file with the code it describes, and a change to the diagram shows up in the pull request as a
+            few changed lines. Exported PNG and SVG files carry the diagram text inside them, so you can open either
+            one and edit it again. The editor runs in your browser and uploads nothing.
           </p>
           <Command text="npx skills add coccor/fastdraw" />
         </div>

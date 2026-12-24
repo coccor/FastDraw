@@ -11,8 +11,8 @@ test('the landing page says what FastDraw is and sets up an agent', async ({ pag
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Diagrams your agent writes as text.');
-  // the one command sits beside the headline
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create diagrams with AI');
+  // the one command sits under the headline
   await expect(page.locator('.hero .command code')).toHaveText('npx skills add coccor/fastdraw');
   // the setup tabs switch the command
   await expect(page.locator('#setup-panel .command code').first()).toHaveText('/plugin install fastdraw --marketplace coccor/fastdraw');
@@ -79,12 +79,66 @@ test('a look writes one line into the file, a kind loads its example, and the fu
   await expect(page.locator('svg.canvas')).toContainText('Hiring a new engineer');
 });
 
+test('the wall of examples fills a wide window, and clicking one opens it in the small editor', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1200 });
+  await page.goto('/');
+  await expect(page.locator('.walltile svg')).toHaveCount(12);
+  // each row starts at or before the left edge and ends at or past the right one
+  for (const row of await page.locator('.wallrow').all()) {
+    expect((await row.locator('.walltile').first().boundingBox())!.x).toBeLessThanOrEqual(0);
+    const last = (await row.locator('.walltile').last().boundingBox())!;
+    expect(last.x + last.width).toBeGreaterThanOrEqual(2560);
+  }
+  await page.getByTitle('Sankey diagram').click();
+  await expect(page.locator('.wb-file')).toHaveText('sankey.fdraw');
+  await expect(page.locator('.wb-canvas svg')).toBeInViewport();
+});
+
+test('a diagram changed in the small editor can be gone back to after another example is opened', async ({ page }) => {
+  await page.goto('/');
+  const file = page.locator('.wb-file'), status = page.locator('.wb-status');
+  const back = page.getByRole('button', { name: 'Back to your' });
+  // nothing changed: nothing to go back to
+  await page.getByTitle('Sankey diagram').click();
+  await expect(file).toHaveText('sankey.fdraw');
+  await expect(back).toHaveCount(0);
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await expect(status).toContainText('changed');
+  const mine = await page.locator('.wb-src').innerText();
+  await page.getByTitle('Database schema diagram').first().click();
+  await expect(file).toHaveText('db-schema.fdraw');
+  // both changed: going back twice returns to the second
+  await page.getByRole('button', { name: 'Add a box' }).click();
+  await page.getByRole('button', { name: 'Back to your swimlane.fdraw' }).click();
+  await expect(file).toHaveText('swimlane.fdraw');
+  expect(await page.locator('.wb-src').innerText()).toBe(mine);
+  await page.getByRole('button', { name: 'Back to your db-schema.fdraw' }).click();
+  await expect(page.locator('.wb-ln').last()).toContainText('New box');
+});
+
+test('every drawing on the page has pattern names of its own', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.walltile svg')).toHaveCount(12);
+  const ids = await page.locator('svg pattern').evaluateAll((all) => all.map((p) => p.id));
+  expect(ids.length).toBeGreaterThan(12);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
 test('the page does not scroll sideways on a phone, and the small editor still works there', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  // the install command keeps the page's side margins
+  const cmd = (await page.locator('.hero .command').boundingBox())!;
+  expect(cmd.x).toBeGreaterThanOrEqual(16);
+  expect(cmd.x + cmd.width).toBeLessThanOrEqual(374);
+  expect(await page.locator('.hero .command code').evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Move a box' }).click();
   await expect(page.locator('.wb-status')).toHaveText('Line 10 changed. The other 15 lines are as they were.');
+  // a narrower phone still shows the whole command
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await page.locator('.hero .command code').evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('the guide is served for agents: llms.txt points to the skill, and the look guide is served', async ({ request }) => {

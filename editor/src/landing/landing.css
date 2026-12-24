@@ -61,13 +61,22 @@ h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: -.01em;
 .btn.focal:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: #fff; }
 .btn.big { padding: 13px 24px; font-size: 16px; }
 
-/* opening: centred, the one command beside the editor button */
-.hero { text-align: center; padding: 64px 0 56px; display: flex; flex-direction: column; align-items: center; }
-.kicker { font: 500 13px var(--mono); color: var(--accent-ink); background: var(--accent-tint); border-radius: 999px; padding: 5px 13px; }
-.hero h1 { margin-top: 26px; }
+/* opening: centred, with the one command */
+.hero { text-align: center; padding: 52px 0 28px; display: flex; flex-direction: column; align-items: center; }
 .hero .lede { margin: 24px auto 0; }
-.start { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; align-items: center; margin: 40px 0 14px; }
+.start { display: flex; justify-content: center; width: 100%; margin-top: 24px; }
 .start .command { margin: 0; min-width: 0; }
+.start + p { margin-top: 12px; }
+
+/* the wall: two rows of examples across the whole window, cut by both edges */
+.wall { margin-inline: calc(50% - 50vw); padding-bottom: 104px; text-align: center; }
+.wall p { padding: 20px 24px 0; }
+.wallrows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow: hidden; }
+.wallrow { display: flex; justify-content: center; gap: 14px; }
+.walltile { flex: none; height: 300px; border-radius: 12px; overflow: hidden; border: 1px solid var(--hair); cursor: pointer; }
+.walltile:hover { border-color: var(--accent); }
+.walltile svg { display: block; width: 100%; height: 100%; }
+.film { padding-bottom: 104px; }
 
 /* a command, set as a rounded field */
 .command { display: flex; align-items: center; gap: 10px; background: var(--grey); border: 1px solid var(--hair); border-radius: 999px; padding: 6px 6px 6px 18px; margin: 12px 0; max-width: 640px; }
@@ -152,7 +161,7 @@ h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; letter-spacing: -.01em;
 .check { margin-top: 44px; background: var(--code-bg); border-radius: 24px; padding: 36px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 36px; align-items: center; }
 .term { font: 13.5px/1.9 var(--mono); color: #c9cbd6; overflow-x: auto; white-space: nowrap; }
 .term b { color: #ff8a80; font-weight: 400; }
-.term .bad { color: #fca5a5; }
+.term .bad { color: #fca5a5; white-space: pre-wrap; }
 .term .ok { color: #86efac; }
 .term .dim { color: #6b6f80; }
 .check .pane { background: var(--canvas); border-radius: 14px; padding: 18px; }
@@ -184,7 +193,14 @@ footer .muted { color: var(--soft); }
   .top { padding: 10px 16px; }
   .top nav { gap: 12px; }
   .top nav a:not(.btn) { display: none; }
-  .hero { padding-top: 40px; }
+  .hero { padding: 36px 0 24px; }
+  .wall, .film { padding-bottom: 72px; }
+  .walltile { height: 210px; }
+  /* five to a row, so most of one drawing shows in each */
+  .walltile:first-child { display: none; }
+  .command { padding-left: 14px; }
+  .command code { font-size: 13px; }
+  .hero .copy svg { display: none; }
   .lede { font-size: 17px; }
   .band { padding: 72px 0; }
   .stage { padding-bottom: 72px; }
@@ -200,6 +216,8 @@ footer .muted { color: var(--soft); }
   .close { padding: 72px 0; }
   footer { padding: 28px 16px 36px; }
 }
+
+@media (max-width: 374px) { .hero .command code { font-size: 11.5px; } }
 
 /* dark: the Night look's page; diagrams that name no look are drawn in Night */
 html[data-theme="dark"] {

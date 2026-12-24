@@ -1,0 +1,134 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>a.html</title><link rel="stylesheet" href="../../../editor/src/landing/landing.css"><style>@font-face{font-family:'Geist';font-weight:400;font-style:normal;src:url('../../../fonts/Geist-Regular.ttf')}
+@font-face{font-family:'Geist';font-weight:500;font-style:normal;src:url('../../../fonts/Geist-Medium.ttf')}
+@font-face{font-family:'Geist';font-weight:600;font-style:normal;src:url('../../../fonts/Geist-SemiBold.ttf')}
+@font-face{font-family:'Geist';font-weight:700;font-style:normal;src:url('../../../fonts/Geist-Bold.ttf')}
+@font-face{font-family:'Geist Mono';font-weight:400;font-style:normal;src:url('../../../fonts/GeistMono-Regular.ttf')}
+@font-face{font-family:'Geist Mono';font-weight:500;font-style:normal;src:url('../../../fonts/GeistMono-Medium.ttf')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('../../../fonts/InstrumentSerif-Regular.ttf')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('../../../fonts/InstrumentSerif-Italic.ttf')}
+@font-face{font-family:'Libre Caslon Display';font-weight:400;font-style:normal;src:url('../../../fonts/LibreCaslonDisplay-Regular.ttf')}
+.start{width:100%}.for{max-width:56ch}.hero h1{margin-top:0}@media(max-width:600px){.command code{font-size:13px}.command{padding-left:14px}}
+.wide{max-width:1360px}
+.ask{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:64px;align-items:center;text-align:left;padding:72px 0}
+.ask h1{font-size:clamp(44px,4.9vw,70px)}@media(max-width:980px){.ask h1{font-size:44px}}.ask .lede{margin:24px 0 0}.ask .start{justify-content:flex-start;margin:32px 0 12px}
+.talk{background:#f5f5f5;border-radius:20px;padding:20px 20px 8px}
+.talk ol{list-style:none;margin:0;padding:0;display:grid;gap:8px;justify-items:end}
+.talk button{text-align:left;max-width:52ch;border:1px solid var(--stroke);background:var(--box);border-radius:16px 16px 4px 16px;padding:10px 16px;font-size:15px;line-height:1.45;color:var(--muted)}
+.talk button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.art{display:grid;margin-top:4px}.art>div{grid-area:1/1;opacity:0;transition:opacity .35s}.art>div.on{opacity:1}
+.art svg{display:block;width:100%;height:auto}.art .fd-page{fill:none}
+@media(prefers-reduced-motion:reduce){.art>div{transition:none}}
+@media(max-width:980px){.ask{grid-template-columns:minmax(0,1fr);gap:32px;padding:36px 0}.talk{padding:12px 12px 4px}.talk button{font-size:14px;padding:8px 12px}}</style></head><body><header class="top"><a class="brand" href="#"><img src="../../../editor/public/favicon.svg" alt="" width="28" height="28">FastDraw</a><nav><a href="#">Looks</a><a href="#">Kinds</a><a href="#">Set up</a><a href="#">GitHub</a><a class="btn focal" href="#">Open the editor</a></nav></header><main class="wide"><section class="hero ask"><div class="say"><h1>Create diagrams <br>with AI</h1><p class="lede">Ask your coding agent for a diagram. It writes a small text file and checks the layout, and you edit the same file on a canvas in your browser.</p><div class="start"><div class="command"><code>npx skills add coccor/fastdraw</code><button class="copy">Copy</button></div></div><p class="small muted for">Installs the FastDraw skill for Claude Code, Codex, OpenCode, Cursor and other agents. <a href="#setup">Copilot and chat assistants</a> have their own steps.</p></div>
+<div class="talk"><ol><li><button data-i="0">Draw an architecture diagram of our checkout: a shopper calls the Orders API over HTTPS, and the API stores orders in Postgres.</button></li><li><button data-i="1">Add a Redis cache that the Orders API checks before it reads Postgres.</button></li><li><button data-i="2" class="on">When an order is placed the API also charges the card through Stripe. Add that.</button></li></ol>
+<div class="art"><div class=""><svg viewBox="0 -16 736 336" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-16" width="736" height="216" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-16" width="736" height="216" fill="url(#fd-dots)"/>
+<path d="M 168,128 L 273.28,128" fill="none" stroke="#2e5aa8" stroke-width="1.2"/>
+<polygon points="280,128 270.4,131.6 270.4,124.4" fill="#2e5aa8"/>
+<path d="M 440,128 L 544.16,128" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="552,128 540.8,132.2 540.8,123.8" fill="#bf4520"/>
+<rect x="204" y="108" width="40" height="12" rx="2" fill="#f5f5f5"/>
+<text x="224" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2e5aa8" letter-spacing="0.48">HTTPS</text>
+<rect x="454" y="108" width="84" height="12" rx="2" fill="#f5f5f5"/>
+<text x="496" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">STORES ORDERS</text>
+<rect x="40" y="96" width="128" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="96" width="128" height="64" rx="6" fill="rgba(79,93,117,0.1)" stroke="#5a6580" stroke-width="1"/>
+<g transform="translate(65.64 118) scale(0.07813)"><g fill="#2d3142"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></g></g>
+<text x="118" y="131.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Shopper</text>
+<rect x="280" y="96" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="280" y="96" width="160" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<g transform="translate(311.2 118) scale(0.07813)"><g fill="#2d3142"><path d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"/></g></g>
+<text x="374" y="123.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Orders API</text>
+<text x="374" y="139" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">checkout</text>
+<rect x="552" y="96" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="552" y="96" width="144" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<g transform="translate(582.16 118) scale(0.07813)"><g fill="#2d3142"><path d="M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z"/></g></g>
+<text x="638" y="123.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Postgres</text>
+<text x="638" y="139" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">orders</text>
+<text x="40" y="52" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Checkout</text>
+</g></svg></div><div class=""><svg viewBox="0 -16 736 336" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-16" width="736" height="336" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-16" width="736" height="336" fill="url(#fd-dots)"/>
+<path d="M 168,128 L 273.28,128" fill="none" stroke="#2e5aa8" stroke-width="1.2"/>
+<polygon points="280,128 270.4,131.6 270.4,124.4" fill="#2e5aa8"/>
+<path d="M 440,128 L 544.16,128" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="552,128 540.8,132.2 540.8,123.8" fill="#bf4520"/>
+<path d="M 360,160 L 360,209.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="360,216 356.4,206.4 363.6,206.4" fill="#4f5d75"/>
+<rect x="204" y="108" width="40" height="12" rx="2" fill="#f5f5f5"/>
+<text x="224" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2e5aa8" letter-spacing="0.48">HTTPS</text>
+<rect x="454" y="108" width="84" height="12" rx="2" fill="#f5f5f5"/>
+<text x="496" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">STORES ORDERS</text>
+<rect x="368" y="181" width="76" height="12" rx="2" fill="#f5f5f5"/>
+<text x="406" y="191" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">CHECKS FIRST</text>
+<rect x="40" y="96" width="128" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="96" width="128" height="64" rx="6" fill="rgba(79,93,117,0.1)" stroke="#5a6580" stroke-width="1"/>
+<g transform="translate(65.64 118) scale(0.07813)"><g fill="#2d3142"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></g></g>
+<text x="118" y="131.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Shopper</text>
+<rect x="280" y="96" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="280" y="96" width="160" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<g transform="translate(311.2 118) scale(0.07813)"><g fill="#2d3142"><path d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"/></g></g>
+<text x="374" y="123.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Orders API</text>
+<text x="374" y="139" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">checkout</text>
+<rect x="552" y="96" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="552" y="96" width="144" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<g transform="translate(582.16 118) scale(0.07813)"><g fill="#2d3142"><path d="M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z"/></g></g>
+<text x="638" y="123.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Postgres</text>
+<text x="638" y="139" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">orders</text>
+<rect x="288" y="216" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="288" y="216" width="144" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<g transform="translate(316.3 238) scale(0.07813)"><g fill="#2d3142"><path d="M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z"/></g></g>
+<text x="374" y="243.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Redis</text>
+<text x="374" y="259" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">order cache</text>
+<text x="40" y="52" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Checkout</text>
+</g></svg></div><div class="on"><svg viewBox="0 -16 736 336" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-16" width="736" height="336" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-16" width="736" height="336" fill="url(#fd-dots)"/>
+<path d="M 168,128 L 273.28,128" fill="none" stroke="#2e5aa8" stroke-width="1.2"/>
+<polygon points="280,128 270.4,131.6 270.4,124.4" fill="#2e5aa8"/>
+<path d="M 440,128 L 544.16,128" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="552,128 540.8,132.2 540.8,123.8" fill="#bf4520"/>
+<path d="M 360,160 L 360,209.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="360,216 356.4,206.4 363.6,206.4" fill="#4f5d75"/>
+<path d="M 440,144 L 488,144 Q 496,144 496,152 L 496,240 Q 496,248 504,248 L 545.28,248" fill="none" stroke="#2e5aa8" stroke-width="1.2"/>
+<polygon points="552,248 542.4,251.6 542.4,244.4" fill="#2e5aa8"/>
+<rect x="204" y="108" width="40" height="12" rx="2" fill="#f5f5f5"/>
+<text x="224" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2e5aa8" letter-spacing="0.48">HTTPS</text>
+<rect x="454" y="108" width="84" height="12" rx="2" fill="#f5f5f5"/>
+<text x="496" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">STORES ORDERS</text>
+<rect x="368" y="181" width="76" height="12" rx="2" fill="#f5f5f5"/>
+<text x="406" y="191" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">CHECKS FIRST</text>
+<rect x="504" y="189" width="76" height="12" rx="2" fill="#f5f5f5"/>
+<text x="542" y="199" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2e5aa8" letter-spacing="0.48">CHARGES CARD</text>
+<rect x="40" y="96" width="128" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="96" width="128" height="64" rx="6" fill="rgba(79,93,117,0.1)" stroke="#5a6580" stroke-width="1"/>
+<g transform="translate(65.64 118) scale(0.07813)"><g fill="#2d3142"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></g></g>
+<text x="118" y="131.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Shopper</text>
+<rect x="280" y="96" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="280" y="96" width="160" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<g transform="translate(311.2 118) scale(0.07813)"><g fill="#2d3142"><path d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"/></g></g>
+<text x="374" y="123.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Orders API</text>
+<text x="374" y="139" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">checkout</text>
+<rect x="552" y="96" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="552" y="96" width="144" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<g transform="translate(582.16 118) scale(0.07813)"><g fill="#2d3142"><path d="M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z"/></g></g>
+<text x="638" y="123.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Postgres</text>
+<text x="638" y="139" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">orders</text>
+<rect x="288" y="216" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="288" y="216" width="144" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<g transform="translate(316.3 238) scale(0.07813)"><g fill="#2d3142"><path d="M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z"/></g></g>
+<text x="374" y="243.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Redis</text>
+<text x="374" y="259" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">order cache</text>
+<rect x="552" y="216" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="552" y="216" width="144" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<g transform="translate(588.4 238) scale(0.07813)"><g fill="#2d3142"><path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,16V88H32V64Zm0,128H32V104H224v88Zm-16-24a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h32A8,8,0,0,1,208,168Zm-64,0a8,8,0,0,1-8,8H120a8,8,0,0,1,0-16h16A8,8,0,0,1,144,168Z"/></g></g>
+<text x="638" y="243.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Stripe</text>
+<text x="638" y="259" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">payments</text>
+<text x="40" y="52" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Checkout</text>
+</g></svg></div></div></div></section></main><script>const b=[...document.querySelectorAll('.talk button')],a=[...document.querySelectorAll('.art>div')];let timer;
+const show=i=>{b.forEach((x,j)=>x.classList.toggle('on',j===i));a.forEach((x,j)=>x.classList.toggle('on',j===i))};
+b.forEach((x,i)=>x.onclick=()=>{clearTimeout(timer);show(i)});
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!location.search.includes('still')){show(0);const step=i=>{timer=setTimeout(()=>{show(i);if(i<2)step(i+1)},2600)};step(1)}</script></body></html>

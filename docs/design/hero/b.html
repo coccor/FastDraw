@@ -1,0 +1,114 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>b.html</title><link rel="stylesheet" href="../../../editor/src/landing/landing.css"><style>@font-face{font-family:'Geist';font-weight:400;font-style:normal;src:url('../../../fonts/Geist-Regular.ttf')}
+@font-face{font-family:'Geist';font-weight:500;font-style:normal;src:url('../../../fonts/Geist-Medium.ttf')}
+@font-face{font-family:'Geist';font-weight:600;font-style:normal;src:url('../../../fonts/Geist-SemiBold.ttf')}
+@font-face{font-family:'Geist';font-weight:700;font-style:normal;src:url('../../../fonts/Geist-Bold.ttf')}
+@font-face{font-family:'Geist Mono';font-weight:400;font-style:normal;src:url('../../../fonts/GeistMono-Regular.ttf')}
+@font-face{font-family:'Geist Mono';font-weight:500;font-style:normal;src:url('../../../fonts/GeistMono-Medium.ttf')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('../../../fonts/InstrumentSerif-Regular.ttf')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('../../../fonts/InstrumentSerif-Italic.ttf')}
+@font-face{font-family:'Libre Caslon Display';font-weight:400;font-style:normal;src:url('../../../fonts/LibreCaslonDisplay-Regular.ttf')}
+.start{width:100%}.for{max-width:56ch}.hero h1{margin-top:0}@media(max-width:600px){.command code{font-size:13px}.command{padding-left:14px}}
+.sheet{max-width:none;background:#f5f5f5 radial-gradient(circle,rgba(45,49,66,.13) 1.1px,transparent 1.4px) 0 0/28px 28px;padding-bottom:48px;min-height:calc(100vh - 69px)}
+.sheet .hero{padding:64px 0 8px}.sheet h1{font-size:clamp(44px,6.6vw,96px)}.sheet .start{margin:28px 0 10px}.sheet .command{background:#fff}
+.how{max-width:1240px;margin:0 auto}.how svg{display:block;width:100%;height:auto}.how .fd-page{fill:none}.tall-only{display:none}
+@media(max-width:700px){.wide-only{display:none}.tall-only{display:block}.sheet .hero{padding:36px 0 0}}</style></head><body><header class="top"><a class="brand" href="#"><img src="../../../editor/public/favicon.svg" alt="" width="28" height="28">FastDraw</a><nav><a href="#">Looks</a><a href="#">Kinds</a><a href="#">Set up</a><a href="#">GitHub</a><a class="btn focal" href="#">Open the editor</a></nav></header><main class="sheet"><section class="hero"><h1>Create diagrams with AI</h1><p class="lede">Ask your coding agent for a diagram. It writes a small text file and checks the layout, and you edit the same file on a canvas in your browser.</p><div class="start"><div class="command"><code>npx skills add coccor/fastdraw</code><button class="copy">Copy</button></div></div><p class="small muted for">Installs the FastDraw skill for Claude Code, Codex, OpenCode, Cursor and other agents. <a href="#setup">Copilot and chat assistants</a> have their own steps.</p></section>
+<div class="how wide-only"><svg viewBox="0 0 1072 288" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="0" width="1072" height="288" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="0" width="1072" height="288" fill="url(#fd-dots)"/>
+<path d="M 200,72 L 289.28,72" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="296,72 286.4,75.6 286.4,68.4" fill="#4f5d75"/>
+<path d="M 472,72 L 576.16,72" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="584,72 572.8,76.2 572.8,67.8" fill="#bf4520"/>
+<path d="M 760,72 L 865.28,72" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="872,72 862.4,75.6 862.4,68.4" fill="#4f5d75"/>
+<path d="M 384,110.72 L 384,177.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="384,184 380.4,174.4 387.6,174.4" fill="#4f5d75"/>
+<polygon points="384,104 387.6,113.6 380.4,113.6" fill="#4f5d75"/>
+<path d="M 672,177.28 L 672,110.72" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="672,104 675.6,113.6 668.4,113.6" fill="#4f5d75"/>
+<polygon points="672,184 668.4,174.4 675.6,174.4" fill="#4f5d75"/>
+<rect x="230" y="52" width="36" height="12" rx="2" fill="#f5f5f5"/>
+<text x="248" y="62" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">ASKS</text>
+<rect x="506" y="52" width="44" height="12" rx="2" fill="#f5f5f5"/>
+<text x="528" y="62" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">WRITES</text>
+<rect x="790" y="52" width="52" height="12" rx="2" fill="#f5f5f5"/>
+<text x="816" y="62" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">RENDERS</text>
+<rect x="392" y="137" width="76" height="12" rx="2" fill="#f5f5f5"/>
+<text x="430" y="147" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">LINE NUMBERS</text>
+<rect x="680" y="137" width="72" height="12" rx="2" fill="#f5f5f5"/>
+<text x="716" y="147" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">SAVES EDITS</text>
+<rect x="40" y="40" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="40" width="160" height="64" rx="6" fill="rgba(79,93,117,0.1)" stroke="#5a6580" stroke-width="1"/>
+<g transform="translate(60.1 62) scale(0.07813)"><g fill="#2d3142"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></g></g>
+<text x="134" y="67.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">You</text>
+<text x="134" y="83" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">ask for a diagram</text>
+<rect x="296" y="40" width="176" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="296" y="40" width="176" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<g transform="translate(321.4 62) scale(0.07813)"><g fill="#2d3142"><path d="M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"/></g></g>
+<text x="398" y="67.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Coding agent</text>
+<text x="398" y="83" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Claude Code, Codex</text>
+<rect x="584" y="40" width="176" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="584" y="40" width="176" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<g transform="translate(604 62) scale(0.07813)"><g fill="#2d3142"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Z"/></g></g>
+<text x="686" y="67.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">checkout.fdraw</text>
+<text x="686" y="83" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">one element per line</text>
+<rect x="872" y="40" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="872" y="40" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<g transform="translate(903.2 62) scale(0.07813)"><g fill="#2d3142"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z"/></g></g>
+<text x="966" y="67.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">PNG or SVG</text>
+<text x="966" y="83" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">for a README</text>
+<rect x="296" y="184" width="176" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="296" y="184" width="176" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<g transform="translate(321.28 206) scale(0.07813)"><g fill="#2d3142"><path d="M80,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H88A8,8,0,0,1,80,64Zm136,56H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Zm0,64H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16ZM44,52A12,12,0,1,0,56,64,12,12,0,0,0,44,52Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,116Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,180Z"/></g></g>
+<text x="398" y="211.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">fastdraw check</text>
+<text x="398" y="227" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">finds overlaps</text>
+<rect x="584" y="184" width="176" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="584" y="184" width="176" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<g transform="translate(617.5 206) scale(0.07813)"><g fill="#2d3142"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V88H40V56Zm0,144H40V104H216v96Z"/></g></g>
+<text x="686" y="211.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Editor</text>
+<text x="686" y="227" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">in your browser</text>
+</g></svg></div><div class="how tall-only"><svg viewBox="-16 -16 456 400" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="-16" y="-16" width="456" height="400" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="-16" y="-16" width="456" height="400" fill="url(#fd-dots)"/>
+<path d="M 104,88 L 104,145.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="104,152 100.4,142.4 107.6,142.4" fill="#4f5d75"/>
+<path d="M 104,216 L 104,272.16" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="104,280 99.8,268.8 108.2,268.8" fill="#bf4520"/>
+<path d="M 190.72,184 L 233.28,184" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="240,184 230.4,187.6 230.4,180.4" fill="#4f5d75"/>
+<polygon points="184,184 193.6,180.4 193.6,187.6" fill="#4f5d75"/>
+<path d="M 190.72,312 L 233.28,312" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="240,312 230.4,315.6 230.4,308.4" fill="#4f5d75"/>
+<polygon points="184,312 193.6,308.4 193.6,315.6" fill="#4f5d75"/>
+<rect x="112" y="113" width="36" height="12" rx="2" fill="#f5f5f5"/>
+<text x="130" y="123" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">ASKS</text>
+<rect x="112" y="241" width="44" height="12" rx="2" fill="#f5f5f5"/>
+<text x="134" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">WRITES</text>
+<rect x="24" y="24" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="24" y="24" width="160" height="64" rx="6" fill="rgba(79,93,117,0.1)" stroke="#5a6580" stroke-width="1"/>
+<g transform="translate(44.1 46) scale(0.07813)"><g fill="#2d3142"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></g></g>
+<text x="118" y="51.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">You</text>
+<text x="118" y="67" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">ask for a diagram</text>
+<rect x="24" y="152" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="24" y="152" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<g transform="translate(48.24 174) scale(0.07813)"><g fill="#2d3142"><path d="M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"/></g></g>
+<text x="118" y="179.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Coding agent</text>
+<text x="118" y="195" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Claude Code</text>
+<rect x="24" y="280" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="24" y="280" width="160" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<g transform="translate(41.28 302) scale(0.07813)"><g fill="#2d3142"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Z"/></g></g>
+<text x="118" y="307.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">checkout.fdraw</text>
+<text x="118" y="323" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">one line per box</text>
+<rect x="240" y="152" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="240" y="152" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<g transform="translate(257.28 174) scale(0.07813)"><g fill="#2d3142"><path d="M80,64a8,8,0,0,1,8-8H216a8,8,0,0,1,0,16H88A8,8,0,0,1,80,64Zm136,56H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Zm0,64H88a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16ZM44,52A12,12,0,1,0,56,64,12,12,0,0,0,44,52Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,116Zm0,64a12,12,0,1,0,12,12A12,12,0,0,0,44,180Z"/></g></g>
+<text x="334" y="179.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">fastdraw check</text>
+<text x="334" y="195" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">overlaps</text>
+<rect x="240" y="280" width="160" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="240" y="280" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<g transform="translate(265.5 302) scale(0.07813)"><g fill="#2d3142"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V88H40V56Zm0,144H40V104H216v96Z"/></g></g>
+<text x="334" y="307.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Editor</text>
+<text x="334" y="323" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">in your browser</text>
+</g></svg></div></main></body></html>
