@@ -12,7 +12,7 @@ test('the landing page says what FastDraw is and sets up an agent', async ({ pag
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create diagrams with AI');
-  // the one command sits beside the headline
+  // the one command sits under the headline
   await expect(page.locator('.hero .command code')).toHaveText('npx skills add coccor/fastdraw');
   // the setup tabs switch the command
   await expect(page.locator('#setup-panel .command code').first()).toHaveText('/plugin install fastdraw --marketplace coccor/fastdraw');
@@ -79,10 +79,30 @@ test('a look writes one line into the file, a kind loads its example, and the fu
   await expect(page.locator('svg.canvas')).toContainText('Hiring a new engineer');
 });
 
+test('the wall of examples fills a wide window, and clicking one opens it in the small editor', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1200 });
+  await page.goto('/');
+  await expect(page.locator('.walltile svg')).toHaveCount(12);
+  // each row starts at or before the left edge and ends at or past the right one
+  for (const row of await page.locator('.wallrow').all()) {
+    expect((await row.locator('.walltile').first().boundingBox())!.x).toBeLessThanOrEqual(0);
+    const last = (await row.locator('.walltile').last().boundingBox())!;
+    expect(last.x + last.width).toBeGreaterThanOrEqual(2560);
+  }
+  await page.getByTitle('Sankey diagram').click();
+  await expect(page.locator('.wb-file')).toHaveText('sankey.fdraw');
+  await expect(page.locator('.wb-canvas svg')).toBeInViewport();
+});
+
 test('the page does not scroll sideways on a phone, and the small editor still works there', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  // the install command keeps the page's side margins
+  const cmd = (await page.locator('.hero .command').boundingBox())!;
+  expect(cmd.x).toBeGreaterThanOrEqual(16);
+  expect(cmd.x + cmd.width).toBeLessThanOrEqual(374);
+  expect(await page.locator('.hero .command code').evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Move a box' }).click();
   await expect(page.locator('.wb-status')).toHaveText('Line 10 changed. The other 15 lines are as they were.');
 });

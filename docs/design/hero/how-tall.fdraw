@@ -1,0 +1,9 @@
+you: external "You" sub="ask for a diagram" at 24,24 160x64 icon=user
+agent: node "Coding agent" sub="Claude Code" at 24,152 160x64 icon=terminal
+file: focal "checkout.fdraw" sub="one line per box" at 24,280 160x64 icon=file
+check: node "fastdraw check" sub="overlaps" at 240,152 160x64 icon=list
+editor: node "Editor" sub="in your browser" at 240,280 160x64 icon=browser
+you -> agent "asks"
+agent -> file "writes" style=primary
+agent <-> check
+file <-> editor

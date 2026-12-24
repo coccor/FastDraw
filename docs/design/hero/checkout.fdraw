@@ -1,0 +1,10 @@
+text "Checkout" at 40,52 style=h1
+shopper: external "Shopper" at 40,96 128x64 icon=user
+api: focal "Orders API" sub="checkout" at 280,96 160x64 icon=server
+db: store "Postgres" sub="orders" at 552,96 144x64 icon=database
+cache: store "Redis" sub="order cache" at 288,216 144x64 icon=cache
+stripe: cloud "Stripe" sub="payments" at 552,216 144x64 icon=payment
+shopper -> api "HTTPS" style=link
+api -> db "stores orders" style=primary
+api.bottom -> cache.top "checks first"
+api.right@0.75 -> stripe.left "charges card" style=link

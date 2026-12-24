@@ -1,0 +1,830 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>d.html</title><link rel="stylesheet" href="../../../editor/src/landing/landing.css"><style>@font-face{font-family:'Geist';font-weight:400;font-style:normal;src:url('../../../fonts/Geist-Regular.ttf')}
+@font-face{font-family:'Geist';font-weight:500;font-style:normal;src:url('../../../fonts/Geist-Medium.ttf')}
+@font-face{font-family:'Geist';font-weight:600;font-style:normal;src:url('../../../fonts/Geist-SemiBold.ttf')}
+@font-face{font-family:'Geist';font-weight:700;font-style:normal;src:url('../../../fonts/Geist-Bold.ttf')}
+@font-face{font-family:'Geist Mono';font-weight:400;font-style:normal;src:url('../../../fonts/GeistMono-Regular.ttf')}
+@font-face{font-family:'Geist Mono';font-weight:500;font-style:normal;src:url('../../../fonts/GeistMono-Medium.ttf')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:normal;src:url('../../../fonts/InstrumentSerif-Regular.ttf')}
+@font-face{font-family:'Instrument Serif';font-weight:400;font-style:italic;src:url('../../../fonts/InstrumentSerif-Italic.ttf')}
+@font-face{font-family:'Libre Caslon Display';font-weight:400;font-style:normal;src:url('../../../fonts/LibreCaslonDisplay-Regular.ttf')}
+.start{width:100%}.for{max-width:56ch}.hero h1{margin-top:0}@media(max-width:600px){.command code{font-size:13px}.command{padding-left:14px}}
+.wall{max-width:none;padding:0;overflow:hidden}.wall .hero{padding:52px 24px 28px}.wall h1{font-size:clamp(44px,5.6vw,80px)}.wall .start{margin:24px 0 0}
+.rows{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.rows>div{display:flex;gap:14px;justify-content:center}
+.tile{flex:none;height:300px;width:calc(300px*var(--r));border-radius:12px;overflow:hidden;background:#f5f5f5}.tile svg{display:block;width:100%;height:100%}
+.cap{text-align:center;padding:20px}
+@media(max-width:600px){.wall .hero{padding:36px 16px 24px}.tile{height:210px;width:calc(210px*var(--r))}}</style></head><body><header class="top"><a class="brand" href="#"><img src="../../../editor/public/favicon.svg" alt="" width="28" height="28">FastDraw</a><nav><a href="#">Looks</a><a href="#">Kinds</a><a href="#">Set up</a><a href="#">GitHub</a><a class="btn focal" href="#">Open the editor</a></nav></header><main class="wall"><section class="hero"><h1>Create diagrams with AI</h1><p class="lede">Ask your coding agent for a diagram. It writes a small text file and checks the layout, and you edit the same file on a canvas in your browser.</p><div class="start"><div class="command"><code>npx skills add coccor/fastdraw</code><button class="copy">Copy</button></div></div></section>
+<div class="rows"><div><div class="tile" style="--r:2.246"><svg viewBox="0 -12 1240 552" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-12" width="1240" height="552" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-12" width="1240" height="552" fill="url(#fd-dots)"/>
+<g opacity="0.22"><path d="M 40,96 L 1200,96" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.1"><path d="M 40,176 L 1200,176" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<g opacity="0.1"><path d="M 40,256 L 1200,256" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<g opacity="0.1"><path d="M 40,336 L 1200,336" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<g opacity="0.22"><path d="M 40,416 L 1200,416" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.22"><path d="M 160,96 L 160,416" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<path d="M 244,160 L 244,185.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="244,192 240.4,182.4 247.6,182.4" fill="#4f5d75"/>
+<path d="M 304,216 L 396,216 Q 404,216 404,224 L 404,265.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="404,272 400.4,262.4 407.6,262.4" fill="#4f5d75"/>
+<path d="M 464,296 L 496,296 Q 504,296 504,288 L 504,224 Q 504,216 512,216 L 537.28,216" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="544,216 534.4,219.6 534.4,212.4" fill="#4f5d75"/>
+<path d="M 604,240 L 604,264.16" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="604,272 599.8,260.8 608.2,260.8" fill="#bf4520"/>
+<path d="M 664,296 L 756,296 Q 764,296 764,288 L 764,166.72" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="764,160 767.6,169.6 760.4,169.6" fill="#4f5d75"/>
+<path d="M 824,136 L 916,136 Q 924,136 924,144 L 924,345.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="924,352 920.4,342.4 927.6,342.4" fill="#4f5d75"/>
+<path d="M 984,376 L 1076,376 Q 1084,376 1084,368 L 1084,326.72" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="1084,320 1087.6,329.6 1080.4,329.6" fill="#4f5d75"/>
+<rect x="249" y="161" width="40" height="12" rx="2" fill="#f5f5f5"/>
+<text x="269" y="171" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">BRIEF</text>
+<rect x="332" y="196" width="44" height="12" rx="2" fill="#f5f5f5"/>
+<text x="354" y="206" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">INVITE</text>
+<rect x="446" y="241" width="56" height="12" rx="2" fill="#f5f5f5"/>
+<text x="474" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">FEEDBACK</text>
+<rect x="609" y="241" width="40" height="12" rx="2" fill="#f5f5f5"/>
+<text x="629" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">OFFER</text>
+<rect x="772" y="221" width="44" height="12" rx="2" fill="#f5f5f5"/>
+<text x="794" y="231" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">SIGNED</text>
+<rect x="932" y="237" width="52" height="12" rx="2" fill="#f5f5f5"/>
+<text x="958" y="247" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">REQUEST</text>
+<rect x="1014" y="356" width="40" height="12" rx="2" fill="#f5f5f5"/>
+<text x="1034" y="366" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">READY</text>
+<rect x="184" y="112" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="184" y="112" width="120" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="244" y="131.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Open role</text>
+<text x="244" y="147" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Job board</text>
+<rect x="184" y="192" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="184" y="192" width="120" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="244" y="211.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Shortlist</text>
+<text x="244" y="227" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Review CVs</text>
+<rect x="344" y="272" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="344" y="272" width="120" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="404" y="291.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Interview</text>
+<text x="404" y="307" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Two rounds</text>
+<rect x="544" y="192" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="544" y="192" width="120" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="604" y="211.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Make offer</text>
+<text x="604" y="227" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Pay and start</text>
+<rect x="544" y="272" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="544" y="272" width="120" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="604" y="291.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Accept</text>
+<text x="604" y="307" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Sign letter</text>
+<rect x="704" y="112" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="704" y="112" width="120" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="764" y="131.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Contract</text>
+<text x="764" y="147" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">HR system</text>
+<rect x="864" y="352" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="864" y="352" width="120" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="924" y="371.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Laptop, access</text>
+<text x="924" y="387" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Ticket</text>
+<rect x="1024" y="272" width="120" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="1024" y="272" width="120" height="48" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="1084" y="291.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Day one</text>
+<text x="1084" y="307" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Starts work</text>
+<line x1="40" y1="448" x2="1200" y2="448" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="40" y="464" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<rect x="40" y="480" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="60" y="488" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Step</text>
+<rect x="143" y="480" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="163" y="488" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Goal</text>
+<line x1="246" y1="485" x2="268.4" y2="485" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="274,485 266,488 266,482" fill="#bf4520"/>
+<text x="280" y="488" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Costliest handoff</text>
+<line x1="425" y1="485" x2="447.4" y2="485" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="453,485 445,488 445,482" fill="#4f5d75"/>
+<text x="459" y="488" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Handoff</text>
+<text x="40" y="56" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Hiring a new engineer</text>
+<text x="60" y="140" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">RECRUITER</text>
+<text x="60" y="220" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">HIRING MANAGER</text>
+<text x="60" y="300" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">CANDIDATE</text>
+<text x="60" y="380" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">IT</text>
+</g></svg></div><div class="tile" style="--r:2.015"><svg viewBox="0 -12 1064 528" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-12" width="1064" height="528" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-12" width="1064" height="528" fill="url(#fd-dots)"/>
+<path d="M 376,220 L 270.72,220" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="264,220 273.6,216.4 273.6,223.6" fill="#4f5d75"/>
+<path d="M 784,196 L 679.84,196" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="672,196 683.2,191.8 683.2,200.2" fill="#bf4520"/>
+<rect x="292" y="200" width="56" height="12" rx="2" fill="#f5f5f5"/>
+<text x="320" y="210" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">RESTRICT</text>
+<rect x="702" y="176" width="52" height="12" rx="2" fill="#f5f5f5"/>
+<text x="728" y="186" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">CASCADE</text>
+<rect x="40" y="176" width="224" height="104" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="176" width="224" height="104" rx="6" fill="#ffffff"/>
+<path d="M 40,208 L 40,182 Q 40,176 46,176 L 258,176 Q 264,176 264,182 L 264,208 Z" fill="rgba(45,49,66,0.06)"/>
+<text x="152" y="196.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">public.users</text>
+<line x1="40" y1="208" x2="264" y2="208" stroke="#2d3142" stroke-width="1"/>
+<text x="52" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">id</text>
+<text x="184.7" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">PK</text>
+<text x="229.2" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">uuid</text>
+<line x1="40" y1="232" x2="264" y2="232" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="52" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">email</text>
+<text x="184.7" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">UQ NN</text>
+<text x="229.2" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">text</text>
+<line x1="40" y1="256" x2="264" y2="256" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="52" y="271.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">name</text>
+<text x="184.7" y="271.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">NN</text>
+<text x="229.2" y="271.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">text</text>
+<rect x="40" y="176" width="224" height="104" rx="6" fill="none" stroke="#2d3142" stroke-width="1"/>
+<rect x="376" y="152" width="296" height="224" rx="6" fill="#f5f5f5"/>
+<rect x="376" y="152" width="296" height="224" rx="6" fill="#ffffff"/>
+<path d="M 376,184 L 376,158 Q 376,152 382,152 L 666,152 Q 672,152 672,158 L 672,184 Z" fill="rgba(45,49,66,0.06)"/>
+<text x="524" y="172.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">public.posts</text>
+<line x1="376" y1="184" x2="672" y2="184" stroke="#2d3142" stroke-width="1"/>
+<text x="388" y="199.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">id</text>
+<text x="552.8" y="199.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">PK</text>
+<text x="597.3" y="199.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">uuid</text>
+<line x1="376" y1="208" x2="672" y2="208" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="388" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">author_id</text>
+<text x="552.8" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">FK NN</text>
+<text x="597.3" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">uuid</text>
+<line x1="376" y1="232" x2="672" y2="232" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="388" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">title</text>
+<text x="552.8" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">NN</text>
+<text x="597.3" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">text</text>
+<line x1="376" y1="256" x2="672" y2="256" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="388" y="271.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">body</text>
+<text x="552.8" y="271.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">NN</text>
+<text x="597.3" y="271.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">text</text>
+<line x1="376" y1="280" x2="672" y2="280" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="388" y="295.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">published_at</text>
+<text x="597.3" y="295.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">timestamptz</text>
+<rect x="376.5" y="304" width="295" height="24" fill="rgba(45,49,66,0.06)"/>
+<line x1="376" y1="304" x2="672" y2="304" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="388" y="319.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142" font-weight="600">Indexes</text>
+<line x1="376" y1="328" x2="672" y2="328" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="388" y="343.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">idx_posts_author</text>
+<line x1="376" y1="352" x2="672" y2="352" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="388" y="367.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">idx_posts_published</text>
+<rect x="376" y="152" width="296" height="224" rx="6" fill="none" stroke="#2d3142" stroke-width="1"/>
+<rect x="784" y="128" width="224" height="128" rx="6" fill="#f5f5f5"/>
+<rect x="784" y="128" width="224" height="128" rx="6" fill="rgba(191,69,32,0.08)"/>
+<path d="M 784,160 L 784,134 Q 784,128 790,128 L 1002,128 Q 1008,128 1008,134 L 1008,160 Z" fill="rgba(45,49,66,0.06)"/>
+<text x="896" y="148.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">public.comments</text>
+<line x1="784" y1="160" x2="1008" y2="160" stroke="#bf4520" stroke-width="1"/>
+<text x="796" y="175.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">id</text>
+<text x="928.7" y="175.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">PK</text>
+<text x="973.2" y="175.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">uuid</text>
+<line x1="784" y1="184" x2="1008" y2="184" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="796" y="199.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">post_id</text>
+<text x="928.7" y="199.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">FK NN</text>
+<text x="973.2" y="199.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">uuid</text>
+<line x1="784" y1="208" x2="1008" y2="208" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="796" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">author</text>
+<text x="928.7" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">NN</text>
+<text x="973.2" y="223.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">text</text>
+<line x1="784" y1="232" x2="1008" y2="232" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="796" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#2d3142">body</text>
+<text x="928.7" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">NN</text>
+<text x="973.2" y="247.42" font-family="'Geist Mono', monospace" font-size="9.5" fill="#4f5d75">text</text>
+<rect x="784" y="128" width="224" height="128" rx="6" fill="none" stroke="#bf4520" stroke-width="1"/>
+<line x1="40" y1="424" x2="1024" y2="424" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="40" y="440" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<rect x="40" y="456" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="60" y="464" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Table</text>
+<rect x="148" y="456" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="168" y="464" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Rows deleted with their parent</text>
+<line x1="375" y1="461" x2="397.4" y2="461" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="403,461 395,464 395,458" fill="#4f5d75"/>
+<text x="409" y="464" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Foreign key · label = ON DELETE</text>
+<line x1="620" y1="461" x2="642.4" y2="461" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="648,461 640,464 640,458" fill="#bf4520"/>
+<text x="654" y="464" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Destructive delete</text>
+<text x="40" y="56" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Blog schema</text>
+<text x="784" y="296" font-family="'Instrument Serif', serif" font-size="14" fill="#2d3142" font-style="italic">Deleting a post deletes its comments.</text>
+</g></svg></div><div class="tile" style="--r:1.783"><svg viewBox="0 -28 1020 572" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-28" width="1020" height="572" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-28" width="1020" height="572" fill="url(#fd-dots)"/>
+<g opacity="0.1"><path d="M 40,456 L 960,456" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<path d="M132,228 C316,228 316,260.02 500,260.02 L500,320 C316,320 316,287.98 132,287.98 Z" fill="rgba(79,93,117,0.18)" stroke="none"/>
+<path d="M132,288 C316,288 316,352.06 500,352.06 L500,424 C316,424 316,359.94 132,359.94 Z" fill="rgba(79,93,117,0.18)" stroke="none"/>
+<path d="M512,260.02 C696,260.02 696,244 880,244 L880,279.98 C696,279.98 696,296 512,296 Z" fill="rgba(79,93,117,0.18)" stroke="none"/>
+<path d="M512,296 C696,296 696,288 880,288 L880,312 C696,312 696,320 512,320 Z" fill="rgba(79,93,117,0.18)" stroke="none"/>
+<path d="M512,352.03 C696,352.03 696,320 880,320 L880,355.97 C696,355.97 696,388 512,388 Z" fill="rgba(79,93,117,0.18)" stroke="none"/>
+<path d="M512,388 C696,388 696,364 880,364 L880,400 C696,400 696,424 512,424 Z" fill="rgba(79,93,117,0.18)" stroke="none"/>
+<path d="M132,120 C316,120 316,120 500,120 L500,228 C316,228 316,228 132,228 Z" fill="rgba(191,69,32,0.28)" stroke="none"/>
+<path d="M512,120 C696,120 696,120 880,120 L880,180 C696,180 696,180 512,180 Z" fill="rgba(191,69,32,0.28)" stroke="none"/>
+<path d="M512,180 C696,180 696,188.01 880,188.01 L880,236 C696,236 696,227.99 512,227.99 Z" fill="rgba(191,69,32,0.28)" stroke="none"/>
+<rect x="120" y="120" width="12" height="240" fill="#f5f5f5"/>
+<rect x="120" y="120" width="12" height="240" fill="#2d3142" stroke="none"/>
+<rect x="500" y="120" width="12" height="108" fill="#f5f5f5"/>
+<rect x="500" y="120" width="12" height="108" fill="#2d3142" stroke="none"/>
+<rect x="500" y="260" width="12" height="60" fill="#f5f5f5"/>
+<rect x="500" y="260" width="12" height="60" fill="#2d3142" stroke="none"/>
+<rect x="500" y="352" width="12" height="72" fill="#f5f5f5"/>
+<rect x="500" y="352" width="12" height="72" fill="#2d3142" stroke="none"/>
+<rect x="880" y="120" width="12" height="60" fill="#f5f5f5"/>
+<rect x="880" y="120" width="12" height="60" fill="#2d3142" stroke="none"/>
+<rect x="880" y="188" width="12" height="48" fill="#f5f5f5"/>
+<rect x="880" y="188" width="12" height="48" fill="#2d3142" stroke="none"/>
+<rect x="880" y="244" width="12" height="36" fill="#f5f5f5"/>
+<rect x="880" y="244" width="12" height="36" fill="#2d3142" stroke="none"/>
+<rect x="880" y="288" width="12" height="24" fill="#f5f5f5"/>
+<rect x="880" y="288" width="12" height="24" fill="#2d3142" stroke="none"/>
+<rect x="880" y="320" width="12" height="36" fill="#f5f5f5"/>
+<rect x="880" y="320" width="12" height="36" fill="#2d3142" stroke="none"/>
+<rect x="880" y="364" width="12" height="36" fill="#f5f5f5"/>
+<rect x="880" y="364" width="12" height="36" fill="#2d3142" stroke="none"/>
+<rect x="40" y="492" width="16" height="8" fill="#f5f5f5"/>
+<rect x="40" y="492" width="16" height="8" fill="rgba(79,93,117,0.18)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="180" y="492" width="16" height="8" fill="#f5f5f5"/>
+<rect x="180" y="492" width="16" height="8" fill="rgba(191,69,32,0.28)" stroke="#bf4520" stroke-width="1"/>
+<rect x="440" y="492" width="16" height="8" fill="#f5f5f5"/>
+<rect x="440" y="492" width="16" height="8" fill="#2d3142" stroke="#2d3142" stroke-width="1"/>
+<text x="40" y="40" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Where a 100-person conference budget goes</text>
+<text x="126" y="76" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">BUDGET</text>
+<text x="506" y="76" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">CATEGORY</text>
+<text x="886" y="76" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LINE ITEM</text>
+<text x="104" y="238" text-anchor="end" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Budget</text>
+<text x="104" y="252" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$60,000</text>
+<text x="506" y="100" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Venue &amp; food</text>
+<text x="506" y="114" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$27,000</text>
+<text x="506" y="240" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Programme</text>
+<text x="506" y="254" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$15,000</text>
+<text x="506" y="332" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Promotion &amp; staff</text>
+<text x="506" y="346" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$18,000</text>
+<text x="908" y="148" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Venue</text>
+<text x="908" y="162" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$15,000</text>
+<text x="908" y="210" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Catering</text>
+<text x="908" y="224" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$12,000</text>
+<text x="908" y="260" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Speakers</text>
+<text x="908" y="274" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$9,000</text>
+<text x="908" y="298" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">AV &amp; stage</text>
+<text x="908" y="312" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$6,000</text>
+<text x="908" y="336" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Marketing</text>
+<text x="908" y="350" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$9,000</text>
+<text x="908" y="380" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Staff</text>
+<text x="908" y="394" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">$9,000</text>
+<text x="40" y="476" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<text x="64" y="500" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Money flowing</text>
+<text x="204" y="500" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Venue and food: the largest share</text>
+<text x="464" y="500" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Amount bar</text>
+</g></svg></div><div class="tile" style="--r:1.424"><svg viewBox="-40 -40 792 556" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="-40" y="-40" width="792" height="556" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="-40" y="-40" width="792" height="556" fill="url(#fd-dots)"/>
+<g opacity="0.2"><path d="M 500,236 L 500,76" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.2"><path d="M 500,236 L 652,187" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.2"><path d="M 500,236 L 594,365" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.2"><path d="M 500,236 L 406,365" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.2"><path d="M 500,236 L 348,187" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<polygon points="500,204 530,226 519,262 481,262 470,226" stroke-linejoin="round" fill="none" stroke="rgba(45,49,66,0.1)" stroke-width="1"/>
+<polygon points="500,172 561,216 538,288 462,288 439,216" stroke-linejoin="round" fill="none" stroke="rgba(45,49,66,0.1)" stroke-width="1"/>
+<polygon points="500,140 591,206 556,314 444,314 409,206" stroke-linejoin="round" fill="none" stroke="rgba(45,49,66,0.1)" stroke-width="1"/>
+<polygon points="500,108 622,196 575,340 425,340 378,196" stroke-linejoin="round" fill="none" stroke="rgba(45,49,66,0.1)" stroke-width="1"/>
+<polygon points="500,76 652,187 594,365 406,365 348,187" stroke-linejoin="round" fill="none" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+<polygon points="500,156 576,211 566,327 462,288 348,187" stroke-linejoin="round" fill="rgba(79,93,117,0.06)" stroke="#4f5d75" stroke-width="1.5"/>
+<polygon points="500,140 652,187 528,275 415,352 454,221" stroke-linejoin="round" fill="rgba(46,90,168,0.06)" stroke="#2e5aa8" stroke-width="1.5"/>
+<polygon points="500,92 607,201 594,365 444,314 409,206" stroke-linejoin="round" fill="rgba(191,69,32,0.14)" stroke="#bf4520" stroke-width="2"/>
+<ellipse cx="500" cy="92" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="500" cy="92" rx="4" ry="4" fill="#bf4520" stroke="none"/>
+<ellipse cx="607" cy="201" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="607" cy="201" rx="4" ry="4" fill="#bf4520" stroke="none"/>
+<ellipse cx="594" cy="365" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="594" cy="365" rx="4" ry="4" fill="#bf4520" stroke="none"/>
+<ellipse cx="444" cy="314" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="444" cy="314" rx="4" ry="4" fill="#bf4520" stroke="none"/>
+<ellipse cx="409" cy="206" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="409" cy="206" rx="4" ry="4" fill="#bf4520" stroke="none"/>
+<line x1="40" y1="424" x2="712" y2="424" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="40" y="440" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<rect x="40" y="456" width="14" height="10" rx="2" fill="#bf4520" stroke="none"/>
+<text x="60" y="464" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Aero 13 · lightest, longest battery</text>
+<rect x="291" y="456" width="14" height="10" rx="2" fill="#2e5aa8" stroke="none"/>
+<text x="311" y="464" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Studio 16</text>
+<rect x="417" y="456" width="14" height="10" rx="2" fill="#4f5d75" stroke="none"/>
+<text x="437" y="464" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Budget 15</text>
+<text x="40" y="48" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Three laptops, five criteria</text>
+<text x="40" y="68" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">SCORES 0 TO 10, HIGHER IS BETTER</text>
+<text x="500" y="58" text-anchor="middle" font-family="'Geist', sans-serif" font-size="11" fill="#2d3142" font-weight="600">Battery</text>
+<text x="667" y="186" font-family="'Geist', sans-serif" font-size="11" fill="#2d3142" font-weight="600">Display</text>
+<text x="603" y="386" text-anchor="middle" font-family="'Geist', sans-serif" font-size="11" fill="#2d3142" font-weight="600">Weight</text>
+<text x="397" y="386" text-anchor="middle" font-family="'Geist', sans-serif" font-size="11" fill="#2d3142" font-weight="600">Speed</text>
+<text x="333" y="186" text-anchor="end" font-family="'Geist', sans-serif" font-size="11" fill="#2d3142" font-weight="600">Price</text>
+<text x="494" y="207" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580">2</text>
+<text x="494" y="175" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580">4</text>
+<text x="494" y="143" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580">6</text>
+<text x="494" y="111" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580">8</text>
+<text x="494" y="79" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580">10</text>
+</g></svg></div><div class="tile" style="--r:1.600"><svg viewBox="-28 -40 1056 660" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="-28" y="-40" width="1056" height="660" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="-28" y="-40" width="1056" height="660" fill="url(#fd-dots)"/>
+<rect x="12" y="76" width="976" height="136" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<rect x="24" y="80" width="32" height="12" rx="2" fill="#f5f5f5"/>
+<rect x="24" y="80" width="32" height="12" rx="2" fill="rgba(45,49,66,0.02)"/>
+<text x="40" y="89" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580" letter-spacing="0.98">PLAN</text>
+<rect x="12" y="220" width="976" height="176" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<rect x="24" y="224" width="48" height="12" rx="2" fill="#f5f5f5"/>
+<rect x="24" y="224" width="48" height="12" rx="2" fill="rgba(45,49,66,0.02)"/>
+<text x="48" y="233" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580" letter-spacing="0.98">PREPARE</text>
+<rect x="12" y="404" width="976" height="136" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<rect x="24" y="408" width="32" height="12" rx="2" fill="#f5f5f5"/>
+<rect x="24" y="408" width="32" height="12" rx="2" fill="rgba(45,49,66,0.02)"/>
+<text x="40" y="417" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580" letter-spacing="0.98">MOVE</text>
+<rect x="264" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="328" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="392" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="456" y="36" width="1" height="504" fill="rgba(45,49,66,0.16)" stroke="none"/>
+<rect x="520" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="584" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="648" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="712" y="36" width="1" height="504" fill="rgba(45,49,66,0.16)" stroke="none"/>
+<rect x="776" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="840" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="904" y="64" width="1" height="476" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="904" y="36" width="1" height="504" fill="rgba(191,69,32,0.6)" stroke="none"/>
+<g opacity="0.2"><path d="M 200,64 L 968,64" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<g opacity="0.2"><path d="M 200,36 L 200,540" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<g opacity="0.1"><path d="M 24,556 L 968,556" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<rect x="200" y="100" width="128" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="200" y="100" width="128" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="264" y="140" width="192" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="264" y="140" width="192" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="328" y="180" width="128" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="328" y="180" width="128" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="392" y="244" width="192" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="392" y="244" width="192" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="456" y="284" width="320" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="456" y="284" width="320" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="520" y="324" width="320" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="520" y="324" width="320" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="648" y="364" width="192" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="648" y="364" width="192" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="712" y="428" width="128" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="712" y="428" width="128" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="840" y="468" width="64" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="840" y="468" width="64" height="24" rx="4" fill="rgba(191,69,32,0.12)" stroke="#bf4520" stroke-width="1"/>
+<rect x="904" y="508" width="64" height="24" rx="4" fill="#f5f5f5"/>
+<rect x="904" y="508" width="64" height="24" rx="4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="120" y="566" width="20" height="12" rx="3" fill="#f5f5f5"/>
+<rect x="120" y="566" width="20" height="12" rx="3" fill="rgba(191,69,32,0.12)" stroke="#bf4520" stroke-width="1"/>
+<rect x="400" y="566" width="20" height="12" rx="3" fill="#f5f5f5"/>
+<rect x="400" y="566" width="20" height="12" rx="3" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="500" y="566" width="20" height="12" fill="#f5f5f5"/>
+<rect x="500" y="566" width="20" height="12" fill="rgba(45,49,66,0.06)" stroke="none"/>
+<rect x="600" y="566" width="20" height="12" fill="#f5f5f5"/>
+<rect x="600" y="566" width="20" height="12" fill="rgba(191,69,32,0.6)" stroke="none"/>
+<text x="24" y="28" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Office move: three months, one deadline</text>
+<text x="904" y="30" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520">OLD LEASE ENDS</text>
+<text x="328" y="48" text-anchor="middle" font-family="'Geist', sans-serif" font-size="9" fill="#2d3142" font-weight="600">March</text>
+<text x="584" y="48" text-anchor="middle" font-family="'Geist', sans-serif" font-size="9" fill="#2d3142" font-weight="600">April</text>
+<text x="840" y="48" text-anchor="middle" font-family="'Geist', sans-serif" font-size="9" fill="#2d3142" font-weight="600">May</text>
+<text x="232" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W1</text>
+<text x="296" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W2</text>
+<text x="360" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W3</text>
+<text x="424" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W4</text>
+<text x="488" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W5</text>
+<text x="552" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W6</text>
+<text x="616" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W7</text>
+<text x="680" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W8</text>
+<text x="744" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W9</text>
+<text x="808" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W10</text>
+<text x="872" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W11</text>
+<text x="936" y="59" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580">W12</text>
+<text x="24" y="116" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Choose new building</text>
+<text x="24" y="156" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Space plan and budget</text>
+<text x="24" y="196" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Sign new lease</text>
+<text x="24" y="260" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Order furniture</text>
+<text x="24" y="300" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Fit-out works</text>
+<text x="24" y="340" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Staff comms and labelling</text>
+<text x="24" y="380" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">IT and network install</text>
+<text x="24" y="444" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Pack up</text>
+<text x="24" y="484" font-family="'Geist', sans-serif" font-size="10" fill="#bf4520" font-weight="600">Move weekend</text>
+<text x="872" y="484" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#bf4520">GATE</text>
+<text x="24" y="524" font-family="'Geist', sans-serif" font-size="10" fill="#2d3142" font-weight="600">Settle in</text>
+<text x="24" y="576" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<text x="148" y="576" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Move weekend: everything leads to it</text>
+<text x="428" y="576" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Task</text>
+<text x="528" y="576" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Phase</text>
+<text x="628" y="576" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Hard deadline</text>
+</g></svg></div></div><div><div class="tile" style="--r:2.294"><svg viewBox="0 -12 1000 436" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-12" width="1000" height="436" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-12" width="1000" height="436" fill="url(#fd-dots)"/>
+<g opacity="0.45"><path d="M 80,210 L 920,210" fill="none" stroke="rgb(79,93,117)" stroke-width="1"/></g>
+<g opacity="0.2"><path d="M 80,202 L 80,218" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.2"><path d="M 500,202 L 500,218" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.2"><path d="M 920,202 L 920,218" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.3"><path d="M 115,210 L 115,266" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.3"><path d="M 185,154 L 185,210" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.3"><path d="M 255,210 L 255,266" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.3"><path d="M 360,154 L 360,210" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<path d="M 465,210 L 465,266" fill="none" stroke="#bf4520" stroke-width="1"/>
+<g opacity="0.3"><path d="M 570,154 L 570,210" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.3"><path d="M 710,210 L 710,266" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.3"><path d="M 850,154 L 850,210" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.1"><path d="M 40,356 L 960,356" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<ellipse cx="115" cy="210" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="115" cy="210" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="185" cy="210" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="185" cy="210" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="255" cy="210" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="255" cy="210" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="360" cy="210" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="360" cy="210" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="465" cy="210" rx="6" ry="6" fill="#f5f5f5"/>
+<ellipse cx="465" cy="210" rx="6" ry="6" fill="#bf4520" stroke="none"/>
+<ellipse cx="570" cy="210" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="570" cy="210" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="710" cy="210" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="710" cy="210" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="850" cy="210" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="850" cy="210" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="124" cy="376" rx="4" ry="4" fill="#f5f5f5"/>
+<ellipse cx="124" cy="376" rx="4" ry="4" fill="#2d3142" stroke="none"/>
+<ellipse cx="206" cy="376" rx="6" ry="6" fill="#f5f5f5"/>
+<ellipse cx="206" cy="376" rx="6" ry="6" fill="#bf4520" stroke="none"/>
+<text x="40" y="56" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">The first two years of a startup</text>
+<text x="80" y="236" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580" letter-spacing="1.44">JAN 2025</text>
+<text x="500" y="236" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580" letter-spacing="1.44">JAN 2026</text>
+<text x="920" y="236" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#5a6580" letter-spacing="1.44">JAN 2027</text>
+<text x="115" y="282" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">FEB 2025</text>
+<text x="115" y="298" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Company founded</text>
+<text x="115" y="314" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">two founders</text>
+<text x="185" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">APR 2025</text>
+<text x="185" y="134" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">First prototype</text>
+<text x="185" y="150" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">demo to 5 users</text>
+<text x="255" y="282" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">JUN 2025</text>
+<text x="255" y="298" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">First paying client</text>
+<text x="255" y="314" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">a local bakery chain</text>
+<text x="360" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">SEP 2025</text>
+<text x="360" y="134" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Seed round</text>
+<text x="360" y="150" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">1.2M raised</text>
+<text x="465" y="282" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="1.44">DEC 2025</text>
+<text x="465" y="298" text-anchor="middle" font-family="'Geist', sans-serif" font-size="14" fill="#2d3142" font-weight="600">Pivot to B2B</text>
+<text x="465" y="314" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">turning point</text>
+<text x="570" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">MAR 2026</text>
+<text x="570" y="134" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">10 enterprise clients</text>
+<text x="570" y="150" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">all on annual plans</text>
+<text x="710" y="282" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">JUL 2026</text>
+<text x="710" y="298" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Series A</text>
+<text x="710" y="314" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">8M raised</text>
+<text x="850" y="118" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">NOV 2026</text>
+<text x="850" y="134" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Team of 25</text>
+<text x="850" y="150" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">three offices</text>
+<text x="40" y="380" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<text x="136" y="380" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Event</text>
+<text x="220" y="380" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Turning point</text>
+<text x="340" y="380" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Spacing follows real time: 35px per month</text>
+</g></svg></div><div class="tile" style="--r:2.164"><svg viewBox="20 -12 1212 560" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="20" y="-12" width="1212" height="560" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="20" y="-12" width="1212" height="560" fill="url(#fd-dots)"/>
+<path d="M 76,240 L 129.28,240" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="136,240 126.4,243.6 126.4,236.4" fill="#4f5d75"/>
+<path d="M 296,240 L 353.28,240" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="360,240 350.4,243.6 350.4,236.4" fill="#4f5d75"/>
+<path d="M 520,240 L 577.28,240" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="584,240 574.4,243.6 574.4,236.4" fill="#4f5d75"/>
+<path d="M 744,240 L 800.16,240" fill="none" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="808,240 796.8,244.2 796.8,235.8" fill="#bf4520"/>
+<path d="M 968,240 L 1025.28,240" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="1032,240 1022.4,243.6 1022.4,236.4" fill="#4f5d75"/>
+<path d="M 1112,280 L 1112,329.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="1112,336 1108.4,326.4 1115.6,326.4" fill="#4f5d75"/>
+<path d="M 664,200 L 662.9,189.3 L 659.6,179.5 L 654.4,170.6 L 647.4,162.7 L 638.9,155.7 L 629,149.6 L 617.9,144.5 L 605.9,140.3 L 593.1,137 L 579.7,134.7 L 566,133.3 L 552,132.8 L 538,133.3 L 524.3,134.7 L 510.9,137 L 498.1,140.3 L 486.1,144.5 L 475,149.6 L 465.1,155.7 L 456.6,162.7 L 449.6,170.6 L 444.4,179.5 L 441.1,189.3 L 440.69,193.32" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4"/>
+<polygon points="440,200 437.4,190.08 444.56,190.82" fill="#4f5d75"/>
+<path d="M 888,280 L 888,337.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="888,344 884.4,334.4 891.6,334.4" fill="#4f5d75"/>
+<path d="M 808,384 L 448,384 Q 440,384 440,376 L 440,286.72" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="440,280 443.6,289.6 436.4,289.6" fill="#4f5d75"/>
+<rect x="80" y="220" width="52" height="12" rx="2" fill="#f5f5f5"/>
+<text x="106" y="230" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">CREATED</text>
+<rect x="306" y="220" width="44" height="12" rx="2" fill="#f5f5f5"/>
+<text x="328" y="230" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">ASSIGN</text>
+<rect x="538" y="220" width="28" height="12" rx="2" fill="#f5f5f5"/>
+<text x="552" y="230" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">ASK</text>
+<rect x="750" y="220" width="52" height="12" rx="2" fill="#f5f5f5"/>
+<text x="776" y="230" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#bf4520" letter-spacing="0.48">CONFIRM</text>
+<rect x="978" y="220" width="44" height="12" rx="2" fill="#f5f5f5"/>
+<text x="1000" y="230" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">7 DAYS</text>
+<rect x="502" y="115" width="100" height="12" rx="2" fill="#f5f5f5"/>
+<text x="552" y="124" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">CUSTOMER REPLIES</text>
+<rect x="896" y="305" width="100" height="12" rx="2" fill="#f5f5f5"/>
+<text x="946" y="315" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">CUSTOMER REPLIES</text>
+<rect x="596" y="364" width="56" height="12" rx="2" fill="#f5f5f5"/>
+<text x="624" y="374" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">REASSIGN</text>
+<ellipse cx="68" cy="240" rx="8" ry="8" fill="#f5f5f5"/>
+<ellipse cx="68" cy="240" rx="8" ry="8" fill="#2d3142" stroke="none"/>
+<rect x="136" y="200" width="160" height="80" rx="8" fill="#f5f5f5"/>
+<rect x="136" y="200" width="160" height="80" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="216" y="235.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">New</text>
+<text x="216" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Just received</text>
+<rect x="360" y="200" width="160" height="80" rx="8" fill="#f5f5f5"/>
+<rect x="360" y="200" width="160" height="80" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="440" y="235.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Assigned</text>
+<text x="440" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">An agent owns it</text>
+<rect x="584" y="200" width="160" height="80" rx="8" fill="#f5f5f5"/>
+<rect x="584" y="200" width="160" height="80" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="664" y="235.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Waiting on customer</text>
+<text x="664" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Clock paused</text>
+<rect x="808" y="200" width="160" height="80" rx="8" fill="#f5f5f5"/>
+<rect x="808" y="200" width="160" height="80" rx="8" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="888" y="235.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Resolved</text>
+<text x="888" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Fix confirmed</text>
+<rect x="1032" y="200" width="160" height="80" rx="8" fill="#f5f5f5"/>
+<rect x="1032" y="200" width="160" height="80" rx="8" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="1112" y="235.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Closed</text>
+<text x="1112" y="251" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Read only</text>
+<rect x="808" y="344" width="160" height="80" rx="8" fill="#f5f5f5"/>
+<rect x="808" y="344" width="160" height="80" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="888" y="379.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Reopened</text>
+<text x="888" y="395" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Customer is back</text>
+<ellipse cx="1112" cy="344" rx="8" ry="8" fill="none" stroke="#2d3142" stroke-width="1"/>
+<ellipse cx="1112" cy="344" rx="5" ry="5" fill="#f5f5f5"/>
+<ellipse cx="1112" cy="344" rx="5" ry="5" fill="#2d3142" stroke="none"/>
+<line x1="60" y1="456" x2="1192" y2="456" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="60" y="472" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<rect x="60" y="488" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="80" y="496" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">State</text>
+<rect x="168" y="488" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="188" y="496" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Successful outcome</text>
+<rect x="337" y="488" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="357" y="496" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Resting place</text>
+<line x1="483" y1="493" x2="505.4" y2="493" stroke="#bf4520" stroke-width="1.4"/>
+<polygon points="511,493 503,496 503,490" fill="#bf4520"/>
+<text x="517" y="496" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Main path</text>
+<line x1="624" y1="493" x2="646.4" y2="493" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4"/>
+<polygon points="652,493 644,496 644,490" fill="#4f5d75"/>
+<text x="658" y="496" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Back to earlier state</text>
+<text x="60" y="56" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Life of a support ticket</text>
+</g></svg></div><div class="tile" style="--r:1.773"><svg viewBox="8 -16 936 528" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="8" y="-16" width="936" height="528" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="8" y="-16" width="936" height="528" fill="url(#fd-dots)"/>
+<rect x="48" y="92" width="232" height="304" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.2)" stroke-width="0.8" stroke-dasharray="4,4"/>
+<rect x="122" y="96" width="84" height="12" rx="2" fill="#f5f5f5"/>
+<rect x="122" y="96" width="84" height="12" rx="2" fill="rgba(45,49,66,0.02)"/>
+<text x="164" y="105" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580" letter-spacing="0.98">EU / EU-WEST-1</text>
+<rect x="360" y="92" width="232" height="164" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.2)" stroke-width="0.8" stroke-dasharray="4,4"/>
+<rect x="442" y="96" width="68" height="12" rx="2" fill="#f5f5f5"/>
+<rect x="442" y="96" width="68" height="12" rx="2" fill="rgba(45,49,66,0.02)"/>
+<text x="476" y="105" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580" letter-spacing="0.98">GLOBAL EDGE</text>
+<rect x="672" y="92" width="232" height="304" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.2)" stroke-width="0.8" stroke-dasharray="4,4"/>
+<rect x="746" y="96" width="84" height="12" rx="2" fill="#f5f5f5"/>
+<rect x="746" y="96" width="84" height="12" rx="2" fill="rgba(45,49,66,0.02)"/>
+<text x="788" y="105" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#5a6580" letter-spacing="0.98">US / US-EAST-1</text>
+<path d="M 376,182 L 270.72,182" fill="none" stroke="#2e5aa8" stroke-width="1.2"/>
+<polygon points="264,182 273.6,178.4 273.6,185.6" fill="#2e5aa8"/>
+<path d="M 576,182 L 681.28,182" fill="none" stroke="#2e5aa8" stroke-width="1.2"/>
+<polygon points="688,182 678.4,185.6 678.4,178.4" fill="#2e5aa8"/>
+<path d="M 164,240 L 164,289.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="164,296 160.4,286.4 167.6,286.4" fill="#4f5d75"/>
+<path d="M 788,240 L 788,289.28" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+<polygon points="788,296 784.4,286.4 791.6,286.4" fill="#4f5d75"/>
+<path d="M 264,338 L 681.28,338" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4"/>
+<polygon points="688,338 678.4,341.6 678.4,334.4" fill="#4f5d75"/>
+<rect x="290" y="162" width="60" height="12" rx="2" fill="#f5f5f5"/>
+<text x="320" y="172" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2e5aa8" letter-spacing="0.48">HTTPS:443</text>
+<rect x="602" y="162" width="60" height="12" rx="2" fill="#f5f5f5"/>
+<text x="632" y="172" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2e5aa8" letter-spacing="0.48">HTTPS:443</text>
+<rect x="172" y="261" width="56" height="12" rx="2" fill="#f5f5f5"/>
+<text x="200" y="271" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">TLS:5432</text>
+<rect x="796" y="261" width="56" height="12" rx="2" fill="#f5f5f5"/>
+<text x="824" y="271" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">TLS:5432</text>
+<rect x="448" y="318" width="56" height="12" rx="2" fill="#f5f5f5"/>
+<text x="476" y="328" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="0.48">TLS:5432</text>
+<rect x="64" y="124" width="200" height="116" rx="6" fill="#f5f5f5"/>
+<rect x="64" y="124" width="200" height="116" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="72" y="132" width="28" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+<text x="86" y="140.52" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#2d3142" letter-spacing="0.56">POD</text>
+<rect x="72" y="176" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="72" y="176" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<rect x="72" y="208" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="72" y="208" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<rect x="228" y="132" width="28" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+<text x="242" y="140.38" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2d3142">x6</text>
+<rect x="64" y="296" width="200" height="84" rx="6" fill="#f5f5f5"/>
+<rect x="64" y="296" width="200" height="84" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="72" y="304" width="24" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+<text x="84" y="312.52" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#4f5d75" letter-spacing="0.56">DB</text>
+<rect x="72" y="348" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="72" y="348" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<rect x="376" y="124" width="200" height="116" rx="6" fill="#f5f5f5"/>
+<rect x="376" y="124" width="200" height="116" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<rect x="384" y="132" width="24" height="12" rx="2" fill="none" stroke="rgba(191,69,32,0.5)" stroke-width="0.8"/>
+<text x="396" y="140.52" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#bf4520" letter-spacing="0.56">LB</text>
+<rect x="384" y="176" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="384" y="176" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<rect x="384" y="208" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="384" y="208" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<rect x="688" y="124" width="200" height="116" rx="6" fill="#f5f5f5"/>
+<rect x="688" y="124" width="200" height="116" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="696" y="132" width="28" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+<text x="710" y="140.52" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#2d3142" letter-spacing="0.56">POD</text>
+<rect x="696" y="176" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="696" y="176" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<rect x="696" y="208" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="696" y="208" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<rect x="852" y="132" width="28" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.4)" stroke-width="0.8"/>
+<text x="866" y="140.38" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#2d3142">x6</text>
+<rect x="688" y="296" width="200" height="84" rx="6" fill="#f5f5f5"/>
+<rect x="688" y="296" width="200" height="84" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<rect x="696" y="304" width="24" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.5)" stroke-width="0.8"/>
+<text x="708" y="312.52" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="7" fill="#4f5d75" letter-spacing="0.56">DB</text>
+<rect x="696" y="348" width="184" height="24" rx="6" fill="#f5f5f5"/>
+<rect x="696" y="348" width="184" height="24" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+<line x1="48" y1="420" x2="904" y2="420" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="48" y="436" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<rect x="48" y="452" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="68" y="460" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">API pods</text>
+<rect x="170" y="452" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="190" y="460" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Single point of failure</text>
+<rect x="364" y="452" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<text x="384" y="460" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Data host</text>
+<line x1="490" y1="457" x2="512.4" y2="457" stroke="#2e5aa8" stroke-width="1.2"/>
+<polygon points="518,457 510,460 510,454" fill="#2e5aa8"/>
+<text x="524" y="460" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Request crossing a zone</text>
+<line x1="698" y1="457" x2="720.4" y2="457" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4"/>
+<polygon points="726,457 718,460 718,454" fill="#4f5d75"/>
+<text x="732" y="460" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Async replication</text>
+<text x="48" y="52" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Video-streaming API in two regions</text>
+<text x="164" y="164" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">API pods</text>
+<text x="80" y="192" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">stream-api</text>
+<text x="248" y="192" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v3.2.0</text>
+<text x="80" y="224" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">envoy</text>
+<text x="248" y="224" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v1.31.0</text>
+<text x="164" y="336" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Catalogue DB</text>
+<text x="80" y="364" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">postgres</text>
+<text x="248" y="364" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v15.4</text>
+<text x="476" y="164" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Global load balancer</text>
+<text x="392" y="192" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">anycast-lb</text>
+<text x="560" y="192" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v2.7.0</text>
+<text x="392" y="224" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">waf-rules</text>
+<text x="560" y="224" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v2024.11</text>
+<text x="788" y="164" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">API pods</text>
+<text x="704" y="192" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">stream-api</text>
+<text x="872" y="192" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v3.2.0</text>
+<text x="704" y="224" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">envoy</text>
+<text x="872" y="224" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v1.31.0</text>
+<text x="788" y="336" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Catalogue DB</text>
+<text x="704" y="364" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142">postgres</text>
+<text x="872" y="364" text-anchor="end" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">v15.4</text>
+</g></svg></div><div class="tile" style="--r:1.435"><svg viewBox="0 -24 752 524" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-24" width="752" height="524" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-24" width="752" height="524" fill="url(#fd-dots)"/>
+<ellipse cx="500" cy="180" rx="140" ry="140" fill="rgba(45,49,66,0.04)" stroke="#2d3142" stroke-width="1"/>
+<ellipse cx="428" cy="320" rx="140" ry="140" fill="rgba(79,93,117,0.05)" stroke="#4f5d75" stroke-width="1"/>
+<ellipse cx="572" cy="320" rx="140" ry="140" fill="rgba(90,101,128,0.05)" stroke="#5a6580" stroke-width="1"/>
+<polygon points="500,200 489,207 479,215 470,224 462,233 455,244 448,255 443,266 438,278 435,290 433,303 446,309 459,314 472,317 486,319 500,320 514,319 528,317 541,314 554,309 567,303 565,290 562,278 557,266 552,255 545,244 538,233 530,224 521,215 511,207" stroke-linejoin="round" fill="#f5f5f5"/>
+<polygon points="500,200 489,207 479,215 470,224 462,233 455,244 448,255 443,266 438,278 435,290 433,303 446,309 459,314 472,317 486,319 500,320 514,319 528,317 541,314 554,309 567,303 565,290 562,278 557,266 552,255 545,244 538,233 530,224 521,215 511,207" stroke-linejoin="round" fill="#bf4520" stroke="none"/>
+<text x="40" y="44" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">A good first issue</text>
+<text x="500" y="262" text-anchor="middle" font-family="'Geist', sans-serif" font-size="14" fill="#ffffff" font-weight="600">Good first</text>
+<text x="500" y="280" text-anchor="middle" font-family="'Geist', sans-serif" font-size="14" fill="#ffffff" font-weight="600">issue</text>
+<text x="500" y="96" text-anchor="middle" font-family="'Geist', sans-serif" font-size="14" fill="#2d3142" font-weight="600">Wanted</text>
+<text x="500" y="112" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75" letter-spacing="1.62">THE PROJECT NEEDS IT</text>
+<text x="364" y="340" text-anchor="middle" font-family="'Geist', sans-serif" font-size="14" fill="#2d3142" font-weight="600">Small</text>
+<text x="364" y="356" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75" letter-spacing="1.62">A DAY OR LESS</text>
+<text x="636" y="340" text-anchor="middle" font-family="'Geist', sans-serif" font-size="14" fill="#2d3142" font-weight="600">Well described</text>
+<text x="636" y="356" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75" letter-spacing="1.62">STEPS AND CONTEXT</text>
+<text x="412" y="240" text-anchor="middle" font-family="'Geist', sans-serif" font-size="10" fill="#4f5d75">Vague</text>
+<text x="588" y="240" text-anchor="middle" font-family="'Geist', sans-serif" font-size="10" fill="#4f5d75">Too big</text>
+<text x="500" y="372" text-anchor="middle" font-family="'Geist', sans-serif" font-size="10" fill="#4f5d75">Nobody asked</text>
+</g></svg></div><div class="tile" style="--r:1.701"><svg viewBox="0 -32 1000 588" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-32" width="1000" height="588" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-32" width="1000" height="588" fill="url(#fd-dots)"/>
+<g opacity="0.55"><path d="M 196,224 L 243,224" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.55"><path d="M 320,176 L 366,176" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.55"><path d="M 443,212 L 490,212" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.55"><path d="M 566,181.6 L 613,181.6" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.55"><path d="M 690,205.6 L 736,205.6" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<g opacity="0.55"><path d="M 813,189.6 L 860,189.6" fill="none" stroke="rgb(45,49,66)" stroke-width="1"/></g>
+<text x="88" y="418.8" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">0</text>
+<line x1="96" y1="336" x2="960" y2="336" stroke="rgba(45,49,66,0.08)" stroke-width="1"/>
+<text x="88" y="338.8" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">100</text>
+<line x1="96" y1="256" x2="960" y2="256" stroke="rgba(45,49,66,0.08)" stroke-width="1"/>
+<text x="88" y="258.8" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">200</text>
+<line x1="96" y1="176" x2="960" y2="176" stroke="rgba(45,49,66,0.08)" stroke-width="1"/>
+<text x="88" y="178.8" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">300</text>
+<line x1="96" y1="96" x2="960" y2="96" stroke="rgba(45,49,66,0.08)" stroke-width="1"/>
+<text x="88" y="98.8" text-anchor="end" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">400</text>
+<text x="157.71" y="432" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">FY25 profit</text>
+<text x="281.14" y="432" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">Sales growth</text>
+<text x="404.57" y="432" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">Cost of goods</text>
+<text x="528" y="432" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">Pricing</text>
+<text x="651.43" y="432" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">Marketing</text>
+<text x="774.86" y="432" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">New products</text>
+<text x="898.29" y="432" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">FY26 profit</text>
+<rect x="119.21" y="224" width="76.99" height="192" fill="rgba(45,49,66,0.15)" stroke="#2d3142" stroke-width="1"/>
+<text x="157.7" y="220" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">240</text>
+<rect x="859.79" y="189.6" width="76.99" height="226.4" fill="rgba(45,49,66,0.15)" stroke="#2d3142" stroke-width="1"/>
+<text x="898.29" y="185.6" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">283</text>
+<rect x="242.64" y="176" width="76.99" height="48" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<text x="281.14" y="172" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">+60</text>
+<rect x="489.5" y="181.6" width="76.99" height="30.4" fill="rgba(79,93,117,0.15)" stroke="#4f5d75" stroke-width="1"/>
+<text x="528" y="177.6" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">+38</text>
+<rect x="366.07" y="176" width="76.99" height="36" fill="rgba(90,101,128,0.15)" stroke="#5a6580" stroke-width="1"/>
+<text x="404.57" y="222" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">-45</text>
+<rect x="612.93" y="181.6" width="76.99" height="24" fill="rgba(90,101,128,0.15)" stroke="#5a6580" stroke-width="1"/>
+<text x="651.42" y="215.6" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">-30</text>
+<rect x="736.36" y="189.6" width="76.99" height="16" fill="rgba(191,69,32,0.15)" stroke="#bf4520" stroke-width="1"/>
+<text x="774.86" y="185.6" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75">+20</text>
+<path d="M 96,96 L 96,416 L 960,416" fill="none" stroke="rgba(45,49,66,0.25)" stroke-width="1"/>
+<text x="96" y="84" font-family="'Geist', sans-serif" font-size="10" fill="#4f5d75">Profit · $k</text>
+<line x1="40" y1="464" x2="960" y2="464" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="40" y="480" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<rect x="40" y="496" width="14" height="10" rx="2" fill="#2d3142" stroke="none"/>
+<text x="60" y="504" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Start and end profit</text>
+<rect x="219" y="496" width="14" height="10" rx="2" fill="#4f5d75" stroke="none"/>
+<text x="239" y="504" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Added</text>
+<rect x="327" y="496" width="14" height="10" rx="2" fill="#5a6580" stroke="none"/>
+<text x="347" y="504" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Removed</text>
+<rect x="444" y="496" width="14" height="10" rx="2" fill="#bf4520" stroke="none"/>
+<text x="464" y="504" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">New products: the step we launched</text>
+<text x="40" y="36" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">How last year's profit became this year's</text>
+</g></svg></div><div class="tile" style="--r:2.288"><svg viewBox="0 -12 1336 584" aria-hidden="true"><g style="font-variant-ligatures:none;text-rendering:geometricPrecision">
+<rect class="fd-page" x="0" y="-12" width="1336" height="584" fill="#f5f5f5"/>
+<defs><pattern id="fd-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.055)"/></pattern></defs>
+<rect class="fd-page" x="0" y="-12" width="1336" height="584" fill="url(#fd-dots)"/>
+<g opacity="0.1"><path d="M 40,172 L 1296,172" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<g opacity="0.1"><path d="M 40,320 L 1296,320" fill="none" stroke="rgb(45,49,66)" stroke-width="0.8"/></g>
+<path d="M 668,144 L 668,208" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 268,208 L 1068,208" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 268,208 L 268,244" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 668,208 L 668,244" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 1068,208 L 1068,244" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 268,292 L 268,356" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 108,356 L 428,356" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 108,356 L 108,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 268,356 L 268,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 428,356 L 428,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 668,292 L 668,356" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 588,356 L 748,356" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 588,356 L 588,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 748,356 L 748,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 1068,292 L 1068,356" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 908,356 L 1228,356" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 908,356 L 908,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 1068,356 L 1068,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<path d="M 1228,356 L 1228,392" fill="none" stroke="#4f5d75" stroke-width="1"/>
+<rect x="556" y="96" width="224" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="556" y="96" width="224" height="48" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="668" y="115.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Dana Okafor</text>
+<text x="668" y="131" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Director of Product</text>
+<rect x="188" y="244" width="160" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="188" y="244" width="160" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="268" y="263.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Mia Chen</text>
+<text x="268" y="279" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Checkout squad</text>
+<rect x="588" y="244" width="160" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="588" y="244" width="160" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="668" y="263.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Raj Patel</text>
+<text x="668" y="279" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Search squad</text>
+<rect x="988" y="244" width="160" height="48" rx="6" fill="#f5f5f5"/>
+<rect x="988" y="244" width="160" height="48" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="1068" y="263.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Lena Fischer</text>
+<text x="1068" y="279" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Growth squad</text>
+<rect x="40" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="108" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Tom Berg</text>
+<text x="108" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Product designer</text>
+<rect x="200" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="200" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="268" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Ana Silva</text>
+<text x="268" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Engineer</text>
+<rect x="360" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="360" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="428" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Sam Wu</text>
+<text x="428" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Engineer</text>
+<rect x="520" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="520" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="588" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Ivo Novak</text>
+<text x="588" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Engineer</text>
+<rect x="680" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="680" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="748" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Noor Haddad</text>
+<text x="748" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Data scientist</text>
+<rect x="840" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="840" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="908" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Zoe Martin</text>
+<text x="908" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Growth engineer</text>
+<rect x="1000" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="1000" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.2)" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="1068" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Open role</text>
+<text x="1068" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Analyst, hiring</text>
+<rect x="1160" y="392" width="136" height="56" rx="6" fill="#f5f5f5"/>
+<rect x="1160" y="392" width="136" height="56" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="1228" y="415.32" text-anchor="middle" font-family="'Geist', sans-serif" font-size="12" fill="#2d3142" font-weight="600">Kai Tanaka</text>
+<text x="1228" y="431" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="9" fill="#4f5d75">Marketing</text>
+<line x1="40" y1="480" x2="1296" y2="480" stroke="rgba(45,49,66,0.1)" stroke-width="0.8"/>
+<text x="40" y="496" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">LEGEND</text>
+<rect x="40" y="512" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="60" y="520" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Director</text>
+<rect x="162" y="512" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="182" y="520" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Squad lead</text>
+<rect x="294" y="512" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.3)" stroke-width="1"/>
+<text x="314" y="520" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Team member</text>
+<rect x="430" y="512" width="14" height="10" rx="2" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.2)" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="450" y="520" font-family="'Geist', sans-serif" font-size="8.5" fill="#4f5d75">Open role, not yet filled</text>
+<text x="40" y="56" font-family="'Instrument Serif', serif" font-size="28" fill="#2d3142" letter-spacing="-0.56">Product team</text>
+<text x="40" y="88" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">DIRECTOR</text>
+<text x="40" y="196" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">SQUAD LEADS</text>
+<text x="40" y="344" font-family="'Geist Mono', monospace" font-size="8" fill="#4f5d75" letter-spacing="1.44">ENGINEERS AND SPECIALISTS</text>
+</g></svg></div></div></div>
+<p class="small muted cap">All of these were written by a coding agent. <a href="#kinds">See the 44 examples</a></p></main></body></html>

@@ -1,0 +1,11 @@
+you: external "You" sub="ask for a diagram" at 40,40 160x64 icon=user
+agent: node "Coding agent" sub="Claude Code, Codex" at 296,40 176x64 icon=terminal
+file: focal "checkout.fdraw" sub="one element per line" at 584,40 176x64 icon=file
+png: node "PNG or SVG" sub="for a README" at 872,40 160x64 icon=image
+check: node "fastdraw check" sub="finds overlaps" at 296,184 176x64 icon=list
+editor: node "Editor" sub="in your browser" at 584,184 176x64 icon=browser
+you -> agent "asks"
+agent -> file "writes" style=primary
+file -> png "renders"
+agent <-> check "line numbers"
+editor <-> file "saves edits"
