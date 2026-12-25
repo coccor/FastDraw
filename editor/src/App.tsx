@@ -607,7 +607,7 @@ export function App() {
         // the browser's copy keeps what the file now has, or after a reload this diagram would seem to have edits the
         // file lacks; quietly, as the file is saved and the status should say so
         const d = s === io.current ? live.current : [...docs.current.values()].find((x) => x.io === s);
-        if (d) { docs.current.set(d.id, { ...d }); ws.putDoc(toStored(d)).catch(() => {}); }
+        if (d) { docs.current.set(d.id, { ...d }); keep(d).catch(() => {}); }
       } catch (e) {
         // the file keeps what it had: the watcher must not take that for a change made outside the editor, and the ✕
         // asks before the only copy of the edit goes (askClose)
@@ -741,7 +741,7 @@ export function App() {
     if (!v || !d || v === d.name) return;
     d.name = v;
     if (id === docId) setName(v);
-    else ws.putDoc(toStored(d)).catch(() => {});
+    else keep(d).catch(() => {});
   };
 
   // Keep every change in the browser, so a reload brings it back.
@@ -749,11 +749,63 @@ export function App() {
     id: d.id, name: d.name, src: d.src, look: d.lookSrc, carried: d.carried, view: d.view, past: d.hist.past, future: d.hist.future,
     file: d.io.file ?? d.io.pending?.file, lookFile: d.io.look ?? d.io.pending?.look, folder: d.io.folder, path: d.io.path, written: d.io.written, updated: 0,
   });
+  // Store a diagram, unless another window has stored it since this one read it: then first take what that one has.
+  const keep = (d: Doc): Promise<void> => (ws.isStale(d.id) ? catchUp(d.id, true) : ws.putDoc(toStored(d)));
+
+  // Take the text, look and name another window stored, as the watcher takes a file changed on disk: what is stored
+  // wins, and an edit made here that it lacks is one undo away. The view stays this window's own.
+  // One at a time, so two calls do not both take the same change. `write`: this window had something to store.
+  const catching = useRef<Promise<void>>(Promise.resolve());
+  // as taken from another window: storing it again unchanged would only send that window back an older copy
+  const taken = useRef(new Map<string, Pick<Doc, 'src' | 'lookSrc' | 'name' | 'view'>>());
+  const catchUp = (id: string, write: boolean): Promise<void> => {
+    const next = catching.current.then(async () => {
+      const at = () => (live.current?.id === id ? live.current : docs.current.get(id));
+      if (!ws.isStale(id)) { const d = at(); if (d && write) await ws.putDoc(toStored(d)); return; }
+      const { now, before } = await ws.readNewer(id);
+      const d = at();
+      if (!d) return;
+      const linked = !!now?.file && !d.io.file && !d.io.pending; // connected to a file there
+      if (!now || (!linked && now.src === before?.src && now.look === before.look && now.name === before.name)) {
+        if (write) await ws.putDoc(toStored(d)); // only the view had changed there
+        return;
+      }
+      const mine = d.src !== before?.src && d.src !== now.src, s = d.io;
+      const h: History = mine ? { past: [...now.past, d.src], future: [] } : { past: now.past, future: now.future };
+      window.clearTimeout(waiting.current.get(s)?.timer);
+      waiting.current.delete(s);
+      s.loads = (s.loads ?? 0) + 1;
+      s.written = now.written; s.unsaved = undefined;
+      if (linked) { s.pending = { file: now.file!, look: now.lookFile }; s.folder = now.folder; s.path = now.path; }
+      taken.current.set(id, { src: now.src, lookSrc: now.look, name: now.name, view: d.view });
+      docs.current.set(id, { ...d, src: now.src, lookSrc: now.look, name: now.name, carried: now.carried ?? {}, hist: h });
+      if (live.current?.id !== id) { if (now.name !== d.name) setTabs((t) => [...t]); return; }
+      hist.current = h; srcRef.current = now.src;
+      setSrcState(now.src); setLookSrc(now.look); setName(now.name); setCarriedIcons(now.carried ?? {}); setDraft(null); setEditing(null);
+      setStatus('updated from another window');
+    });
+    catching.current = next.catch(() => {});
+    return next;
+  };
+  const catchUpLatest = useRef(catchUp); catchUpLatest.current = catchUp;
+  useEffect(() => {
+    if (!ready) return;
+    // (in the middle of a drag, storing the result catches up)
+    const heard = (e: StorageEvent) => { const id = ws.storedElsewhere(e); if (id && !drag.current) catchUpLatest.current(id, false).catch(() => {}); };
+    // a page the browser had put away for Back heard nothing
+    const back = (e: PageTransitionEvent) => { if (e.persisted) for (const id of docs.current.keys()) catchUpLatest.current(id, false).catch(() => {}); };
+    window.addEventListener('storage', heard); window.addEventListener('pageshow', back);
+    return () => { window.removeEventListener('storage', heard); window.removeEventListener('pageshow', back); };
+  }, [ready]);
+
   const persist = useCallback(() => {
     const d = live.current;
     if (!d) return;
     docs.current.set(d.id, { ...d });
-    ws.putDoc(toStored(d)).catch((e) => setStatus('could not keep a copy in this browser: ' + (e as Error).message));
+    const t = taken.current.get(d.id);
+    if (t && t.src === d.src && t.lookSrc === d.lookSrc && t.name === d.name && t.view === d.view) return;
+    taken.current.delete(d.id);
+    keep(d).catch((e) => setStatus('could not keep a copy in this browser: ' + (e as Error).message));
   }, []);
   useEffect(() => { if (ready) persist(); }, [ready, docId, src, lookSrc, name, carriedIcons, persist]);
   useEffect(() => {

@@ -20,6 +20,7 @@ export type StoredDoc = {
   path?: string;
   written: string; // the text last written to (or read from) the file, to tell later which side changed
   updated: number;
+  rev?: string; // names this write, see `known`
 };
 type Meta = { id: 'tabs'; order: string[]; active: string | null };
 
@@ -63,8 +64,38 @@ function all<T>(store: string): Promise<T[]> {
   }));
 }
 
+// Every window of the editor keeps its own copy of the open diagrams and stores each one whole. So that an older copy
+// never replaces a newer one, each write has a name (`rev`), also put in localStorage, which the other windows can read
+// at once and hear about (the `storage` event). `known` is what this window last read or wrote of each diagram.
+const REV = 'fastdraw-rev-';
+type Known = Pick<StoredDoc, 'src' | 'look' | 'name' | 'rev'>;
+const known = new Map<string, Known>();
+const know = ({ id, src, look, name, rev }: StoredDoc) => { known.set(id, { src, look, name, rev }); };
+const lastRev = (id: string) => { try { return localStorage.getItem(REV + id); } catch { return null; } };
+
+/** Another window has stored this diagram since this one last read or wrote it. */
+export const isStale = (id: string) => { const rev = lastRev(id), k = known.get(id); return !!k && rev !== null && rev !== k.rev; };
+
+/** The diagram a `storage` event says another window has stored, or null. */
+export const storedElsewhere = (e: StorageEvent) => (e.key?.startsWith(REV) && e.newValue ? e.key.slice(REV.length) : null);
+
+/** What another window stored, and what this one knew before. From here on it is known. */
+export async function readNewer(id: string): Promise<{ now: StoredDoc | undefined; before: Known | undefined }> {
+  let now: StoredDoc | undefined;
+  // the name of a write is out a moment before the write is; one that failed (storage full) never comes
+  for (let i = 0; i < 10; i++) {
+    now = (await all<StoredDoc>(DOCS)).find((d) => d.id === id);
+    if (!now || now.rev === (lastRev(id) ?? now.rev)) break;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  const before = known.get(id);
+  if (now) know({ ...now, rev: lastRev(id) ?? now.rev });
+  return { now, before };
+}
+
 export async function loadAll(): Promise<{ docs: StoredDoc[]; active: string | null }> {
   const [docs, metas] = await Promise.all([all<StoredDoc>(DOCS), all<Meta>(META)]);
+  docs.forEach(know);
   const meta = metas.find((m) => m.id === 'tabs');
   const rank = new Map((meta?.order ?? []).map((id, i) => [id, i]));
   docs.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.updated - b.updated);
@@ -72,7 +103,9 @@ export async function loadAll(): Promise<{ docs: StoredDoc[]; active: string | n
 }
 
 export function putDoc(doc: StoredDoc): Promise<void> {
-  const d = { ...doc, past: doc.past.slice(-KEEP_HISTORY), future: doc.future.slice(-KEEP_HISTORY), updated: Date.now() };
+  const d = { ...doc, past: doc.past.slice(-KEEP_HISTORY), future: doc.future.slice(-KEEP_HISTORY), updated: Date.now(), rev: newId() };
+  know(d);
+  try { localStorage.setItem(REV + d.id, d.rev); } catch { /* blocked: windows do not hear of each other */ }
   return run(DOCS, (s) => s.put(d)).catch((e) => {
     // a handle that cannot be stored should not cost the text: keep the diagram without it
     if ((e as Error).name !== 'DataCloneError') throw e;
@@ -80,6 +113,10 @@ export function putDoc(doc: StoredDoc): Promise<void> {
   });
 }
 
-export const removeDoc = (id: string) => run(DOCS, (s) => s.delete(id)).catch(() => {});
+export const removeDoc = (id: string) => {
+  known.delete(id);
+  try { localStorage.removeItem(REV + id); } catch { /* blocked */ }
+  return run(DOCS, (s) => s.delete(id)).catch(() => {});
+};
 export const putTabs = (order: string[], active: string | null) => run(META, (s) => s.put({ id: 'tabs', order, active } satisfies Meta)).catch(() => {});
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

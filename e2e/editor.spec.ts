@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { mkdtempSync, mkdirSync, cpSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -1496,6 +1496,71 @@ test('a new diagram starts blank in the built-in look, from the start screen and
   expect(await source(page)).toBe('\n');
   await expect(page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab')).toHaveText(['untitled', 'untitled 2']); // the first one is still open beside it
   expect(errors).toEqual([]);
+});
+
+// a box drawn with the pointer at x,y, and the text once it is in
+const drawBox = async (page: Page, x: number, y: number) => {
+  await page.keyboard.press('r');
+  await drag(page, await at(page, x, y), 140, 80);
+  await expect.poll(() => source(page)).toContain(`rect at ${x},${y}`);
+  return source(page);
+};
+const storedSource = (page: Page) => page.evaluate(() => new Promise<string[]>((done) => {
+  const req = indexedDB.open('fastdraw');
+  req.onsuccess = () => { const all = req.result.transaction('docs').objectStore('docs').getAll(); all.onsuccess = () => { req.result.close(); done((all.result as { src: string }[]).map((d) => d.src)); }; };
+}));
+
+test('two windows on one diagram: an edit in one shows in the other, which does not store its older copy over it', async ({ page, context }) => {
+  const errors = noPageErrors(page);
+  await paste(page, SMALL);
+  await expect.poll(() => storedSource(page)).toEqual([SMALL]);
+  const other = await context.newPage();
+  await other.goto('/edit/');
+  await expect.poll(() => source(other)).toBe(SMALL);
+  // edits one after another in the first window all stay there, and reach the second
+  await drawBox(page, 300, 300);
+  const edited = await drawBox(page, 500, 300);
+  await expect.poll(() => source(other)).toBe(edited);
+  expect(await source(page)).toBe(edited);
+  // undo there goes back through the edits made here
+  await other.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => source(page)).not.toContain('rect at 500,300');
+  await other.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(() => source(page)).toBe(edited);
+  // the first closes; the second pans, which stores its copy, and closes too
+  await page.close();
+  await other.mouse.move(600, 300);
+  await other.mouse.wheel(0, 120);
+  await other.waitForTimeout(600);
+  await other.reload();
+  await expect.poll(() => source(other)).toBe(edited);
+  expect(errors).toEqual([]);
+});
+
+test('a window that missed a change made in another takes it before storing, with its own edit one undo away', async ({ page, context }) => {
+  await paste(page, SMALL);
+  await expect.poll(() => storedSource(page)).toEqual([SMALL]);
+  const other = await context.newPage();
+  // as a page the browser had put to sleep: it hears nothing from the other windows
+  await other.addInitScript(() => window.addEventListener('storage', (e) => e.stopImmediatePropagation(), true));
+  await other.goto('/edit/');
+  await expect.poll(() => source(other)).toBe(SMALL);
+  await other.waitForTimeout(600); // its first view is stored
+  const edited = await drawBox(page, 300, 300);
+  await expect.poll(() => storedSource(page)).toEqual([edited]);
+  expect(await source(other)).toBe(SMALL);
+  // a pan alone takes the change
+  await other.mouse.move(600, 300);
+  await other.mouse.wheel(0, 120);
+  await expect.poll(() => source(other)).toBe(edited);
+  // edits in both: the stored one shows, the other is one undo away
+  const theirs = await drawBox(page, 500, 300);
+  await expect.poll(() => storedSource(page)).toEqual([theirs]);
+  await other.keyboard.press('r');
+  await drag(other, await at(other, 100, 320), 140, 80);
+  await expect.poll(() => source(other)).toBe(theirs);
+  await other.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => source(other)).toMatch(/rect at 100,320/);
 });
 
 test('a diagram handed over from the home page opens beside one undone to blank, which keeps its redo', async ({ page }) => {
