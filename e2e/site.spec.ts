@@ -79,6 +79,30 @@ test('a look writes one line into the file, a kind loads its example, and the fu
   await expect(page.locator('svg.canvas')).toContainText('Hiring a new engineer');
 });
 
+test('Open the editor in the top bar takes over a changed diagram, and opens the editor as it was when nothing changed', async ({ page }) => {
+  const open = page.getByRole('link', { name: 'Open the editor' }), canvas = page.locator('svg.canvas');
+  await page.goto('/');
+  // an example that was only looked at stays on the page
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await open.click();
+  await expect(page).toHaveURL(/\/edit\/$/);
+  await expect(page.getByText('Paste diagram text').first()).toBeVisible();
+  await expect(canvas).toHaveCount(0);
+  // a changed line goes along
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add a box' }).click();
+  await open.click();
+  await expect(page).toHaveURL(/\/edit\/$/);
+  await expect(canvas).toContainText('New box');
+  // so does a diagram with only its look changed
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await page.getByRole('radio', { name: 'Sketch' }).click();
+  await open.click();
+  await expect(page).toHaveURL(/\/edit\/$/);
+  await expect(canvas).toContainText('Hiring a new engineer');
+});
+
 test('the wall of examples fills a wide window, and clicking one opens it in the small editor', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1200 });
   await page.goto('/');

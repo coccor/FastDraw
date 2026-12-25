@@ -9,7 +9,7 @@ import { ThemeToggle } from '../ThemeToggle.tsx';
 import { useTheme, type Theme } from '../theme.ts';
 import { inTheme } from './inTheme.ts';
 import { ownIds } from './ownIds.ts';
-import { Workbench, type Doc } from './Workbench.tsx';
+import { Workbench, handOver, isChanged, type Doc } from './Workbench.tsx';
 import checkout from './checkout.fdraw?raw';
 
 const REPO = 'https://github.com/coccor/fastdraw';
@@ -265,7 +265,10 @@ export function Landing() {
           <a href="#setup">Set up</a>
           <a href={REPO}>GitHub</a>
           <ThemeToggle className="themetoggle" />
-          <a className="btn focal" href="edit/">Open the editor</a>
+          {/* a changed diagram goes along; an example that was only looked at does not */}
+          {isChanged(doc)
+            ? <a className="btn focal" href="edit/?from=site" onClick={() => handOver(doc)}>Open the editor</a>
+            : <a className="btn focal" href="edit/">Open the editor</a>}
         </nav>
       </header>
 
