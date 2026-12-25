@@ -756,11 +756,11 @@ export function App() {
   // Store a diagram, unless another window has stored it since this one read it: then the two are compared first.
   const keep = (d: Doc): Promise<void> => (ws.isStale(d.id) ? settle(d.id, true) : ws.putDoc(toStored(d)));
 
+  // Diagrams as they were taken from another window: storing one again unchanged would only send it back there.
+  const taken = useRef(new Map<string, Doc>());
   // Another window stored this diagram (windows.ts). This window's copy is stored over it when it contains that one,
   // and left unstored when that one contains it. Changed apart, this copy goes on as a diagram of its own.
   // `store`: this window has something to store; otherwise it only heard of the other's write.
-  // Diagrams as they were taken from another window: storing one again unchanged would only send it back there.
-  const taken = useRef(new Map<string, Doc>());
   const settling = useRef<Promise<void>>(Promise.resolve());
   const busy = useRef(false); busy.current = !!drag.current || draft !== null || !!editing;
   const settle = (id: string, store: boolean): Promise<void> => {
