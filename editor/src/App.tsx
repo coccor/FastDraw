@@ -38,6 +38,7 @@ import { useEscape } from './useEscape.ts';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { useTheme } from './theme.ts';
 import { withIconImages, usedIconImages, MAX_ICON_BYTES, MAX_ICON_FILES } from '../../src/iconfiles.ts';
+import { compare } from './windows.ts';
 import { useExtendedIcons } from './useExtendedIcons.ts';
 import { ICONS as BUILT_IN_ICONS } from '../../src/icons.ts';
 import { decodeShared, sharedInHash, editorLink, LONG_LINK } from './embed/share.ts';
@@ -749,62 +750,66 @@ export function App() {
     id: d.id, name: d.name, src: d.src, look: d.lookSrc, carried: d.carried, view: d.view, past: d.hist.past, future: d.hist.future,
     file: d.io.file ?? d.io.pending?.file, lookFile: d.io.look ?? d.io.pending?.look, folder: d.io.folder, path: d.io.path, written: d.io.written, updated: 0,
   });
-  // Store a diagram, unless another window has stored it since this one read it: then first take what that one has.
-  const keep = (d: Doc): Promise<void> => (ws.isStale(d.id) ? catchUp(d.id, true) : ws.putDoc(toStored(d)));
+  // Store a diagram, unless another window has stored it since this one read it: then the two are compared first.
+  const keep = (d: Doc): Promise<void> => (ws.isStale(d.id) ? settle(d.id, true) : ws.putDoc(toStored(d)));
 
-  // Take the text, look and name another window stored, as the watcher takes a file changed on disk: what is stored
-  // wins, and an edit made here that it lacks is one undo away. The view stays this window's own.
-  // One at a time, so two calls do not both take the same change. `write`: this window had something to store.
-  const catching = useRef<Promise<void>>(Promise.resolve());
-  // as taken from another window: storing it again unchanged would only send that window back an older copy
-  const taken = useRef(new Map<string, Pick<Doc, 'src' | 'lookSrc' | 'name' | 'view'>>());
-  const catchUp = (id: string, write: boolean): Promise<void> => {
-    const next = catching.current.then(async () => {
-      const at = () => (live.current?.id === id ? live.current : docs.current.get(id));
-      if (!ws.isStale(id)) { const d = at(); if (d && write) await ws.putDoc(toStored(d)); return; }
-      const { now, before } = await ws.readNewer(id);
-      const d = at();
+  // Another window stored this diagram (windows.ts). This window's copy is stored over it when it contains that one,
+  // and left unstored when that one contains it. Changed apart, this copy goes on as a diagram of its own.
+  // `store`: this window has something to store; otherwise it only heard of the other's write.
+  const settling = useRef<Promise<void>>(Promise.resolve());
+  const busy = useRef(false); busy.current = !!drag.current || draft !== null || !!editing;
+  const settle = (id: string, store: boolean): Promise<void> => {
+    const next = settling.current.then(async () => {
+      const now = ws.isStale(id) ? await ws.readDoc(id) : undefined;
+      // from here to the end nothing waits, so nothing changes in between; the refs are ahead of the last render
+      const on = live.current?.id === id;
+      const d = on ? { ...live.current!, src: srcRef.current ?? live.current!.src, hist: hist.current } : docs.current.get(id);
       if (!d) return;
-      const linked = !!now?.file && !d.io.file && !d.io.pending; // connected to a file there
-      if (!now || (!linked && now.src === before?.src && now.look === before.look && now.name === before.name)) {
-        if (write) await ws.putDoc(toStored(d)); // only the view had changed there
+      const how = now ? compare(toStored(d), now, ws.knownOf(id)) : 'newer';
+      if (how === 'newer') { if (store) await ws.putDoc(toStored(d)); return; }
+      if (how === 'older') {
+        // Shown here too, when both are kept only in the browser: a diagram with a file is read from the file. Not
+        // under someone's hands: then it waits, and the next change made here is compared again.
+        const inFile = d.io.file || d.io.pending || d.io.folder || now!.file || now!.folder;
+        if (inFile || (on && (drag.current || busy.current))) return;
+        ws.know(now!);
+        const took: Doc = { ...d, src: now!.src, lookSrc: now!.look, name: now!.name, carried: now!.carried ?? {}, hist: { past: now!.past, future: now!.future } };
+        docs.current.set(id, took);
+        if (!on) { setTabs((t) => [...t]); return; } // (its name may have changed)
+        live.current = took;
+        hist.current = took.hist; srcRef.current = took.src;
+        setSrcState(took.src); setLookSrc(took.lookSrc); setName(took.name); setCarriedIcons(took.carried);
+        setStatus('updated from another window');
         return;
       }
-      const mine = d.src !== before?.src && d.src !== now.src, s = d.io;
-      const h: History = mine ? { past: [...now.past, d.src], future: [] } : { past: now.past, future: now.future };
-      window.clearTimeout(waiting.current.get(s)?.timer);
-      waiting.current.delete(s);
-      s.loads = (s.loads ?? 0) + 1;
-      s.written = now.written; s.unsaved = undefined;
-      if (linked) { s.pending = { file: now.file!, look: now.lookFile }; s.folder = now.folder; s.path = now.path; }
-      taken.current.set(id, { src: now.src, lookSrc: now.look, name: now.name, view: d.view });
-      docs.current.set(id, { ...d, src: now.src, lookSrc: now.look, name: now.name, carried: now.carried ?? {}, hist: h });
-      if (live.current?.id !== id) { if (now.name !== d.name) setTabs((t) => [...t]); return; }
-      hist.current = h; srcRef.current = now.src;
-      setSrcState(now.src); setLookSrc(now.look); setName(now.name); setCarriedIcons(now.carried ?? {}); setDraft(null); setEditing(null);
-      setStatus('updated from another window');
+      if (!store || (on && drag.current)) return; // the end of the drag stores
+      const inFile = d.io.file || d.io.pending;
+      const own: Doc = { ...d, id: ws.newId(), name: inFile ? d.name : `${d.name} (this window)` };
+      docs.current.delete(id);
+      docs.current.set(own.id, own);
+      setTabs((t) => t.map((x) => (x === id ? own.id : x)));
+      if (on) { live.current = own; setDocId(own.id); setName(own.name); }
+      await ws.putDoc(toStored(own));
+      setStatus(`${d.name} was also changed in another window: both are kept, and this one is now a diagram of its own`);
     });
-    catching.current = next.catch(() => {});
+    settling.current = next.catch(() => {});
     return next;
   };
-  const catchUpLatest = useRef(catchUp); catchUpLatest.current = catchUp;
+  const settleLatest = useRef(settle); settleLatest.current = settle;
   useEffect(() => {
     if (!ready) return;
-    // (in the middle of a drag, storing the result catches up)
-    const heard = (e: StorageEvent) => { const id = ws.storedElsewhere(e); if (id && !drag.current) catchUpLatest.current(id, false).catch(() => {}); };
-    // a page the browser had put away for Back heard nothing
-    const back = (e: PageTransitionEvent) => { if (e.persisted) for (const id of docs.current.keys()) catchUpLatest.current(id, false).catch(() => {}); };
-    window.addEventListener('storage', heard); window.addEventListener('pageshow', back);
-    return () => { window.removeEventListener('storage', heard); window.removeEventListener('pageshow', back); };
+    const look = (id: string) => { settleLatest.current(id, false).catch(() => {}); };
+    const heard = (e: StorageEvent) => { const id = ws.storedElsewhere(e); if (id) look(id); };
+    // a page the browser had put away heard nothing, and one in use may have been busy
+    const back = () => { if (document.visibilityState === 'visible') for (const id of docs.current.keys()) look(id); };
+    window.addEventListener('storage', heard); window.addEventListener('pageshow', back); document.addEventListener('visibilitychange', back);
+    return () => { window.removeEventListener('storage', heard); window.removeEventListener('pageshow', back); document.removeEventListener('visibilitychange', back); };
   }, [ready]);
 
   const persist = useCallback(() => {
     const d = live.current;
     if (!d) return;
     docs.current.set(d.id, { ...d });
-    const t = taken.current.get(d.id);
-    if (t && t.src === d.src && t.lookSrc === d.lookSrc && t.name === d.name && t.view === d.view) return;
-    taken.current.delete(d.id);
     keep(d).catch((e) => setStatus('could not keep a copy in this browser: ' + (e as Error).message));
   }, []);
   useEffect(() => { if (ready) persist(); }, [ready, docId, src, lookSrc, name, carriedIcons, persist]);
@@ -813,6 +818,9 @@ export function App() {
     const t = window.setTimeout(persist, 400);
     return () => window.clearTimeout(t);
   }, [ready, view, persist]);
+  // hands off the diagram again: take what another window stored meanwhile
+  const handsOff = draft === null && !editing;
+  useEffect(() => { if (ready && docId && handsOff) settleLatest.current(docId, false).catch(() => {}); }, [ready, docId, handsOff]);
   useEffect(() => { if (ready) ws.putTabs(tabs, docId); }, [ready, tabs, docId]);
   const tabsRef = useRef(tabs); tabsRef.current = tabs;
   useEffect(() => {

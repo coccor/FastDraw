@@ -1537,7 +1537,7 @@ test('two windows on one diagram: an edit in one shows in the other, which does 
   expect(errors).toEqual([]);
 });
 
-test('a window that missed a change made in another takes it before storing, with its own edit one undo away', async ({ page, context }) => {
+test('a window that missed a change made in another does not store over it, and an edit in both keeps both', async ({ page, context }) => {
   await paste(page, SMALL);
   await expect.poll(() => storedSource(page)).toEqual([SMALL]);
   const other = await context.newPage();
@@ -1553,14 +1553,43 @@ test('a window that missed a change made in another takes it before storing, wit
   await other.mouse.move(600, 300);
   await other.mouse.wheel(0, 120);
   await expect.poll(() => source(other)).toBe(edited);
-  // edits in both: the stored one shows, the other is one undo away
+  // changed in both: each window keeps its own, and both are stored
   const theirs = await drawBox(page, 500, 300);
   await expect.poll(() => storedSource(page)).toEqual([theirs]);
   await other.keyboard.press('r');
   await drag(other, await at(other, 100, 320), 140, 80);
-  await expect.poll(() => source(other)).toBe(theirs);
-  await other.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => source(other)).toMatch(/rect at 100,320/);
+  const ours = await source(other);
+  await expect.poll(async () => (await storedSource(page)).sort()).toEqual([theirs, ours].sort());
+  await expect(other.locator('.status')).toContainText('both are kept');
+  expect(await source(page)).toBe(theirs);
+  // and go on apart
+  await drawBox(other, 700, 320);
+  await expect.poll(async () => (await storedSource(page)).includes(theirs)).toBe(true);
+  expect(await source(page)).toBe(theirs);
+});
+
+test('two windows on a folder: each writes only the file it shows', async ({ page, context }) => {
+  const A = SMALL, B = SMALL.replace('Orders API', 'Billing API');
+  await openFolder(page, { 'a.fdraw': A, 'b.fdraw': B });
+  const other = await context.newPage();
+  await other.goto('/edit/?opfs=1');
+  await expect.poll(() => source(other)).toBe(A);
+  await saved(other);
+  // an edit reaches the other window through the file
+  const edited = await drawBox(page, 300, 300);
+  await expect.poll(() => diskText(page, 'a.fdraw')).toBe(edited);
+  await expect.poll(() => source(other), { timeout: 10_000 }).toBe(edited);
+  // the first window moves to the other file, under the same tab; the second still shows and writes the first file
+  await page.getByLabel('Diagram', { exact: true }).selectOption('b.fdraw');
+  await expect.poll(() => source(page)).toBe(B);
+  const more = await drawBox(other, 500, 300);
+  await expect.poll(() => diskText(page, 'a.fdraw')).toBe(more);
+  expect(await diskText(page, 'b.fdraw')).toBe(B);
+  const second = await drawBox(page, 300, 300);
+  await expect.poll(() => diskText(page, 'b.fdraw')).toBe(second);
+  expect(await diskText(page, 'a.fdraw')).toBe(more);
+  expect(await source(other)).toBe(more);
 });
 
 test('a diagram handed over from the home page opens beside one undone to blank, which keeps its redo', async ({ page }) => {

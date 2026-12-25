@@ -1,6 +1,6 @@
 # Editor
 
-The editor runs in the browser at https://fastdraw.dev/edit/. It is a static site with no server: it reads and writes `.fdraw` files on your computer. The diagrams you have open are also kept in the browser, for the next visit. With the same diagram open in two windows, an edit in one shows in the other; if both changed it, the one stored first stays and the other is one undo away.
+The editor runs in the browser at https://fastdraw.dev/edit/. It is a static site with no server: it reads and writes `.fdraw` files on your computer. The diagrams you have open are also kept in the browser, for the next visit. With the same diagram open in two windows, an edit in one shows in the other. If both changed it before they could, both are kept, one as a diagram of its own. A diagram connected to a file is read from the file.
 
 <p align="center">
   <img src="../assets/editor.png" alt="The FastDraw editor with a deployment diagram open, a row inside the load balancer selected and its style panel on the left" width="860">
