@@ -1569,6 +1569,32 @@ test('a window that missed a change made in another does not store over it, and 
   expect(await source(page)).toBe(theirs);
 });
 
+test('two windows on one new diagram do not store it back and forth, and one still shows what is drawn in the other', async ({ page, context }) => {
+  await page.goto('/edit/');
+  await page.getByRole('button', { name: /New diagram/ }).click();
+  await page.waitForSelector('svg.canvas');
+  await expect.poll(() => storedSource(page)).toEqual(['\n']);
+  const other = await context.newPage();
+  await other.goto('/edit/');
+  await other.waitForSelector('svg.canvas');
+  const rev = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('fastdraw-rev-')).join());
+  await page.waitForTimeout(1000); // the first views are stored
+  const before = await rev();
+  await page.waitForTimeout(700);
+  expect(await rev()).toBe(before);
+  // steps made and undone fast stay as they are here, and the other window ends at the same text
+  const one = await drawBox(page, 300, 300);
+  await expect.poll(() => source(other)).toBe(one);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ControlOrMeta+z');
+  const now = await source(page);
+  expect(now).not.toBe(one);
+  await expect.poll(() => source(other)).toBe(now);
+  await page.waitForTimeout(600);
+  expect(await source(page)).toBe(now);
+  expect(await storedSource(page)).toEqual([now]);
+});
+
 test('two windows on a folder: each writes only the file it shows', async ({ page, context }) => {
   const A = SMALL, B = SMALL.replace('Orders API', 'Billing API');
   await openFolder(page, { 'a.fdraw': A, 'b.fdraw': B });

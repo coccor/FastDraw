@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compare, type Copy } from '../editor/src/windows.ts';
+import { compare, missingSteps, type Copy } from '../editor/src/windows.ts';
 
 const at = (src: string, past: string[] = [], future: string[] = [], more: Partial<Copy> = {}): Copy => ({ src, past, future, look: null, name: 'a', ...more });
 const agreed = { src: 'a', look: null, name: 'a' };
@@ -22,7 +22,15 @@ test('copies changed apart are kept apart, also when one replaced the other\'s d
   assert.equal(compare(at('b', ['a']), at('x', []), agreed), 'apart');
 });
 
+test('steps only the stored version has are found, so that storing over it can keep them', () => {
+  assert.deepEqual(missingSteps(at('c', ['a']), at('c', ['a', 'b'])), ['b']);
+  assert.deepEqual(missingSteps(at('c', ['a', 'b']), at('b', ['a'])), []);
+  assert.deepEqual(missingSteps(at('a', [], ['b']), at('b', ['a'])), []);
+});
+
 test('a new diagram with nothing drawn in it gives way', () => {
+  assert.equal(compare(at('\n'), at('\n'), agreed), 'newer', 'the same in both windows: nothing to take');
+  assert.equal(compare(at('\n', [], [], { name: 'mine' }), at('checkout'), agreed), 'apart');
   assert.equal(compare(at('\n'), at('checkout'), agreed), 'older');
   assert.equal(compare(at('\n', [], ['drawn']), at('checkout'), agreed), 'apart');
 });

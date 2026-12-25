@@ -76,8 +76,8 @@ export const knownOf = (id: string) => known.get(id);
 /** Another window has stored this diagram since this one last read or stored it. */
 export const isStale = (id: string) => { const rev = lastRev(id), k = known.get(id); return !!k && rev !== null && rev !== k.rev; };
 
-/** The diagram a `storage` event says another window has stored, or null. */
-export const storedElsewhere = (e: StorageEvent) => (e.key?.startsWith(REV) && e.newValue ? e.key.slice(REV.length) : null);
+/** The diagram a `storage` event says another window has stored, or closed, or null. */
+export const heardOf = (e: StorageEvent) => (e.key?.startsWith(REV) ? { id: e.key.slice(REV.length), closed: e.newValue === null } : null);
 
 /** The diagram as it is stored now. */
 export async function readDoc(id: string): Promise<StoredDoc | undefined> {
