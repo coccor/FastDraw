@@ -660,11 +660,12 @@ export function App() {
   }, []);
   const stash = () => { if (live.current) docs.current.set(live.current.id, { ...live.current }); };
 
-  // Open text in a new tab, or in place of the current one (`replace`, or when that is a blank untouched canvas).
+  // Open text in a new tab, or in place of the current one (`replace`, or when that is a blank untouched canvas;
+  // one undone to blank still has its drawing to redo).
   // The caller sets io.current for the new diagram first.
   const load = useCallback((text: string, lookText: string | null, label: string, opt: { replace?: boolean; carried?: Record<string, string> } = {}) => {
     const cur = live.current;
-    const reuse = !!cur && (opt.replace || (text !== BLANK && cur.src === BLANK && !cur.hist.past.length && !cur.io.file && !cur.io.pending));
+    const reuse = !!cur && (opt.replace || (text !== BLANK && cur.src === BLANK && !cur.hist.past.length && !cur.hist.future.length && !cur.io.file && !cur.io.pending));
     const sc = buildScene(text, lookText != null ? parseLook(lookText) : null);
     const taken = new Set([...docs.current.values()].filter((d) => !(reuse && d.id === cur!.id)).map((d) => d.name));
     let unique = label;

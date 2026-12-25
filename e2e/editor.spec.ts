@@ -1498,6 +1498,26 @@ test('a new diagram starts blank in the built-in look, from the start screen and
   expect(errors).toEqual([]);
 });
 
+test('a diagram handed over from the home page opens beside one undone to blank, which keeps its redo', async ({ page }) => {
+  await page.goto('/edit/');
+  await page.getByRole('button', { name: /New diagram/ }).click();
+  await page.waitForSelector('svg.canvas');
+  await page.keyboard.press('r');
+  await drag(page, await at(page, 200, 200), 140, 80);
+  const drawn = await source(page);
+  expect(drawn).toContain('rect: rect at 200,200');
+  await page.keyboard.press('Escape');
+  while (await source(page) !== '\n') await page.keyboard.press('ControlOrMeta+z');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await page.getByRole('link', { name: 'Open the editor' }).click();
+  const tabs = page.getByRole('tablist', { name: 'Open diagrams' }).getByRole('tab');
+  await expect(tabs).toHaveText(['untitled', 'checkout']);
+  await tabs.first().click();
+  await expect.poll(() => source(page)).toBe('\n');
+  while (await source(page) !== drawn) await page.keyboard.press('ControlOrMeta+Shift+z');
+});
+
 test('a reload brings back every open diagram, the active one, and its undo history', async ({ page }) => {
   const errors = noPageErrors(page);
   await paste(page, SMALL);
