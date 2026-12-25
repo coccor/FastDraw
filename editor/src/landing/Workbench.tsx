@@ -11,7 +11,10 @@ import { ownIds } from './ownIds.ts';
 
 export type Doc = { name: string; kind: string | null; look: string; body: string; orig: string };
 export const docText = (d: Doc) => (d.look ? `look ${d.look}\n` : '') + d.body;
-export const HANDOFF = 'fastdraw-from-site';
+const HANDOFF = 'fastdraw-from-site';
+export const isChanged = (d: Doc) => d.body !== d.orig || !!d.look;
+// for a click on a link to edit/?from=site: the editor opens this diagram
+export const handOver = (d: Doc) => { try { sessionStorage.setItem(HANDOFF, JSON.stringify({ text: docText(d), name: d.name })); } catch { /* the editor opens empty */ } };
 
 const GRID = 4;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
@@ -138,8 +141,6 @@ export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (
     setSel(id);
   };
   const reset = () => { const next = { ...doc, look: '', body: doc.orig }; setSel(null); setDoc(next); onSettle(next); };
-  const dirty = doc.body !== doc.orig || !!doc.look;
-  const openFull = () => { try { sessionStorage.setItem(HANDOFF, JSON.stringify({ text: docText(doc), name: doc.name })); } catch { /* the editor opens empty */ } };
 
   const total = lines.length, rest = total - changed.length;
   const status = !changed.length ? 'Nothing has changed yet. Drag a box on the canvas.'
@@ -152,9 +153,9 @@ export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (
         <span className="wb-file">{doc.name}</span>
         <button onClick={addBox}>Add a box</button>
         <button onClick={moveOne}>Move a box</button>
-        <button onClick={reset} disabled={!dirty}>Reset</button>
+        <button onClick={reset} disabled={!isChanged(doc)}>Reset</button>
         {back && <button onClick={() => { setSel(null); back.go(); }}>Back to your {back.name}</button>}
-        <a className="wb-open" href="edit/?from=site" onClick={openFull}>Open in the full editor</a>
+        <a className="wb-open" href="edit/?from=site" onClick={() => handOver(doc)}>Open in the full editor</a>
       </div>
       <div className="wb-split">
         <div className="wb-src" ref={srcRef} tabIndex={0} role="group" aria-label={`The text of ${doc.name}`}>
