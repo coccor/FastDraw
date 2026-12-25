@@ -141,6 +141,64 @@ test('a diagram changed in the small editor can be gone back to after another ex
   await expect(page.locator('.wb-ln').last()).toContainText('New box');
 });
 
+test('a diagram whose look is its only change is kept, and going back to the last one moves the focus to the canvas', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Shade' }).click();
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await expect(page.locator('.wb-file')).toHaveText('swimlane.fdraw');
+  const back = page.getByRole('button', { name: 'Back to your checkout.fdraw' });
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.wb-file')).toHaveText('checkout.fdraw');
+  await expect(page.locator('.wb-ln').first()).toHaveText('1look shade');
+  await expect(back).toHaveCount(0);
+  await expect(page.locator('.wb-canvas svg')).toBeFocused();
+});
+
+test('Open the editor takes a changed diagram that was left for another example, in a new tab too', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add a box' }).click();
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  const open = page.getByRole('link', { name: 'Open the editor' });
+  await expect(open).toHaveAttribute('href', /#fdraw=/);
+  const [tab] = await Promise.all([context.waitForEvent('page'), open.click({ button: 'middle' })]);
+  await expect(tab.locator('svg.canvas')).toContainText('New box');
+  await expect(tab).toHaveURL(/\/edit\/$/);
+});
+
+test('back on the page, Open the editor does not open a second copy of a diagram the editor has', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  const open = page.getByRole('link', { name: 'Open the editor' });
+  await expect(open).toHaveAttribute('href', /#fdraw=/);
+  // the test browser keeps no page for Back, so stay on the page and send the event Back would
+  await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault(), { capture: true, once: true }));
+  await open.click();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(open).toHaveAttribute('href', 'edit/');
+  // changed again, it goes along again
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await expect(open).toHaveAttribute('href', /#fdraw=/);
+});
+
+test('a drag whose last move and release come together ends at the last move', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  await page.locator('.wb-canvas svg').scrollIntoViewIfNeeded();
+  const from = await onScreen(page, 984 + 72, 112 + 32), to = await onScreen(page, 984 + 72, 256 + 32);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.evaluate(([a, b]) => {
+    const svg = document.querySelector('.wb-canvas svg')!;
+    const send = (type: string, y: number) => svg.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: a.x, clientY: y }));
+    send('pointermove', (a.y + b.y) / 2);
+    send('pointermove', b.y);
+    send('pointerup', b.y);
+  }, [from, to]);
+  await page.mouse.up();
+  await expect(page.locator('.wb-ln.hit ins')).toHaveText('984,256');
+});
+
 test('every drawing on the page has pattern names of its own', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.walltile svg')).toHaveCount(12);

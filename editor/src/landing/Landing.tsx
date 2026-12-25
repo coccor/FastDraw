@@ -1,6 +1,6 @@
 // fastdraw.dev: says what FastDraw is over a wall of example diagrams, then a recorded session, a small editor to
 // try with the looks as pills beneath, the example diagrams, how to set an agent up, and the checker. The full editor lives at /edit/.
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { buildScene } from '../../../src/scene.ts';
 import { renderBody } from '../../../src/render.ts';
@@ -9,7 +9,9 @@ import { ThemeToggle } from '../ThemeToggle.tsx';
 import { useTheme, type Theme } from '../theme.ts';
 import { inTheme } from './inTheme.ts';
 import { ownIds } from './ownIds.ts';
-import { Workbench, handOver, isChanged, type Doc } from './Workbench.tsx';
+import { Workbench } from './Workbench.tsx';
+import { docText, isChanged, type Doc } from './doc.ts';
+import { useEditorHref } from './editorHref.ts';
 import checkout from './checkout.fdraw?raw';
 
 const REPO = 'https://github.com/coccor/fastdraw';
@@ -236,7 +238,7 @@ export function Landing() {
   const [settled, setSettled] = useState<Doc>(START);
   // diagrams the visitor changed and then left for another example, the last one left at the end
   const [left, setLeft] = useState<Doc[]>([]);
-  const edited = doc.body !== doc.orig;
+  const edited = isChanged(doc);
   const set = (d: Doc) => { setDoc(d); };
   const settle = (d: Doc) => { setDoc(d); setSettled(d); };
   const toTop = () => document.getElementById('try')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -255,6 +257,20 @@ export function Landing() {
     settle(left[left.length - 1]!);
   };
 
+  // Open the editor takes the changed diagram along: the one on show, or the last one left for an example that was
+  // only looked at. One the full editor already has, when the browser's Back returns here, is not opened there again.
+  const opened = useRef<string | null>(null);
+  const [there, setThere] = useState<string | null>(null);
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => { if (e.persisted) setThere(opened.current); };
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, []);
+  const onOpen = (e: React.MouseEvent, d: Doc) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) opened.current = docText(d); };
+  const mine = edited ? doc : left[left.length - 1] ?? null;
+  const take = mine && docText(mine) !== there ? mine : null;
+  const top = useEditorHref(take);
+
   return (
     <>
       <header className="top">
@@ -265,10 +281,7 @@ export function Landing() {
           <a href="#setup">Set up</a>
           <a href={REPO}>GitHub</a>
           <ThemeToggle className="themetoggle" />
-          {/* a changed diagram goes along; an example that was only looked at does not */}
-          {isChanged(doc)
-            ? <a className="btn focal" href="edit/?from=site" onClick={() => handOver(doc)}>Open the editor</a>
-            : <a className="btn focal" href="edit/">Open the editor</a>}
+          <a className="btn focal" href={top.href} onClick={(e) => { top.onClick?.(); if (take) onOpen(e, take); }}>Open the editor</a>
         </nav>
       </header>
 
@@ -299,7 +312,7 @@ export function Landing() {
         </section>
 
         <div className="stage">
-          <Workbench doc={doc} setDoc={set} onSettle={settle} back={left.length ? { name: left[left.length - 1]!.name, go: goBack } : null} />
+          <Workbench doc={doc} setDoc={set} onSettle={settle} back={left.length ? { name: left[left.length - 1]!.name, go: goBack } : null} onOpen={onOpen} />
           <LookPills doc={settled} pick={pickLook} />
         </div>
       </main>

@@ -100,8 +100,8 @@ function usage(): never {
                                           skill, a section in AGENTS.md, or in Copilot's instructions.
                                           With no name, sets up the agents the repo already uses.
                                           --global puts the Claude Code skill in ~/.claude for every repo.
-                                          Most people install the skill instead: npx skills add coccor/fastdraw,
-                                          or /plugin install fastdraw --marketplace coccor/fastdraw in Claude Code`);
+                                          Most people install the skill instead: npx skills add coccor/fastdraw
+                                          (this repo; add -g for every repo), or /plugin install fastdraw --marketplace coccor/fastdraw in Claude Code`);
   process.exit(2);
 }
 

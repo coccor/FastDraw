@@ -8,13 +8,8 @@ import { color } from '../../../src/look.ts';
 import { useTheme } from '../theme.ts';
 import { inTheme } from './inTheme.ts';
 import { ownIds } from './ownIds.ts';
-
-export type Doc = { name: string; kind: string | null; look: string; body: string; orig: string };
-export const docText = (d: Doc) => (d.look ? `look ${d.look}\n` : '') + d.body;
-const HANDOFF = 'fastdraw-from-site';
-export const isChanged = (d: Doc) => d.body !== d.orig || !!d.look;
-// for a click on a link to edit/?from=site: the editor opens this diagram
-export const handOver = (d: Doc) => { try { sessionStorage.setItem(HANDOFF, JSON.stringify({ text: docText(d), name: d.name })); } catch { /* the editor opens empty */ } };
+import { docText, isChanged, type Doc } from './doc.ts';
+import { useEditorHref } from './editorHref.ts';
 
 const GRID = 4;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
@@ -50,13 +45,21 @@ function sourceLines(doc: Doc): Line[] {
 }
 
 // back: a diagram the visitor changed before opening this one, to return to
-export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (d: Doc) => void; onSettle: (d: Doc) => void; back: { name: string; go: () => void } | null }) {
+// onOpen: called when a link opens this diagram in the full editor in this tab
+export function Workbench({ doc, setDoc, onSettle, back, onOpen }: { doc: Doc; setDoc: (d: Doc) => void; onSettle: (d: Doc) => void; back: { name: string; go: () => void } | null; onOpen: (e: React.MouseEvent, d: Doc) => void }) {
   const theme = useTheme();
   const svgRef = useRef<SVGSVGElement>(null), srcRef = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const drag = useRef<{ id: string; line: number; ox: number; oy: number; px: number; py: number; box: string; moved: boolean } | null>(null);
+  const drag = useRef<{ id: string; line: number; ox: number; oy: number; px: number; py: number; box: string; moved: Doc | null } | null>(null);
   const [frozen, setFrozen] = useState<string | null>(null); // the view box held still while a box is dragged
   const touched = useRef(false);
+  const full = useEditorHref(doc);
+  // the button that goes back is gone after the last changed diagram: the keyboard goes on to the canvas
+  const wentBack = useRef(false);
+  useEffect(() => {
+    if (wentBack.current && !back) svgRef.current?.focus({ preventScroll: true });
+    wentBack.current = false;
+  }, [doc, back]);
 
   const shown = inTheme(docText(doc), theme);
   const offset = shown.length - doc.body.length ? shown.slice(0, shown.length - doc.body.length).split('\n').length - 1 : 0;
@@ -93,7 +96,7 @@ export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (
     setSel(s?.id ?? null);
     if (!s) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { id: s.id, line: s.line, ox: s.x, oy: s.y, px: q.x, py: q.y, box, moved: false };
+    drag.current = { id: s.id, line: s.line, ox: s.x, oy: s.y, px: q.x, py: q.y, box, moved: null };
     setFrozen(box);
   };
   const move = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -101,15 +104,16 @@ export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (
     if (!d) { e.currentTarget.style.cursor = hit(q) ? 'grab' : ''; return; }
     const x = snap(d.ox + q.x - d.px), y = snap(d.oy + q.y - d.py);
     if (!d.moved && x === d.ox && y === d.oy) return;
-    d.moved = true;
+    d.moved = moveTo(d.line, x, y);
     touched.current = true;
-    setDoc(moveTo(d.line, x, y));
+    setDoc(d.moved);
   };
   const up = () => {
     const d = drag.current;
     drag.current = null;
     setFrozen(null);
-    if (d?.moved) onSettle(doc);
+    // not `doc`: the last move may not have been drawn yet when the release comes
+    if (d?.moved) onSettle(d.moved);
   };
   // without a mouse: arrow keys move the selected box, 8px a press
   const key = (e: React.KeyboardEvent) => {
@@ -154,8 +158,8 @@ export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (
         <button onClick={addBox}>Add a box</button>
         <button onClick={moveOne}>Move a box</button>
         <button onClick={reset} disabled={!isChanged(doc)}>Reset</button>
-        {back && <button onClick={() => { setSel(null); back.go(); }}>Back to your {back.name}</button>}
-        <a className="wb-open" href="edit/?from=site" onClick={() => handOver(doc)}>Open in the full editor</a>
+        {back && <button onClick={() => { setSel(null); wentBack.current = true; back.go(); }}>Back to your {back.name}</button>}
+        <a className="wb-open" href={full.href} onClick={(e) => { full.onClick?.(); onOpen(e, doc); }}>Open in the full editor</a>
       </div>
       <div className="wb-split">
         <div className="wb-src" ref={srcRef} tabIndex={0} role="group" aria-label={`The text of ${doc.name}`}>
