@@ -42,6 +42,7 @@ import { compare, missingSteps } from './windows.ts';
 import { useExtendedIcons } from './useExtendedIcons.ts';
 import { ICONS as BUILT_IN_ICONS } from '../../src/icons.ts';
 import { decodeShared, sharedInHash, editorLink, LONG_LINK } from './embed/share.ts';
+import { addReceived } from './received.ts';
 import { LOCAL, SITE, HOSTED_EDITOR, setOpenOnSite } from './edition.ts';
 import { LocalLook } from './LocalLook.tsx';
 
@@ -825,6 +826,7 @@ export function App() {
     return () => { window.removeEventListener('storage', heard); window.removeEventListener('pageshow', back); document.removeEventListener('visibilitychange', back); };
   }, [ready]);
 
+  const handed = useRef<string | null>(null); // a diagram a link brought, until it is stored
   const persist = useCallback(() => {
     const d = live.current;
     if (!d) return;
@@ -832,7 +834,11 @@ export function App() {
     const t = taken.current.get(d.id);
     if (t && t.src === d.src && t.lookSrc === d.lookSrc && t.name === d.name && t.view === d.view) return;
     taken.current.delete(d.id);
-    keep(d).catch((e) => setStatus('could not keep a copy in this browser: ' + (e as Error).message));
+    keep(d).then(() => {
+      if (handed.current === null || d.src !== handed.current) return;
+      addReceived(d.src);
+      handed.current = null;
+    }).catch((e) => setStatus('could not keep a copy in this browser: ' + (e as Error).message));
   }, []);
   useEffect(() => { if (ready) persist(); }, [ready, docId, src, lookSrc, name, carriedIcons, persist]);
   useEffect(() => {
@@ -1016,7 +1022,7 @@ export function App() {
       try {
         const o = JSON.parse(sessionStorage.getItem('fastdraw-from-site') ?? 'null');
         sessionStorage.removeItem('fastdraw-from-site');
-        if (o && typeof o.text === 'string') newDiagram(o.text, typeof o.name === 'string' ? o.name.replace(/\.fdraw$/, '') : 'diagram');
+        if (o && typeof o.text === 'string') { handed.current = o.text; newDiagram(o.text, typeof o.name === 'string' ? o.name.replace(/\.fdraw$/, '') : 'diagram'); }
       } catch { /* nothing was handed over: the editor opens as usual */ }
       return;
     }
@@ -1040,6 +1046,7 @@ export function App() {
     decodeShared(data).then((d) => {
       if (!d) { setStatus('the link to this diagram is incomplete, so it could not be opened'); return; }
       io.current = { fileMod: 0, lookMod: 0, written: '' };
+      handed.current = d.text;
       load(d.text, d.look?.text ?? null, d.name.replace(/\.fdraw$/i, '') || 'diagram', { carried: d.icons ?? {} });
     });
   }, [ready, load]);
