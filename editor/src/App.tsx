@@ -659,8 +659,7 @@ export function App() {
     setDocId(d.id); setSrcState(d.src); setDraft(null); setLookSrc(d.lookSrc); setName(d.name); setCarriedIcons(d.carried);
     setView(d.view); setFolderFiles(d.folderFiles); setSel([]); setEditing(null); setRenaming(null); setStatus(statusOf(d.io));
   }, []);
-  // (srcRef: a text just read from the file may not be drawn yet)
-  const stash = () => { if (live.current) docs.current.set(live.current.id, { ...live.current, src: srcRef.current ?? live.current.src }); };
+  const stash = () => { if (live.current) docs.current.set(live.current.id, { ...live.current }); };
 
   // Open text in a new tab, or in place of the current one (`replace`, or when that is a blank untouched canvas;
   // one undone to blank still has its drawing to redo).

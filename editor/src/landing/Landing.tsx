@@ -258,16 +258,15 @@ export function Landing() {
     settle(left[left.length - 1]!);
   };
 
-  // Open the editor takes the changed diagram along: the one on show, or the last one left for an example that was
-  // only looked at. One the editor has stored, when the browser's Back returns here, is not opened there again.
+  // Open the editor takes a changed diagram along: the one on show, or else the last one left for another example.
+  // One the editor has stored, when the browser's Back returns here, is not opened there again.
   const [there, setThere] = useState(received);
   useEffect(() => {
     const shown = () => setThere(received());
     window.addEventListener('pageshow', shown);
     return () => window.removeEventListener('pageshow', shown);
   }, []);
-  const mine = edited ? doc : left[left.length - 1] ?? null;
-  const take = mine && !there.includes(docText(mine)) ? mine : null;
+  const take = [...left, ...(edited ? [doc] : [])].findLast((d) => !there.includes(docText(d))) ?? null;
   const top = useEditorHref(take);
 
   return (

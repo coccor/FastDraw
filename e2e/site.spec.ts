@@ -188,6 +188,32 @@ test('Open the editor carries a diagram until the editor has stored it, and not 
   await change();
 });
 
+test('back on a page the browser kept, Open the editor takes the changed diagrams the editor does not have, latest first', async ({ page }) => {
+  await page.goto('/');
+  const open = page.getByRole('link', { name: 'Open the editor' });
+  // the diagram the link carries, by its text
+  const carried = async () => {
+    const data = new URL((await open.getAttribute('href'))!, 'http://x/').hash.replace('#fdraw=', '');
+    return data ? page.evaluate(async (d) => {
+      const bytes = Uint8Array.from(atob(d.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+      return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()) as { name: string; text: string };
+    }, data) : null;
+  };
+  // what the editor notes once it has stored a diagram, and the event the browser's Back sends
+  const storedThere = (text: string) => page.evaluate((t) => {
+    sessionStorage.setItem('fastdraw-received', JSON.stringify([...JSON.parse(sessionStorage.getItem('fastdraw-received') ?? '[]'), t]));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  }, text);
+  await page.getByRole('button', { name: 'Add a box' }).click();
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await expect.poll(async () => (await carried())?.name).toBe('swimlane.fdraw');
+  await storedThere((await carried())!.text);
+  await expect.poll(async () => (await carried())?.name).toBe('checkout.fdraw');
+  await storedThere((await carried())!.text);
+  await expect(open).toHaveAttribute('href', 'edit/');
+});
+
 test('a drag whose last move and release come together ends at the last move', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
