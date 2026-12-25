@@ -7,6 +7,7 @@ import { renderBody } from '../../../src/render.ts';
 import { TEMPLATES } from '../templates.ts';
 import { ThemeToggle } from '../ThemeToggle.tsx';
 import { useTheme, type Theme } from '../theme.ts';
+import { received } from '../received.ts';
 import { inTheme } from './inTheme.ts';
 import { ownIds } from './ownIds.ts';
 import { Workbench } from './Workbench.tsx';
@@ -258,17 +259,15 @@ export function Landing() {
   };
 
   // Open the editor takes the changed diagram along: the one on show, or the last one left for an example that was
-  // only looked at. One the full editor already has, when the browser's Back returns here, is not opened there again.
-  const opened = useRef<string | null>(null);
-  const [there, setThere] = useState<string | null>(null);
+  // only looked at. One the editor has stored, when the browser's Back returns here, is not opened there again.
+  const [there, setThere] = useState(received);
   useEffect(() => {
-    const shown = (e: PageTransitionEvent) => { if (e.persisted) setThere(opened.current); };
+    const shown = () => setThere(received());
     window.addEventListener('pageshow', shown);
     return () => window.removeEventListener('pageshow', shown);
   }, []);
-  const onOpen = (e: React.MouseEvent, d: Doc) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) opened.current = docText(d); };
   const mine = edited ? doc : left[left.length - 1] ?? null;
-  const take = mine && docText(mine) !== there ? mine : null;
+  const take = mine && !there.includes(docText(mine)) ? mine : null;
   const top = useEditorHref(take);
 
   return (
@@ -281,7 +280,7 @@ export function Landing() {
           <a href="#setup">Set up</a>
           <a href={REPO}>GitHub</a>
           <ThemeToggle className="themetoggle" />
-          <a className="btn focal" href={top.href} onClick={(e) => { top.onClick?.(); if (take) onOpen(e, take); }}>Open the editor</a>
+          <a className="btn focal" href={top.href} onClick={top.onClick}>Open the editor</a>
         </nav>
       </header>
 
@@ -312,7 +311,7 @@ export function Landing() {
         </section>
 
         <div className="stage">
-          <Workbench doc={doc} setDoc={set} onSettle={settle} back={left.length ? { name: left[left.length - 1]!.name, go: goBack } : null} onOpen={onOpen} />
+          <Workbench doc={doc} setDoc={set} onSettle={settle} back={left.length ? { name: left[left.length - 1]!.name, go: goBack } : null} />
           <LookPills doc={settled} pick={pickLook} />
         </div>
       </main>

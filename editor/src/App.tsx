@@ -41,6 +41,7 @@ import { withIconImages, usedIconImages, MAX_ICON_BYTES, MAX_ICON_FILES } from '
 import { useExtendedIcons } from './useExtendedIcons.ts';
 import { ICONS as BUILT_IN_ICONS } from '../../src/icons.ts';
 import { decodeShared, sharedInHash, editorLink, LONG_LINK } from './embed/share.ts';
+import { addReceived } from './received.ts';
 import { LOCAL, SITE, HOSTED_EDITOR, setOpenOnSite } from './edition.ts';
 import { LocalLook } from './LocalLook.tsx';
 
@@ -658,7 +659,8 @@ export function App() {
     setDocId(d.id); setSrcState(d.src); setDraft(null); setLookSrc(d.lookSrc); setName(d.name); setCarriedIcons(d.carried);
     setView(d.view); setFolderFiles(d.folderFiles); setSel([]); setEditing(null); setRenaming(null); setStatus(statusOf(d.io));
   }, []);
-  const stash = () => { if (live.current) docs.current.set(live.current.id, { ...live.current }); };
+  // (srcRef: a text just read from the file may not be drawn yet)
+  const stash = () => { if (live.current) docs.current.set(live.current.id, { ...live.current, src: srcRef.current ?? live.current.src }); };
 
   // Open text in a new tab, or in place of the current one (`replace`, or when that is a blank untouched canvas;
   // one undone to blank still has its drawing to redo).
@@ -749,11 +751,16 @@ export function App() {
     id: d.id, name: d.name, src: d.src, look: d.lookSrc, carried: d.carried, view: d.view, past: d.hist.past, future: d.hist.future,
     file: d.io.file ?? d.io.pending?.file, lookFile: d.io.look ?? d.io.pending?.look, folder: d.io.folder, path: d.io.path, written: d.io.written, updated: 0,
   });
+  const handed = useRef<string | null>(null); // a diagram a link brought, until it is stored
   const persist = useCallback(() => {
     const d = live.current;
     if (!d) return;
     docs.current.set(d.id, { ...d });
-    ws.putDoc(toStored(d)).catch((e) => setStatus('could not keep a copy in this browser: ' + (e as Error).message));
+    ws.putDoc(toStored(d)).then(() => {
+      if (handed.current === null || d.src !== handed.current) return;
+      addReceived(d.src);
+      handed.current = null;
+    }).catch((e) => setStatus('could not keep a copy in this browser: ' + (e as Error).message));
   }, []);
   useEffect(() => { if (ready) persist(); }, [ready, docId, src, lookSrc, name, carriedIcons, persist]);
   useEffect(() => {
@@ -934,7 +941,7 @@ export function App() {
       try {
         const o = JSON.parse(sessionStorage.getItem('fastdraw-from-site') ?? 'null');
         sessionStorage.removeItem('fastdraw-from-site');
-        if (o && typeof o.text === 'string') newDiagram(o.text, typeof o.name === 'string' ? o.name.replace(/\.fdraw$/, '') : 'diagram');
+        if (o && typeof o.text === 'string') { handed.current = o.text; newDiagram(o.text, typeof o.name === 'string' ? o.name.replace(/\.fdraw$/, '') : 'diagram'); }
       } catch { /* nothing was handed over: the editor opens as usual */ }
       return;
     }
@@ -958,6 +965,7 @@ export function App() {
     decodeShared(data).then((d) => {
       if (!d) { setStatus('the link to this diagram is incomplete, so it could not be opened'); return; }
       io.current = { fileMod: 0, lookMod: 0, written: '' };
+      handed.current = d.text;
       load(d.text, d.look?.text ?? null, d.name.replace(/\.fdraw$/i, '') || 'diagram', { carried: d.icons ?? {} });
     });
   }, [ready, load]);

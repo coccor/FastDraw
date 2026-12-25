@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { kept } from './helpers.ts';
 
 // Where a point of the diagram (in its own coordinates) is on the screen.
 const onScreen = (page: Page, x: number, y: number) => page.evaluate(([px, py]) => {
@@ -166,19 +167,25 @@ test('Open the editor takes a changed diagram that was left for another example,
   await expect(tab).toHaveURL(/\/edit\/$/);
 });
 
-test('back on the page, Open the editor does not open a second copy of a diagram the editor has', async ({ page }) => {
+test('Open the editor carries a diagram until the editor has stored it, and not a second time after that', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Move a box' }).click();
   const open = page.getByRole('link', { name: 'Open the editor' });
-  await expect(open).toHaveAttribute('href', /#fdraw=/);
-  // the test browser keeps no page for Back, so stay on the page and send the event Back would
+  // The test browser keeps no page for Back: each return here is a new load, and the same change makes the same text.
+  const change = async () => { await page.getByRole('button', { name: 'Move a box' }).click(); await expect(open).toHaveAttribute('href', /#fdraw=/); };
+  await change();
+  // a click that never got to the editor changes nothing
   await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault(), { capture: true, once: true }));
   await open.click();
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await expect(open).toHaveAttribute('href', 'edit/');
-  // changed again, it goes along again
-  await page.getByRole('button', { name: 'Move a box' }).click();
   await expect(open).toHaveAttribute('href', /#fdraw=/);
+  await open.click();
+  await expect(page.locator('svg.canvas')).toBeVisible();
+  await expect.poll(() => kept(page)).toEqual({ tabs: ['checkout'], active: 'checkout' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await expect(open).toHaveAttribute('href', 'edit/');
+  // changed further, it goes along again
+  await change();
 });
 
 test('a drag whose last move and release come together ends at the last move', async ({ page }) => {

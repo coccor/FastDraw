@@ -45,8 +45,7 @@ function sourceLines(doc: Doc): Line[] {
 }
 
 // back: a diagram the visitor changed before opening this one, to return to
-// onOpen: called when a link opens this diagram in the full editor in this tab
-export function Workbench({ doc, setDoc, onSettle, back, onOpen }: { doc: Doc; setDoc: (d: Doc) => void; onSettle: (d: Doc) => void; back: { name: string; go: () => void } | null; onOpen: (e: React.MouseEvent, d: Doc) => void }) {
+export function Workbench({ doc, setDoc, onSettle, back }: { doc: Doc; setDoc: (d: Doc) => void; onSettle: (d: Doc) => void; back: { name: string; go: () => void } | null }) {
   const theme = useTheme();
   const svgRef = useRef<SVGSVGElement>(null), srcRef = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -159,7 +158,7 @@ export function Workbench({ doc, setDoc, onSettle, back, onOpen }: { doc: Doc; s
         <button onClick={moveOne}>Move a box</button>
         <button onClick={reset} disabled={!isChanged(doc)}>Reset</button>
         {back && <button onClick={() => { setSel(null); wentBack.current = true; back.go(); }}>Back to your {back.name}</button>}
-        <a className="wb-open" href={full.href} onClick={(e) => { full.onClick?.(); onOpen(e, doc); }}>Open in the full editor</a>
+        <a className="wb-open" href={full.href} onClick={full.onClick}>Open in the full editor</a>
       </div>
       <div className="wb-split">
         <div className="wb-src" ref={srcRef} tabIndex={0} role="group" aria-label={`The text of ${doc.name}`}>
