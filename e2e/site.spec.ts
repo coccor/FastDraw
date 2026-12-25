@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { kept } from './helpers.ts';
 
 // Where a point of the diagram (in its own coordinates) is on the screen.
 const onScreen = (page: Page, x: number, y: number) => page.evaluate(([px, py]) => {
@@ -139,6 +140,96 @@ test('a diagram changed in the small editor can be gone back to after another ex
   expect(await page.locator('.wb-src').innerText()).toBe(mine);
   await page.getByRole('button', { name: 'Back to your db-schema.fdraw' }).click();
   await expect(page.locator('.wb-ln').last()).toContainText('New box');
+});
+
+test('a diagram whose look is its only change is kept, and going back to the last one moves the focus to the canvas', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Shade' }).click();
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await expect(page.locator('.wb-file')).toHaveText('swimlane.fdraw');
+  const back = page.getByRole('button', { name: 'Back to your checkout.fdraw' });
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.wb-file')).toHaveText('checkout.fdraw');
+  await expect(page.locator('.wb-ln').first()).toHaveText('1look shade');
+  await expect(back).toHaveCount(0);
+  await expect(page.locator('.wb-canvas svg')).toBeFocused();
+});
+
+test('Open the editor takes a changed diagram that was left for another example, in a new tab too', async ({ page, context }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add a box' }).click();
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  const open = page.getByRole('link', { name: 'Open the editor' });
+  await expect(open).toHaveAttribute('href', /#fdraw=/);
+  const [tab] = await Promise.all([context.waitForEvent('page'), open.click({ button: 'middle' })]);
+  await expect(tab.locator('svg.canvas')).toContainText('New box');
+  await expect(tab).toHaveURL(/\/edit\/$/);
+});
+
+test('Open the editor carries a diagram until the editor has stored it, and not a second time after that', async ({ page }) => {
+  await page.goto('/');
+  const open = page.getByRole('link', { name: 'Open the editor' });
+  // The test browser keeps no page for Back: each return here is a new load, and the same change makes the same text.
+  const change = async () => { await page.getByRole('button', { name: 'Move a box' }).click(); await expect(open).toHaveAttribute('href', /#fdraw=/); };
+  await change();
+  // a click that never got to the editor changes nothing
+  await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault(), { capture: true, once: true }));
+  await open.click();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(open).toHaveAttribute('href', /#fdraw=/);
+  await open.click();
+  await expect(page.locator('svg.canvas')).toBeVisible();
+  await expect.poll(() => kept(page)).toEqual({ tabs: ['checkout'], active: 'checkout' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await expect(open).toHaveAttribute('href', 'edit/');
+  // changed further, it goes along again
+  await change();
+});
+
+test('back on a page the browser kept, Open the editor takes the changed diagrams the editor does not have, latest first', async ({ page }) => {
+  await page.goto('/');
+  const open = page.getByRole('link', { name: 'Open the editor' });
+  // the diagram the link carries, by its text
+  const carried = async () => {
+    const data = new URL((await open.getAttribute('href'))!, 'http://x/').hash.replace('#fdraw=', '');
+    return data ? page.evaluate(async (d) => {
+      const bytes = Uint8Array.from(atob(d.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+      return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()) as { name: string; text: string };
+    }, data) : null;
+  };
+  // what the editor notes once it has stored a diagram, and the event the browser's Back sends
+  const storedThere = (text: string) => page.evaluate((t) => {
+    sessionStorage.setItem('fastdraw-received', JSON.stringify([...JSON.parse(sessionStorage.getItem('fastdraw-received') ?? '[]'), t]));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  }, text);
+  await page.getByRole('button', { name: 'Add a box' }).click();
+  await page.getByRole('button', { name: 'Swimlane diagram' }).click();
+  await page.getByRole('button', { name: 'Move a box' }).click();
+  await expect.poll(async () => (await carried())?.name).toBe('swimlane.fdraw');
+  await storedThere((await carried())!.text);
+  await expect.poll(async () => (await carried())?.name).toBe('checkout.fdraw');
+  await storedThere((await carried())!.text);
+  await expect(open).toHaveAttribute('href', 'edit/');
+});
+
+test('a drag whose last move and release come together ends at the last move', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  await page.locator('.wb-canvas svg').scrollIntoViewIfNeeded();
+  const from = await onScreen(page, 984 + 72, 112 + 32), to = await onScreen(page, 984 + 72, 256 + 32);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.evaluate(([a, b]) => {
+    const svg = document.querySelector('.wb-canvas svg')!;
+    const send = (type: string, y: number) => svg.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: a.x, clientY: y }));
+    send('pointermove', (a.y + b.y) / 2);
+    send('pointermove', b.y);
+    send('pointerup', b.y);
+  }, [from, to]);
+  await page.mouse.up();
+  await expect(page.locator('.wb-ln.hit ins')).toHaveText('984,256');
 });
 
 test('every drawing on the page has pattern names of its own', async ({ page }) => {

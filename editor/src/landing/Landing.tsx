@@ -1,15 +1,18 @@
 // fastdraw.dev: says what FastDraw is over a wall of example diagrams, then a recorded session, a small editor to
 // try with the looks as pills beneath, the example diagrams, how to set an agent up, and the checker. The full editor lives at /edit/.
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { buildScene } from '../../../src/scene.ts';
 import { renderBody } from '../../../src/render.ts';
 import { TEMPLATES } from '../templates.ts';
 import { ThemeToggle } from '../ThemeToggle.tsx';
 import { useTheme, type Theme } from '../theme.ts';
+import { received } from '../received.ts';
 import { inTheme } from './inTheme.ts';
 import { ownIds } from './ownIds.ts';
-import { Workbench, handOver, isChanged, type Doc } from './Workbench.tsx';
+import { Workbench } from './Workbench.tsx';
+import { docText, isChanged, type Doc } from './doc.ts';
+import { useEditorHref } from './editorHref.ts';
 import checkout from './checkout.fdraw?raw';
 
 const REPO = 'https://github.com/coccor/fastdraw';
@@ -236,7 +239,7 @@ export function Landing() {
   const [settled, setSettled] = useState<Doc>(START);
   // diagrams the visitor changed and then left for another example, the last one left at the end
   const [left, setLeft] = useState<Doc[]>([]);
-  const edited = doc.body !== doc.orig;
+  const edited = isChanged(doc);
   const set = (d: Doc) => { setDoc(d); };
   const settle = (d: Doc) => { setDoc(d); setSettled(d); };
   const toTop = () => document.getElementById('try')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -255,6 +258,17 @@ export function Landing() {
     settle(left[left.length - 1]!);
   };
 
+  // Open the editor takes a changed diagram along: the one on show, or else the last one left for another example.
+  // One the editor has stored, when the browser's Back returns here, is not opened there again.
+  const [there, setThere] = useState(received);
+  useEffect(() => {
+    const shown = () => setThere(received());
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, []);
+  const take = [...left, ...(edited ? [doc] : [])].findLast((d) => !there.includes(docText(d))) ?? null;
+  const top = useEditorHref(take);
+
   return (
     <>
       <header className="top">
@@ -265,10 +279,7 @@ export function Landing() {
           <a href="#setup">Set up</a>
           <a href={REPO}>GitHub</a>
           <ThemeToggle className="themetoggle" />
-          {/* a changed diagram goes along; an example that was only looked at does not */}
-          {isChanged(doc)
-            ? <a className="btn focal" href="edit/?from=site" onClick={() => handOver(doc)}>Open the editor</a>
-            : <a className="btn focal" href="edit/">Open the editor</a>}
+          <a className="btn focal" href={top.href} onClick={top.onClick}>Open the editor</a>
         </nav>
       </header>
 
