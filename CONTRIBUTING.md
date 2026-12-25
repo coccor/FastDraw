@@ -60,6 +60,9 @@ A new language feature also needs a case in `crates/fastdraw-render/tests/covera
   and the owner's go, tag the pull request's last commit (up to date with `main`) and push the tags
   (`git tag vX.Y.Z <commit> && git push origin vX.Y.Z`); merge it, with a merge commit, once npm serves the
   version. Merged first, agents would be told to stop until it does.
+- **`minimatch` is overridden to 11.x** in `vscode/package.json` and `vscode/publish/package.json`, because
+  `@vscode/vsce` 4.1.1 asks for 10.x, which has two open advisories. Remove both overrides when `vsce` asks
+  for 11.0.8 or newer.
 - **The Rust crate** (`fastdraw-render`) is not published to crates.io (`publish = false`); FastPad depends
   on it from this repository at a fixed commit. The release workflow still checks it before `npm publish`,
   and `npm version` writes the version into `crates/fastdraw-render/Cargo.toml` and `Cargo.lock` too.
