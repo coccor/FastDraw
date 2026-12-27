@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serveDiagrams } from '../src/serve.ts';
 import { request, createServer } from 'node:http';
-import { openRoot, linkedDiagrams } from '../src/node.ts';
+import { execFileSync } from 'node:child_process';
+import { openRoot, linkedDiagrams, MAX_DIAGRAM } from '../src/node.ts';
 
 const EDITOR = 'https://fastdraw.dev';
 
@@ -348,6 +349,10 @@ test('a hostile diagram cannot get other files shared: links on disk, other kind
   for (let i = 0; i < 230; i++) writeFileSync(join(dir, 'ok', `f${i}.fdraw`), 'a: node "A" at 0,0\n');
   writeFileSync(join(dir, 'many.fdraw'), Array.from({ length: 230 }, (_, i) => `n${i}: node "N" at ${i * 200},0 opens="ok/f${i}.fdraw"\n`).join(''));
   assert.equal(linkedDiagrams(join(dir, 'many.fdraw'), dir).length, 200);
+  // nor one too big to write back, which would also have to be read whole
+  writeFileSync(join(dir, 'ok', 'huge.fdraw'), '#'.repeat(MAX_DIAGRAM + 1));
+  writeFileSync(join(dir, 'to-huge.fdraw'), 'a: node "A" at 0,0 opens="ok/huge.fdraw"\nb: node "B" at 200,0 opens="ok/f1.fdraw"\n');
+  assert.deepEqual(linkedDiagrams(join(dir, 'to-huge.fdraw'), dir), [join(dir, 'ok', 'f1.fdraw')]);
 });
 
 test('a downloaded diagram opened from the home folder cannot reach the diagrams of a project', async () => {
@@ -363,4 +368,17 @@ test('a downloaded diagram opened from the home folder cannot reach the diagrams
   writeFileSync(own, text);
   assert.deepEqual(linkedDiagrams(own, home), [join(home, 'work', 'more', 'b.fdraw')]);
   assert.deepEqual(openRoot(own, text, home), { root: join(home, 'work'), open: 'docs/a.fdraw' });
+});
+
+test('a save the disk has no room for is an error, and the file keeps its old text', { skip: process.platform === 'win32' }, () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'fdfull-')), 'a.fdraw'), old = 'a: node "Old" at 0,0\n'.repeat(20);
+  writeFileSync(file, old);
+  const run = `import { openSync } from 'node:fs'; import { overwrite } from ${JSON.stringify(new URL('../src/serve.ts', import.meta.url).href)};
+    const fd = openSync(${JSON.stringify(file)}, 'r+');
+    try { overwrite(fd, Buffer.alloc(400_000, 'x')); console.log('saved'); } catch (e) { console.log(e.code); }
+    overwrite(fd, Buffer.from('a short one\\n')); console.log('then saved');`;
+  // a limit on how big a file may grow stands in for the full disk: the write stops part way through, as there
+  const out = execFileSync('sh', ['-c', `trap '' XFSZ; ulimit -f 200; exec "$0" --experimental-strip-types --disable-warning=ExperimentalWarning --input-type=module -e "$1"`, process.execPath, run.replace("overwrite(fd, Buffer.from", `console.log((await import('node:fs')).readFileSync(${JSON.stringify(file)}, 'utf8') === ${JSON.stringify(old)} ? 'old text there' : 'old text lost'); overwrite(fd, Buffer.from`)], { encoding: 'utf8' });
+  assert.deepEqual(out.trim().split('\n'), ['EFBIG', 'old text there', 'then saved']);
+  assert.equal(readFileSync(file, 'utf8'), 'a short one\n');
 });

@@ -9,14 +9,14 @@
 // another look file on disk loads that look after `fastdraw open` runs again. It lists and reads nothing
 // else, and writes only those diagrams and look files. Whole folders are not shared (2026-11-26).
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFileSync, realpathSync, existsSync, openSync, closeSync, fstatSync, writeSync, ftruncateSync, constants } from 'node:fs';
+import { readFileSync, readSync, realpathSync, existsSync, openSync, closeSync, fstatSync, writeSync, ftruncateSync, constants } from 'node:fs';
 import { resolve, sep, extname, dirname, relative } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { diagramFiles, linkedDiagrams } from './node.ts';
+import { diagramFiles, linkedDiagrams, MAX_DIAGRAM } from './node.ts';
 
 export const DEFAULT_EDITOR = 'https://fastdraw.dev/edit/';
 
-const MAX_WRITE = 2 * 1024 * 1024;
+const MAX_WRITE = MAX_DIAGRAM;
 // O_NOFOLLOW is not defined on Windows; there the realpath checks in inside() are what keep a link out, and a
 // file swapped for a link between those checks and the open is not caught. That needs another process already
 // writing to the folder during a save, which could do more harm directly.
@@ -77,6 +77,16 @@ function editorFile(dir: string, rel: string): string | null {
 // The port `fastdraw open` asks for first, so the local editor's browser storage (kept per address) is the same
 // from one run to the next; when it is taken (another `fastdraw open` running), any free port.
 export const LOCAL_PORT = 47821;
+
+// Puts `body` in an open file, whole or not at all: writeSync can write a part (a full disk) and say so only in the
+// count it returns, and the text that was there is gone by then. So the rest is written until it is all there or fails,
+// and on a failure the old text goes back: it fitted before.
+export function overwrite(fd: number, body: Buffer): void {
+  const put = (b: Buffer) => { ftruncateSync(fd, 0); for (let at = 0; at < b.length;) at += writeSync(fd, b, at, b.length - at, at); };
+  const old = Buffer.alloc(fstatSync(fd).size);
+  for (let at = 0, n = 1; at < old.length && n > 0; at += n) n = readSync(fd, old, at, old.length - at, at);
+  try { put(body); } catch (e) { put(old); throw e; }
+}
 
 // folder: where the diagrams are (openRoot); open: the diagram to share and open, by its path in the folder.
 // local: the folder of the editor's own build; the server then serves the editor too, on its own address, and
@@ -169,11 +179,10 @@ export function serveDiagrams(folder: string, opts: { editor?: string; open?: st
         // one that is still there: a shared file deleted since it was opened is not made again
         let fd: number | undefined;
         try {
-          fd = openSync(file, constants.O_WRONLY | NOFOLLOW | constants.O_NONBLOCK);
+          fd = openSync(file, constants.O_RDWR | NOFOLLOW | constants.O_NONBLOCK);
           if (!fstatSync(fd).isFile()) return send(403, 'not a file');
           const body = Buffer.concat(chunks);
-          ftruncateSync(fd, 0);
-          writeSync(fd, body, 0, body.length, 0);
+          overwrite(fd, body);
           const mtime = Math.floor(fstatSync(fd).mtimeMs);
           send(200, JSON.stringify({ mtime }), { 'Content-Type': 'application/json', 'X-Mtime': String(mtime) });
         } catch (e) {

@@ -333,8 +333,10 @@ export function diagramFiles(file: string, within?: string): string[] {
 // the diagram itself. A file is untrusted, so only files inside `within` (with links resolved) and inside its own
 // project count: the git repository it is in, or without one its own folder. A diagram downloaded and opened from the
 // home folder cannot reach another project's. A path through a hidden part is not followed; one through a
-// link on disk is, though the server never lends it (docs/BACKLOG.md). At most MAX_LINKED.
+// link on disk is, though the server never lends it (docs/BACKLOG.md). At most MAX_LINKED, and none over
+// MAX_DIAGRAM: each is read here, and again by the editor.
 const MAX_LINKED = 200;
+export const MAX_DIAGRAM = 2 * 1024 * 1024; // also the largest file the server writes
 export function linkedDiagrams(file: string, within: string): string[] {
   const real = (p: string) => { try { return realpathSync(p); } catch { return null; } };
   const outer = real(within), first = resolve(file), found = new Set([first]), own = real(dirname(first));
@@ -351,7 +353,7 @@ export function linkedDiagrams(file: string, within: string): string[] {
       const full = resolve(dirname(f), to), at = real(full);
       if (relative(own, full).split(sep).some((p) => p.startsWith('.') && p !== '..')) continue;
       if (!at || found.size > MAX_LINKED || !at.startsWith(root.endsWith(sep) ? root : root + sep)) continue;
-      try { if (statSync(at).isFile()) found.add(full); } catch { /* gone since */ }
+      try { const st = statSync(at); if (st.isFile() && st.size <= MAX_DIAGRAM) found.add(full); } catch { /* gone since */ }
     }
   }
   found.delete(first);

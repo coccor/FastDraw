@@ -66,8 +66,8 @@ edge lands on its resize strip.
 names with `opens=` and the ones those name, and only the files they need (the look file each names, that look's dark look,
 and their fonts and icons), with the
 editor from a small server on `127.0.0.1` (a random link, answered only for this computer's own name).
-Links are followed only inside the diagram's own git repository, or its own folder when it is in none.
-Nothing else in the folder is listed, read or written: no diagram that is not linked, and no new files. What is
+Links are followed only inside the diagram's own git repository, or its own folder when it is in none,
+and not to files over 2 MB. Nothing else in the folder is listed, read or written: no diagram that is not linked, and no new files. What is
 shared is fixed when it opens: point the diagram at another look file, or a box at another diagram, and run
 `fastdraw open` again to load it. The
 look may sit in a folder above the diagram, like `look "../../looks/team.look"`, but not above the folder the
