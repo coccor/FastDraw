@@ -63,10 +63,12 @@ test('a huge file, or a huge folder, is listed without being read', async () => 
   assert.equal((await read(Object.fromEntries(Array.from({ length: MAX_FILES + 9 }, (_, i) => [`${i}.fdraw`, 1])))).size, MAX_FILES);
 });
 
-test('hundreds of diagrams that all open each other are drawn at once, the overview still on top', () => {
+test('hundreds of diagrams that all open each other take little work, the overview still on top', () => {
   const all = ['z-overview.fdraw', ...Array.from({ length: 400 }, (_, i) => `d/${i}.fdraw`)];
-  const start = performance.now(), { tree, cut } = treeOf(new Map(all.map((p) => [p, all.map((to) => ({ to, name: to }))])));
+  let looked = 0; // counted, not timed: a busy computer makes any time limit fail now and then
+  class Counted<K, V> extends Map<K, V> { override has(k: K) { looked++; return super.has(k); } }
+  const { tree, cut } = treeOf(new Counted(all.map((p) => [p, all.map((to) => ({ to, name: to }))])));
   assert.equal(tree[0]!.path, 'z-overview.fdraw');
   assert.equal(cut, true);
-  assert.ok(performance.now() - start < 2000, `${performance.now() - start} ms`); // it took 5 s
+  assert.ok(looked < 2e6, `${looked} lookups`); // counting what each one leads to takes over 60 million
 });
