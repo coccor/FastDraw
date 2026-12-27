@@ -1,0 +1,51 @@
+// The tree of a folder's diagrams, from the boxes that open them (editor/src/tree.ts).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { linksOf, rowsHere, treeOf, MAX_ROWS, type Branch } from '../editor/src/tree.ts';
+
+const box = (name: string, to: string) => `n${name.length}: node "${name}" at 0,0 opens="${to}"\n`;
+const read = (files: Record<string, string>) => new Map(Object.entries(files).map(([p, t]) => [p, linksOf(p, t)]));
+const lines = (tree: Branch[], pad = ''): string[] => tree.flatMap((b) => [`${pad}${b.name} (${b.path})`, ...lines(b.inside, pad + '  ')]);
+
+test('each diagram is under the box that opens it, one that two boxes open is under both, the rest is not linked', () => {
+  const { tree, loose, cut } = treeOf(read({
+    'alone.fdraw': 'a: node "A" at 0,0\n', 'parts/run.fdraw': box('Fail', 'fail.fdraw'), 'parts/fail.fdraw': '',
+    'top.fdraw': box('Run', './parts/run.fdraw') + box('Failures', './parts/fail.fdraw') + box('Gone one', './gone.fdraw') + box('Elsewhere here', '../out.fdraw'),
+    'lost.fdraw': box('Only a missing file', './gone.fdraw'),
+  }));
+  assert.deepEqual(lines(tree), ['top (top.fdraw)', '  Run (parts/run.fdraw)', '    Fail (parts/fail.fdraw)', '  Failures (parts/fail.fdraw)']);
+  assert.deepEqual(loose, ['alone.fdraw', 'lost.fdraw']);
+  assert.equal(cut, false);
+});
+
+test('a box with no text goes by its file, and a text on two lines is one', () => {
+  assert.deepEqual(linksOf('top.fdraw', 'a: node at 0,0 opens="./x.fdraw"\nb: node "Two\\nlines" at 0,0 opens="./y.fdraw"\n'), [{ to: 'x.fdraw', name: 'x' }, { to: 'y.fdraw', name: 'Two lines' }]);
+});
+
+test('diagrams that open each other end, and are still there when none is on top', () => {
+  const { tree, loose } = treeOf(read({ 'a.fdraw': box('B', 'b.fdraw') + box('Itself', 'a.fdraw'), 'b.fdraw': box('A', 'a.fdraw') }));
+  assert.deepEqual(lines(tree), ['a (a.fdraw)', '  B (b.fdraw)']);
+  assert.deepEqual(loose, []);
+  // the overview is on top of details that have a box back to it, whatever the names
+  const back = treeOf(read({ 'details/a.fdraw': box('Back', '../overview.fdraw') + box('More', 'b.fdraw'), 'details/b.fdraw': '', 'overview.fdraw': box('A', './details/a.fdraw') }));
+  assert.deepEqual(lines(back.tree), ['overview (overview.fdraw)', '  A (details/a.fdraw)', '    More (details/b.fdraw)']);
+  // and a pair that leads to another pair comes before it
+  const pairs = treeOf(read({ 'a.fdraw': box('B', 'b.fdraw'), 'b.fdraw': box('A', 'a.fdraw'), 'y.fdraw': box('Z', 'z.fdraw') + box('A', 'a.fdraw'), 'z.fdraw': box('Y', 'y.fdraw') }));
+  assert.deepEqual(lines(pairs.tree), ['y (y.fdraw)', '  Z (z.fdraw)', '  A (a.fdraw)', '    B (b.fdraw)']);
+});
+
+test('files made to grow a tree without end stop at MAX_ROWS, and it says so', () => {
+  const all = Array.from({ length: 14 }, (_, i) => `f${i}.fdraw`);
+  const { tree, cut } = treeOf(read(Object.fromEntries(all.map((f) => [f, all.map((to) => box(to, to)).join('')]))));
+  assert.equal(lines(tree).length, MAX_ROWS);
+  assert.equal(cut, true);
+});
+
+test('the open diagram is marked where the way here went, also when it started below the top', () => {
+  const { tree } = treeOf(read({ 'top.fdraw': box('One', 'one.fdraw') + box('Other', 'other.fdraw'), 'one.fdraw': box('X', 'x.fdraw'), 'other.fdraw': box('X', 'x.fdraw'), 'x.fdraw': '' }));
+  const here = (...way: string[]) => [...rowsHere(tree, 'x.fdraw', way.length ? way.map((path) => ({ path, name: '' })) : undefined)].map((b) => b.way.map((c) => c.name).join('>'));
+  assert.deepEqual(here('top.fdraw', 'other.fdraw', 'x.fdraw'), ['top>Other>X']);
+  assert.deepEqual(here('one.fdraw', 'x.fdraw'), ['top>One>X']);
+  assert.deepEqual(here(), ['top>One>X', 'top>Other>X']);
+  assert.deepEqual(here('unlinked.fdraw', 'x.fdraw'), ['top>One>X', 'top>Other>X']);
+});

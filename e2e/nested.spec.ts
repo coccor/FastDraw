@@ -1,6 +1,6 @@
 // Boxes that open another diagram (opens=): the cards under a box go to it, the path in the corner comes back.
 import { test, expect, type Page } from '@playwright/test';
-import { openFolder, diskText } from './helpers.ts';
+import { openFolder, diskText, writeDisk } from './helpers.ts';
 
 const TOP = 'a: node "Compile" at 80,80 opens="./parts/compile.fdraw"\nb: node "Lost" at 320,80 opens="./gone.fdraw"\nc: node "Plain" at 560,80\n';
 const COMPILE = 'x: node "Parse" at 80,80\ny: node "Render" at 320,80 opens="render.fdraw"\nz: node "Top" at 560,80 opens="../top.fdraw"\n';
@@ -134,4 +134,59 @@ test('of two copies with the same name, the folder opens the one with this text,
   await drawn(page, 'Second');
   await alone(box(240)); // neither copy's text
   await expect(page.getByRole('dialog')).toContainText('more than one file it could be');
+});
+
+test('the Diagrams tab shows the tree, goes to any of them with undo kept, and finds files added since', async ({ page }) => {
+  await openFolder(page, { ...FILES, 'alone.fdraw': 'l: node "By itself" at 400,80\n' });
+  await page.getByLabel('Diagram', { exact: true }).selectOption('top.fdraw');
+  await drawn(page, 'Plain');
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await page.getByRole('tab', { name: 'Diagrams' }).click();
+  const tree = page.getByRole('navigation', { name: 'Diagrams in this folder' }), here = tree.locator('[aria-current=page]');
+  await expect(tree.getByRole('button')).toHaveText(['top', 'Compile', 'Render', 'alone']);
+  await expect(here).toHaveText('top');
+  await page.locator('[data-id=c]').first().click();
+  await page.keyboard.press('ArrowRight');
+  await tree.getByRole('button', { name: 'Render' }).click(); // two levels down at once
+  await drawn(page, 'Draw it');
+  await expect(page.locator('.trail')).toHaveText('topCompileRender');
+  await expect(here).toHaveText('Render');
+  expect(await diskText(page, 'top.fdraw')).not.toBe(TOP); // saved before leaving
+  await tree.getByRole('button', { name: 'alone' }).click();
+  await drawn(page, 'By itself');
+  await expect(here).toHaveText('alone');
+  await expect(page.locator('.tab')).toHaveCount(1);
+  await tree.getByRole('button', { name: 'top' }).click();
+  await drawn(page, 'Plain');
+  await page.locator('svg.canvas').click({ position: { x: 640, y: 600 } });
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => diskText(page, 'top.fdraw')).toBe(TOP);
+  // an agent links the one that was on its own
+  await writeDisk(page, 'parts/render.fdraw', 'r: node "Draw it" at 80,80 opens="../alone.fdraw"\n');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(tree.getByRole('button')).toHaveText(['top', 'Compile', 'Render', 'Draw it']);
+});
+
+test('no Diagrams tab until a diagram links to another', async ({ page }) => {
+  await openFolder(page, { 'one.fdraw': 'a: node "One" at 400,80\n', 'two.fdraw': 'b: node "Two" at 400,80\n' });
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await expect(page.getByRole('tab')).toHaveText(['Components', 'Look', 'one.fdraw']);
+  await page.waitForTimeout(500); // the files have been read by now
+  await expect(page.getByRole('tab', { name: 'Diagrams' })).toHaveCount(0);
+  await page.locator('[data-id=a]').first().click();
+  await page.getByLabel('File this box opens').selectOption('./two.fdraw');
+  await page.getByRole('tab', { name: 'Diagrams' }).click();
+  await expect(page.getByRole('navigation', { name: 'Diagrams in this folder' }).getByRole('button')).toHaveText(['one', 'One']);
+  await page.getByLabel('File this box opens').selectOption(''); // unlinked again: Components stands in
+  await expect(page.getByRole('tab', { name: 'Diagrams' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Components' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('on a phone the path is under both rows of tools', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page);
+  await page.locator('[data-opens=a]').dispatchEvent('click');
+  await expect(page.locator('.trail')).toHaveText('topCompile');
+  const bar = (await page.locator('.toolbar').boundingBox())!, way = (await page.locator('.trail').boundingBox())!;
+  expect(way.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 });
