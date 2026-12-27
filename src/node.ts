@@ -332,7 +332,8 @@ export function diagramFiles(file: string, within?: string): string[] {
 // The diagrams a diagram's boxes open (opens=), and the ones those open, by their full path, each once and without
 // the diagram itself. A file is untrusted, so only files inside `within` (with links resolved) and inside its own
 // project count: the git repository it is in, or without one its own folder. A diagram downloaded and opened from the
-// home folder cannot reach another project's. A hidden file is neither read nor followed. At most MAX_LINKED.
+// home folder cannot reach another project's. A path through a hidden part is not followed; one through a
+// link on disk is, though the server never lends it (docs/BACKLOG.md). At most MAX_LINKED.
 const MAX_LINKED = 200;
 export function linkedDiagrams(file: string, within: string): string[] {
   const real = (p: string) => { try { return realpathSync(p); } catch { return null; } };
