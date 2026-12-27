@@ -33,6 +33,17 @@ export type Shape = Box & {
   yBase?: number; yRef?: string; // an anchored y (at x,below+24): the y its number counts from, and the id it follows
   hBase?: number; hRef?: string; // bottom=: the y its number counts from, and the id it follows
 };
+// opens="./orders.fdraw" on a shape: the more detailed diagram behind it, by its path from this file. Only a relative
+// path to a .fdraw file counts: a diagram is untrusted, so it cannot send a click to a web address or another kind of
+// file. A shape with no outline of its own (a chart, a legend, an open line) has no edge for the cards to show under.
+export const OPENS_DROP = 10; // how far the cards behind such a shape reach below it
+export function opensOf(s: Pick<Shape, 'shape' | 'p'>): string | null {
+  const v = s.p.opens;
+  if (!v || !isDiagramPath(v) || s.shape === 'chart' || s.shape === 'legend' || s.p.open === '1') return null;
+  return v;
+}
+export const isDiagramPath = (v: string) => v.toLowerCase().endsWith('.fdraw') && !v.startsWith('/') && !v.includes(':') && !v.includes('\\');
+
 // lines: a text box's lines (width=), each written line broken to fit; a plain text draws its own lines
 // frame: a turned text's (rotate=) box before it turns; x, y, w and h are then the box around the turned text
 export type TextEl = Box & { id: string; line: number; style: string; p: Props; text: string; ax: number; ay: number; lines?: string[]; frame?: Box; yBase?: number; yRef?: string };

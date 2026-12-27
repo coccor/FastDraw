@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serveDiagrams } from '../src/serve.ts';
 import { request, createServer } from 'node:http';
-import { openRoot } from '../src/node.ts';
+import { openRoot, linkedDiagrams } from '../src/node.ts';
 
 const EDITOR = 'https://fastdraw.dev';
 
@@ -295,4 +295,72 @@ test('tries the given port first, and takes any free one when it is in use', asy
     const s = await serveDiagrams(folder(), { open: 'a.fdraw', local: editorBuild(), port });
     try { assert.notEqual(s.port, port); assert.equal((await fetch(s.base + '/edit/')).status, 200); } finally { await s.close(); }
   } finally { busy.close(); }
+});
+
+test('shares the diagrams the opened one links to, and theirs, but no others and none outside the folder', async () => {
+  const repo = mkdtempSync(join(tmpdir(), 'fdlinks-')), dir = join(repo, 'docs');
+  mkdirSync(join(dir, 'parts'), { recursive: true });
+  mkdirSync(join(dir, '.secret'));
+  mkdirSync(join(dir, '.git')); // a project: its diagrams may link to each other in any folder of it
+  writeFileSync(join(dir, 'top.fdraw'), 'a: node "A" at 0,0 opens="./parts/one.fdraw"\nb: node "B" at 200,0 opens="../outside.fdraw"\nc: node "C" at 400,0 opens=".secret/x.fdraw"\nd: node "D" at 600,0 opens="gone.fdraw"\n');
+  writeFileSync(join(dir, 'parts', 'one.fdraw'), 'look "./one.look"\na: node "A" at 0,0 opens="two.fdraw"\nb: node "Up" at 200,0 opens="../top.fdraw"\n');
+  writeFileSync(join(dir, 'parts', 'one.look'), 'color ink #000\nstyle node shape=rect size=100x40 stroke=ink\n');
+  writeFileSync(join(dir, 'parts', 'two.fdraw'), 'a: node "A" at 0,0\n');
+  writeFileSync(join(dir, 'behind.fdraw'), 'a: node "Only a hidden file names this" at 0,0\n');
+  for (const f of ['other.fdraw', '../outside.fdraw', '.secret/x.fdraw']) writeFileSync(join(dir, f), 'a: node "No" at 0,0 opens="../behind.fdraw"\n');
+  const listed = async (opts: Parameters<typeof serveDiagrams>[1]) => {
+    const s = await serveDiagrams(dir, opts);
+    try { return ((await (await fetch(s.base + '/list')).json()) as { files: { path: string }[] }).files.map((f) => f.path); } finally { await s.close(); }
+  };
+  assert.deepEqual(await listed({ editor: EDITOR, open: 'top.fdraw' }), ['parts/one.fdraw', 'parts/one.look', 'parts/two.fdraw', 'top.fdraw']);
+  // the local editor does not follow them, so it is lent the one diagram
+  assert.deepEqual(await listed({ open: 'top.fdraw', local: editorBuild() }), ['top.fdraw']);
+  // one that links to a diagram above it is lent from the folder that holds both, within the bound
+  const one = join(dir, 'parts', 'one.fdraw');
+  assert.deepEqual(openRoot(one, readFileSync(one, 'utf8'), dir), { root: realpathSync(dir), open: 'parts/one.fdraw' });
+  assert.deepEqual(openRoot(one, readFileSync(one, 'utf8')), { root: realpathSync(join(dir, 'parts')), open: 'one.fdraw' });
+});
+
+test('a hostile diagram cannot get other files shared: links on disk, other kinds of file, and too many', async () => {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'fdhostile-'))), dir = join(repo, 'in');
+  mkdirSync(join(dir, 'ok'), { recursive: true });
+  mkdirSync(join(repo, 'out'));
+  writeFileSync(join(repo, 'out', 'private.fdraw'), 'a: node "Private" at 0,0\n');
+  writeFileSync(join(dir, 'keys.txt'), 'secret');
+  // a file that is a link to one outside, a folder that is, a text file dressed as a diagram, and a folder named like one
+  symlinkSync(join(repo, 'out', 'private.fdraw'), join(dir, 'way.fdraw'));
+  symlinkSync(join(repo, 'out'), join(dir, 'door'));
+  symlinkSync(join(dir, 'keys.txt'), join(dir, 'keys.fdraw'));
+  mkdirSync(join(dir, 'folder.fdraw'));
+  writeFileSync(join(dir, 'ok', 'fine.fdraw'), 'a: node "A" at 0,0\n');
+  const to = ['way.fdraw', 'door/private.fdraw', '../out/private.fdraw', 'ok/../../out/private.fdraw', 'keys.fdraw', 'keys.txt', 'folder.fdraw', join(repo, 'out', 'private.fdraw'), 'file:///etc/x.fdraw', 'ok/fine.fdraw'];
+  writeFileSync(join(dir, 'top.fdraw'), to.map((t, i) => `n${i}: node "N" at ${i * 200},0 opens="${t}"\n`).join(''));
+  const s = await serveDiagrams(dir, { editor: EDITOR, open: 'top.fdraw' });
+  try {
+    const paths = ((await (await fetch(s.base + '/list')).json()) as { files: { path: string }[] }).files.map((f) => f.path);
+    assert.deepEqual(paths, ['ok/fine.fdraw', 'top.fdraw']);
+    for (const p of ['way.fdraw', 'door/private.fdraw', 'keys.fdraw', 'keys.txt']) {
+      assert.equal((await fetch(`${s.base}/f/${p}`)).status, 403, p);
+      assert.equal((await fetch(`${s.base}/f/${p}`, { method: 'PUT', body: 'x', headers: { Origin: EDITOR } })).status, 403, p);
+    }
+  } finally { await s.close(); }
+  // no more than 200 linked diagrams, however many are named
+  for (let i = 0; i < 230; i++) writeFileSync(join(dir, 'ok', `f${i}.fdraw`), 'a: node "A" at 0,0\n');
+  writeFileSync(join(dir, 'many.fdraw'), Array.from({ length: 230 }, (_, i) => `n${i}: node "N" at ${i * 200},0 opens="ok/f${i}.fdraw"\n`).join(''));
+  assert.equal(linkedDiagrams(join(dir, 'many.fdraw'), dir).length, 200);
+});
+
+test('a downloaded diagram opened from the home folder cannot reach the diagrams of a project', async () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'fdhome-'))), plan = 'a: node "Plan" at 0,0\n';
+  for (const d of ['downloads', 'work/.git', 'work/docs', 'work/more']) mkdirSync(join(home, d), { recursive: true });
+  for (const f of ['work/plan.fdraw', 'work/more/b.fdraw']) writeFileSync(join(home, f), plan);
+  const got = join(home, 'downloads', 'got.fdraw'), src = 'a: node "A" at 0,0 opens="../work/plan.fdraw"\n';
+  writeFileSync(got, src);
+  assert.deepEqual(linkedDiagrams(got, home), []);
+  assert.deepEqual(openRoot(got, src, home), { root: join(home, 'downloads'), open: 'got.fdraw' });
+  // inside the project the same links work, and stop at its edge
+  const own = join(home, 'work', 'docs', 'a.fdraw'), text = 'a: node "A" at 0,0 opens="../more/b.fdraw"\nb: node "B" at 200,0 opens="../../downloads/got.fdraw"\n';
+  writeFileSync(own, text);
+  assert.deepEqual(linkedDiagrams(own, home), [join(home, 'work', 'more', 'b.fdraw')]);
+  assert.deepEqual(openRoot(own, text, home), { root: join(home, 'work'), open: 'docs/a.fdraw' });
 });

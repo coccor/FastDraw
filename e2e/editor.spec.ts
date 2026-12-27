@@ -2164,6 +2164,7 @@ test('a change on disk read while another tab comes on stays with its own diagra
 });
 
 test('an edit never writes over a change made to its file outside the editor: the file wins, the edit is one undo away', async ({ page }) => {
+  test.setTimeout(60_000); // about 14 s alone, 25 s beside three other workers: too near the usual 30
   const B = 'canvas 600x400\nx: node "Second" at 80,80\n';
   let now = new Date('2026-01-01T08:00:00').getTime();
   await page.clock.install({ time: now });
@@ -2260,6 +2261,7 @@ test('an edit never writes over a change made to its file outside the editor: th
 });
 
 test('one diagram\'s saves run one at a time, and a change loaded while a save reads its file stops that save', async ({ page }) => {
+  test.setTimeout(60_000); // about 14 s alone, 25 s beside three other workers: too near the usual 30
   let now = new Date('2026-01-01T08:00:00').getTime();
   await page.clock.install({ time: now });
   const onDisk = (path: string) => diskText(page, path).catch(() => '');

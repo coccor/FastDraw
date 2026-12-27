@@ -16,7 +16,7 @@ const PROPS = new Set([
   'kicker.spacing', 'kicker.weight', 'label.border', 'label.caps', 'label.color', 'label.end', 'label.ends.side',
   'label.fill', 'label.font', 'label.italic', 'label.pad', 'label.radius', 'label.size', 'label.spacing',
   'label.start', 'label.sw', 'label.weight', 'labels', 'layer', 'list', 'list.color', 'loop', 'lpos', 'lside', 'mask', 'offset', 'opacity',
-  'open', 'overlap', 'path', 'points', 'prefix', 'r', 'radius', 'rotate', 'route', 'row.h', 'rule', 'rules',
+  'open', 'opens', 'overlap', 'path', 'points', 'prefix', 'r', 'radius', 'rotate', 'route', 'row.h', 'rule', 'rules',
   'series', 'shade', 'shade.gap', 'shade.size', 'shade.sw', 'shadow', 'shadow.dx', 'shadow.dy', 'shadow.size',
   'shape', 'side', 'side.w', 'size', 'sketch', 'smooth', 'spacing', 'stack', 'step', 'stop.color', 'stroke', 'style',
   'sub', 'sub.color', 'sub.font', 'sub.italic', 'sub.size', 'sub.spacing', 'sub.weight', 'sw', 'tag', 'tag.bl',

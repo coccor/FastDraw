@@ -28,6 +28,9 @@ or a `.look` file relative to the `.fdraw` file. The fonts come from the same pl
   **Open in FastDraw**, which opens a copy of the diagram (and its look file) in the editor at
   https://fastdraw.dev/edit/. The diagram travels in the link after the `#`, so no server sees it. Set
   `editor="http://localhost:5199/edit/"` to send it to another copy of the editor.
+- **Boxes that open a diagram.** A box with `opens="./checkout.fdraw"` is a link: a click, or Enter with it focused,
+  shows that diagram in the same place, read relative to the one it is in. A path at the top left leads back. The
+  element keeps its size, so the page does not move. Publish the linked files beside the first one.
 - **Dark mode.** `theme="auto"` (the default) follows the page: `data-theme` on `<html>` (Starlight,
   Docusaurus), a `dark` class on `<html>` (VitePress), otherwise the system setting, and redraws when it
   changes. On a dark page a diagram is drawn in its look's dark version (`night` for the built-in look,
@@ -67,6 +70,7 @@ the image after a few minutes, once GitHub's and fastdraw.dev's caches expire.
     <img alt="How a run works" src="https://fastdraw.dev/gh/OWNER/REPO/main/docs/overview.fdraw">
   </picture>
   ```
+- **Boxes that open a diagram** show their cards, but an image cannot be clicked through.
 - **Editing.** The same address with `?edit` opens the diagram in the editor, so a linked image opens
   there on click: `[![How a run works](URL)](URL?edit)`.
 - **Private repositories.** fastdraw.dev cannot read them. Use `/s/<data>` instead, where `<data>` is the

@@ -1,0 +1,3 @@
+a: node "Compile" at 40,40 opens="./parts/compile.fdraw"
+b: node "Lost" at 240,40 opens="./parts/gone.fdraw"
+a -> b

@@ -1457,3 +1457,23 @@ test('a chart with hundreds of thousands of categories draws: its scale is not f
     assert.match(svg, /<(polygon|rect) /);
   }
 });
+
+test('opens= draws two cards under a shape, and only for a path to a .fdraw file', () => {
+  const cards = (src: string) => (renderSvg(scene(src)).match(/<path d="M [^"]*" fill="[^"]*" stroke="[^"]*" stroke-width="1"\/>/g) ?? []).length;
+  assert.equal(cards('a: node "A" at 40,40 100x40 opens="./b.fdraw"\n'), 2);
+  for (const bad of ['https://x.test/b.fdraw', '//x.test/b.fdraw', '/etc/b.fdraw', 'javascript:b.fdraw', 'b.html', 'c:\\\\b.fdraw']) {
+    const sc = scene(`a: node "A" at 40,40 100x40 opens="${bad}"\n`);
+    assert.equal(cards(`a: node "A" at 40,40 100x40 opens="${bad}"\n`), 0, bad);
+    assert.ok(check(sc).some((i) => i.level === 'warn' && i.msg.includes('is not a path to a .fdraw file')), bad);
+  }
+  // a line coming up into the box stops at the cards, not under them
+  const svg = renderSvg(scene('a: node "A" at 40,40 100x40 opens="b.fdraw"\nc: node "C" at 40,200 100x40\nc.top -> a.bottom\n'));
+  assert.match(svg, /<path d="M 90,200 L 90,9\d/);
+});
+
+test('check: the cards need room below the shape, and opens= does nothing on a line or a text', () => {
+  const msgs = (src: string) => check(scene(src)).map((i) => i.msg).filter((m) => /opens=/.test(m));
+  assert.match(msgs('a: node "A" at 40,40 100x40 opens="b.fdraw"\nc: node "C" at 40,88 100x40\n')[0], /the cards under a \(opens=\) touch c; leave 14pt clear/);
+  assert.deepEqual(msgs('a: node "A" at 40,40 100x40 opens="b.fdraw"\nc: node "C" at 40,96 100x40\nz: zone "Z" at 20,20 160x160\n'), []);
+  assert.match(msgs('t: text "hi" at 40,40 opens="b.fdraw"\n')[0], /opens= on t does nothing/);
+});

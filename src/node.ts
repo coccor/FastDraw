@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { fontMeta, withoutLigatures } from './fontmeta.ts';
 import { dirname, resolve, join, basename } from 'node:path';
 import { parseLook, emptyLook, isBundledLook, bundledLook, defaultLook, BUNDLED_LOOK_NAMES, isWebLook } from './look.ts';
-import type { Look } from './look.ts';
-import { buildScene, lookPath } from './scene.ts';
+import type { Look, Issue } from './look.ts';
+import { buildScene, lookPath, opensOf, isDiagramPath } from './scene.ts';
+import { parseStatements } from './parse.ts';
 import { withIconImages, usedIconImages, MAX_ICON_BYTES, MAX_ICON_FILES } from './iconfiles.ts';
 import { hasWebIcons, localIconDirs, fetchWebIcons, listWebIcons, webFaces, webFetch, fetchWebLook, hostOf, MAX_FONT_BYTES } from './webassets.ts';
 import type { WebIcons, Fetch } from './webassets.ts';
@@ -328,9 +329,46 @@ export function diagramFiles(file: string, within?: string): string[] {
   return out;
 }
 
+// The diagrams a diagram's boxes open (opens=), and the ones those open, by their full path, each once and without
+// the diagram itself. A file is untrusted, so only files inside `within` (with links resolved) and inside its own
+// project count: the git repository it is in, or without one its own folder. A diagram downloaded and opened from the
+// home folder cannot reach another project's. A path through a hidden part is not followed; one through a
+// link on disk is, though the server never lends it (docs/BACKLOG.md). At most MAX_LINKED.
+const MAX_LINKED = 200;
+export function linkedDiagrams(file: string, within: string): string[] {
+  const real = (p: string) => { try { return realpathSync(p); } catch { return null; } };
+  const outer = real(within), first = resolve(file), found = new Set([first]), own = real(dirname(first));
+  if (outer === null || own === null || (own !== outer && !own.startsWith(outer.endsWith(sep) ? outer : outer + sep))) return [];
+  let root = own;
+  while (root !== outer && !existsSync(join(root, '.git'))) root = dirname(root);
+  if (!existsSync(join(root, '.git'))) root = own;
+  for (const f of found) {
+    // from the text alone: which shapes there are depends on the look, which may not be readable. So opens= counts on
+    // any statement, also one it does nothing on (a text): the file names that diagram either way
+    let links: string[];
+    try { links = parseStatements(readFileSync(f, 'utf8')).flatMap((s) => s.toks.filter((t) => t.t === 'prop' && t.k === 'opens' && isDiagramPath(t.v)).map((t) => t.v)); } catch { continue; }
+    for (const to of links) {
+      const full = resolve(dirname(f), to), at = real(full);
+      if (relative(own, full).split(sep).some((p) => p.startsWith('.') && p !== '..')) continue;
+      if (!at || found.size > MAX_LINKED || !at.startsWith(root.endsWith(sep) ? root : root + sep)) continue;
+      try { if (statSync(at).isFile()) found.add(full); } catch { /* gone since */ }
+    }
+  }
+  found.delete(first);
+  return [...found];
+}
+
+// Boxes whose diagram (opens=) is not there: check looks at one scene and cannot see the disk.
+export function missingLinks(file: string, sc: Scene): Issue[] {
+  return sc.shapes.flatMap((s): Issue[] => {
+    const to = opensOf(s);
+    return to && !existsSync(resolve(dirname(file), to)) ? [{ line: s.line, level: 'warn', msg: `opens="${to}" on ${s.id}: there is no such file` }] : [];
+  });
+}
+
 // The folder to lend the editor for a diagram, and the diagram's path in it: the diagram's own folder, or
 // the nearest one above it that also holds the look file the diagram names by path (look "../../looks/
-// team.look"), so the editor can read that look. It is never widened past `bound` (the workspace, or the
+// team.look") and the diagrams its boxes open, so the editor can read them. It is never widened past `bound` (the workspace, or the
 // folder the command runs in), and not at all when the diagram or its look is outside `bound`.
 export function openRoot(file: string, src: string, bound?: string): { root: string; open: string } {
   // real paths, so a linked folder is judged by where it leads, not by its name inside `bound`
@@ -344,6 +382,7 @@ export function openRoot(file: string, src: string, bound?: string): { root: str
     const b = bound, lookDir = dirname(real(ref.file));
     if (holds(b, root) && holds(b, lookDir)) while (!holds(root, lookDir)) root = dirname(root);
   }
+  if (bound && holds(bound, root)) for (const f of linkedDiagrams(full, bound)) while (!holds(root, dirname(real(f)))) root = dirname(root);
   return { root, open: relative(root, full).split(sep).join('/') };
 }
 

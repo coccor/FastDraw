@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { parseLook, color, isBundledLook, isWebLook, fallbackFamily, bundledLook, defaultLook, lookForTheme, lookNear, type Look, type Theme as LookTheme } from '../../src/look.ts';
-import { buildScene, lookPath, captionBox, textWidth as measure, turnOf, turnPt, MARGIN, isCard, CARD_PAD } from '../../src/scene.ts';
+import { buildScene, lookPath, captionBox, opensOf, OPENS_DROP, textWidth as measure, turnOf, turnPt, MARGIN, isCard, CARD_PAD } from '../../src/scene.ts';
 import type { Scene, Pt, Box, Conn, Shape } from '../../src/scene.ts';
 import type { RowSpec } from '../../src/edit.ts';
 import { parseStatements } from '../../src/parse.ts';
@@ -21,7 +21,7 @@ import type { LookChoice, FileLook, WebLook } from './LookPicker.tsx';
 import { TemplateDialog } from './Templates.tsx';
 import { TEMPLATES } from './templates.ts';
 import {
-  ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, Ellipsis, ExternalLink, FilePlus, LayoutTemplate, Circle, ClipboardPaste, Copy, Diamond, Download, FileText, FolderOpen, Hand, X, ImageDown, Link2, Lock, LockOpen,
+  ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, ChevronRight, CornerRightDown, Ellipsis, ExternalLink, FilePlus, LayoutTemplate, Circle, ClipboardPaste, Copy, Diamond, Download, FileText, FolderOpen, Hand, X, ImageDown, Link2, Lock, LockOpen,
   Group, ListTree, Maximize, Menu, Minus, MousePointer2, MoveHorizontal, MoveUpRight, Pencil, Plus, Redo2, Smile, Square, Trash2, TriangleAlert, Type, Undo2, Ungroup, ZoomIn,
 } from 'lucide-react';
 import { IconDialog, IconGlyph } from './IconPicker.tsx';
@@ -82,7 +82,7 @@ type Io = { file?: files.Handle; look?: files.Handle; fileMod: number; lookMod: 
 };
 type History = { past: string[]; future: string[] };
 // One open diagram. The active one lives in the component's state; the others wait in `docs`.
-type Doc = { id: string; name: string; src: string; lookSrc: string | null; carried: Record<string, string>; view: ws.View; io: Io; hist: History; folderFiles: string[] };
+type Doc = { id: string; name: string; src: string; lookSrc: string | null; carried: Record<string, string>; view: ws.View; io: Io; hist: History; folderFiles: string[]; trail?: ws.Crumb[] };
 const IN_BROWSER = 'saved in this browser';
 
 const snap = (v: number) => Math.round(v / 4) * 4;
@@ -112,6 +112,9 @@ function inplaceStyle(l: EdLook, value: string, view: { x: number; y: number; k:
   };
 }
 const BLANK = '\n';
+const MOD = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘' : 'Ctrl';
+// what a box that opens a diagram is called on the way to it: its words, on one line
+const crumbName = (s: Shape) => (s.text ?? '').replace(/\s+/g, ' ').trim() || s.id;
 // the zoom's limits, 10% to 400%, in CSS pixels per unit; fitting a diagram stops at twice an exported SVG's size
 // (160%), so a small one is not blown up
 const ZOOM_MIN = 0.1 * ZOOM_100, ZOOM_MAX = 4 * ZOOM_100, FIT_MAX = 2 * PT;
@@ -125,7 +128,7 @@ const ZOOM_MIN = 0.1 * ZOOM_100, ZOOM_MAX = 4 * ZOOM_100, FIT_MAX = 2 * PT;
 function freeArea(panel = true) {
   const vw = window.innerWidth, vh = window.innerHeight, pad = 24;
   let l = 0, r = vw, t = 0, b = vh;
-  for (const el of document.querySelectorAll<HTMLElement>('.topleft > *, .topcenter > *, .topright > *, .bottomleft > *, .bottomcenter > *, .bottomright > *')) {
+  for (const el of document.querySelectorAll<HTMLElement>('.topleft > *, .topcenter > *, .topright > *, .bottomleft > *, .bottomcenter > *, .bottomright > *, .trail')) {
     const q = el.getBoundingClientRect();
     if (!q.width || !q.height || (!panel && el.matches('.panel')) || el.matches('.dropdown')) continue;
     if (el.matches('.panel, .sidebar, .siderail')) { if (q.left + q.width / 2 < vw / 2) l = Math.max(l, q.right); else r = Math.min(r, q.left); }
@@ -337,6 +340,7 @@ export function App() {
   const iconToPlace = useRef<{ name: string; style: IconStyle }>({ name: 'server', style: 'outline' });
   iconToPlace.current = pickedIcon ?? { name: 'server', style: 'outline' };
   const [folderFiles, setFolderFiles] = useState<string[]>([]);
+  const [trail, setTrail] = useState<ws.Crumb[] | undefined>(undefined); // the way here through boxes that open (opens=)
   const [, force] = useState(0);
   const [locked, setLocked] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
@@ -454,7 +458,7 @@ export function App() {
   // the active diagram as it stands now, kept current on every render
   const live = useRef<Doc | null>(null);
   const fitOnShow = useRef<string | null>(null); // a diagram just opened, fitted again once its tab and bars are drawn
-  live.current = docId && src !== null ? { id: docId, name, src: srcRef.current ?? src, lookSrc, carried: carriedIcons, view, io: io.current, hist: hist.current, folderFiles } : null;
+  live.current = docId && src !== null ? { id: docId, name, src: srcRef.current ?? src, lookSrc, carried: carriedIcons, view, io: io.current, hist: hist.current, folderFiles, trail } : null;
   const look = useMemo(() => {
     if (!parsedLook) return parsedLook;
     const web = hasWebIcons(parsedLook);
@@ -657,14 +661,14 @@ export function App() {
   const show = useCallback((d: Doc) => {
     hist.current = d.hist; io.current = d.io; srcRef.current = d.src;
     setDocId(d.id); setSrcState(d.src); setDraft(null); setLookSrc(d.lookSrc); setName(d.name); setCarriedIcons(d.carried);
-    setView(d.view); setFolderFiles(d.folderFiles); setSel([]); setEditing(null); setRenaming(null); setStatus(statusOf(d.io));
+    setView(d.view); setFolderFiles(d.folderFiles); setTrail(d.trail); setLinkAsk(null); setSel([]); setEditing(null); setRenaming(null); setStatus(statusOf(d.io));
   }, []);
   const stash = () => { if (live.current) docs.current.set(live.current.id, { ...live.current }); };
 
   // Open text in a new tab, or in place of the current one (`replace`, or when that is a blank untouched canvas;
   // one undone to blank still has its drawing to redo).
   // The caller sets io.current for the new diagram first.
-  const load = useCallback((text: string, lookText: string | null, label: string, opt: { replace?: boolean; carried?: Record<string, string> } = {}) => {
+  const load = useCallback((text: string, lookText: string | null, label: string, opt: { replace?: boolean; carried?: Record<string, string>; trail?: ws.Crumb[]; kept?: { hist: History; view?: ws.View } } = {}) => {
     const cur = live.current;
     const reuse = !!cur && (opt.replace || (text !== BLANK && cur.src === BLANK && !cur.hist.past.length && !cur.hist.future.length && !cur.io.file && !cur.io.pending));
     const sc = buildScene(text, lookText != null ? parseLook(lookText) : null);
@@ -673,12 +677,12 @@ export function App() {
     for (let n = 2; taken.has(unique); n++) unique = `${label} ${n}`;
     if (cur && !reuse) stash();
     const d: Doc = {
-      id: reuse ? cur!.id : ws.newId(), name: unique, src: text, lookSrc: lookText, carried: opt.carried ?? {}, io: io.current, hist: { past: [], future: [] },
-      view: fitView(sc, false), folderFiles: io.current.folder?.files ?? [],
+      id: reuse ? cur!.id : ws.newId(), name: unique, src: text, lookSrc: lookText, carried: opt.carried ?? {}, io: io.current, hist: opt.kept?.hist ?? { past: [], future: [] },
+      view: opt.kept?.view ?? fitView(sc, false), folderFiles: io.current.folder?.files ?? [], trail: opt.trail,
     };
     docs.current.set(d.id, d);
     if (!reuse) setTabs((t) => [...t, d.id]);
-    fitOnShow.current = d.id;
+    if (!opt.kept?.view) fitOnShow.current = d.id;
     show(d);
   }, [show]);
 
@@ -748,7 +752,7 @@ export function App() {
   // Keep every change in the browser, so a reload brings it back.
   const toStored = (d: Doc): ws.StoredDoc => ({
     id: d.id, name: d.name, src: d.src, look: d.lookSrc, carried: d.carried, view: d.view, past: d.hist.past, future: d.hist.future,
-    file: d.io.file ?? d.io.pending?.file, lookFile: d.io.look ?? d.io.pending?.look, folder: d.io.folder, path: d.io.path, written: d.io.written, updated: 0,
+    file: d.io.file ?? d.io.pending?.file, lookFile: d.io.look ?? d.io.pending?.look, folder: d.io.folder, path: d.io.path, trail: d.trail, written: d.io.written, updated: 0,
   });
   const handed = useRef<string | null>(null); // a diagram a link brought, until it is stored
   const persist = useCallback(() => {
@@ -784,7 +788,7 @@ export function App() {
         docs.current.set(k.id, {
           id: k.id, name: k.name, src: k.src, lookSrc: k.look, carried: k.carried ?? {}, view: k.view, hist: { past: k.past ?? [], future: k.future ?? [] },
           io: { fileMod: 0, lookMod: 0, written: k.written ?? '', folder: k.folder, path: k.path, pending: k.file ? { file: k.file, look: k.lookFile } : undefined },
-          folderFiles: k.folder?.files ?? [],
+          folderFiles: k.folder?.files ?? [], trail: k.trail,
         });
       }
       if (kept.length) {
@@ -828,19 +832,27 @@ export function App() {
   useEffect(() => { if (ready && io.current.pending) reconnect(false); }, [ready, docId, reconnect]);
 
   // ---- opening ------------------------------------------------------------
-  const openPath = useCallback(async (folder: files.Folder, path: string, replace = false) => {
+  // Whether the file was there. A diagram left for another in the same tab keeps its undo history and view until the tab
+  // is closed, so going into a box and back changes nothing.
+  const left = useRef(new Map<string, { src: string; hist: History; view: ws.View; win: string }>());
+  const win = () => `${innerWidth}x${innerHeight}`; // a view is for the window it was in
+  const openPath = useCallback(async (folder: files.Folder, path: string, replace = false, trail?: ws.Crumb[]): Promise<boolean> => {
     // In place of the diagram on the canvas only when its file has all its edits: its waiting save is made first, and
     // one that did not land (a failed write, a file changed outside the editor) opens the pick in a new tab instead.
     const cur = io.current;
     if (replace) { await flush(cur); if (cur.unsaved && srcRef.current !== cur.written) replace = false; }
     const h = await files.resolveIn(folder.root, path);
-    if (!h) return;
+    if (!h) return false;
     const { text, modified } = await files.readHandle(h);
     const lp = lookPath(text);
     const lh = lp && !isWebLook(lp) && lp.toLowerCase().endsWith('.look') ? await files.resolveIn(folder.root, files.dirOf(path) + lp) : null;
     const lr = lh ? await files.readHandle(lh) : null;
+    const was = live.current;
+    if (replace && was?.io.path) left.current.set(`${was.id} ${was.io.path}`, { src: was.src, hist: was.hist, view: was.view, win: win() });
+    const kept = replace && trail && was ? left.current.get(`${was.id} ${path}`) : undefined;
     io.current = { file: h, look: lh ?? undefined, fileMod: modified, lookMod: lr?.modified ?? 0, written: text, folder, path };
-    load(text, lr?.text ?? null, path, { replace });
+    load(text, lr?.text ?? null, path, { replace, trail, kept: kept?.src === text ? { hist: kept.hist, view: kept.win === win() ? kept.view : undefined } : undefined });
+    return true;
   }, [load, flush]);
 
   const openFolder = useCallback(async () => {
@@ -852,6 +864,51 @@ export function App() {
       else setStatus('no .fdraw files in that folder');
     } catch { /* picker cancelled */ }
   }, [openPath]);
+
+  // ---- boxes that open another diagram (opens=) ----------------------------
+  // linkAsk: the box pressed, when its diagram cannot be reached: no folder is open here, or the file is not in it
+  const [linkAsk, setLinkAsk] = useState<{ id: string; why: 'folder' | 'missing' | 'served' | 'several' } | null>(null);
+  const goTo = async (id: string) => {
+    const s = scene.shapes.find((x) => x.id === id), rel = s && opensOf(s);
+    if (!s || !rel) return;
+    const { folder, path } = io.current;
+    if (!folder || !path) { setLinkAsk({ id, why: 'folder' }); return; }
+    const to = files.pathFrom(path, rel), way = trail ?? [{ path, name: path.replace(/^.*\//, '').replace(/\.fdraw$/i, '') }];
+    // a box that opens a diagram already on the way goes back to it
+    const seen = way.findIndex((c) => c.path === to);
+    const next = to === null ? null : seen >= 0 ? way.slice(0, seen + 1) : [...way, { path: to, name: crumbName(s) }];
+    if (!next || !(await openPath(folder, to!, true, next))) setLinkAsk({ id, why: served.isServed(folder.root) ? 'served' : 'missing' });
+  };
+  const goBack = async (i: number) => {
+    const { folder } = io.current;
+    if (!folder || !trail) return;
+    if (!(await openPath(folder, trail[i].path, true, trail.slice(0, i + 1)))) setStatus(`${trail[i].path} is not in the folder any more`);
+  };
+  // The folder picked for a diagram opened on its own: found there by its file, or by its name when it has none (it came
+  // in a link or as text), then through the box. Of several with that name only the one with this very text counts:
+  // a guess would send the next edits to another copy.
+  const goWithFolder = async (id: string) => {
+    const s = scene.shapes.find((x) => x.id === id), rel = s && opensOf(s);
+    if (!s || !rel) return;
+    let folder: files.Folder;
+    try { folder = new URLSearchParams(location.search).has('opfs') ? await files.scanFolder(await navigator.storage.getDirectory()) : await files.pickFolder(); } catch { return; } // picker cancelled
+    const own = (io.current.file?.name ?? io.current.pending?.file.name ?? name).replace(/^.*\//, '').replace(/(\.fdraw)?$/i, '.fdraw');
+    const file = io.current.file, at = file && typeof folder.root.resolve === 'function' ? await folder.root.resolve(file).catch(() => null) : null;
+    let mine = (at ? [at.join('/')] : folder.files.filter((f) => f.replace(/^.*\//, '') === own)).map((f) => ({ f, to: files.pathFrom(f, rel) })).filter((x) => x.to && folder.files.includes(x.to));
+    if (mine.length > 1) {
+      const texts = await Promise.all(mine.map(async (x) => { const h = await files.resolveIn(folder.root, x.f); return h && (await files.readHandle(h)).text; }));
+      mine = mine.filter((_, i) => texts[i] === srcRef.current);
+      if (mine.length !== 1) { setLinkAsk({ id, why: 'several' }); return; }
+    }
+    const here = mine[0];
+    // not in the folder under that name (it came in a link): the one file there that the box can mean
+    const same = folder.files.filter((f) => f.replace(/^.*\//, '') === rel.replace(/^.*\//, ''));
+    const to = here?.to ?? (!at && same.length === 1 ? same[0] : null);
+    if (!to) { setLinkAsk({ id, why: !at && same.length > 1 ? 'several' : 'missing' }); return; }
+    const last = { path: to, name: crumbName(s) };
+    setLinkAsk(null);
+    await openPath(folder, to, false, here ? [{ path: here.f, name: own.replace(/\.fdraw$/i, '') }, last] : [last]);
+  };
 
   // Opened by `fastdraw open` on this computer: the folder it lends, at the diagram it names.
   // The link is taken out of the address bar so a reload does not open a second tab of it.
@@ -1237,6 +1294,11 @@ export function App() {
       return;
     }
     if (e.button === 2) return;
+    // Ctrl or Cmd with a click anywhere on a box that opens a diagram (opens=) goes in, as a click on its cards does
+    if (e.button === 0 && (e.ctrlKey || e.metaKey) && tool === 'select' && !LOCAL) {
+      const t = e.target as Element, id = t.closest('[data-id]')?.getAttribute('data-id') ?? t.getAttribute('data-zone'), s = scene.shapes.find((x) => x.id === id);
+      if (s && opensOf(s)) { e.preventDefault(); goTo(s.id); return; }
+    }
     const p = world(e);
     const t = e.target as Element;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -1710,6 +1772,9 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel([...sc.shapes, ...sc.texts, ...sc.conns].map((x) => x.id)); return; }
       if (mod && e.key.toLowerCase() === 'c') { clip.current = s; return; }
       if (mod && e.key.toLowerCase() === 'v') { if (clip.current.length) { const r = ops.duplicateElements(text, sc, clip.current.filter((id) => ops.find(sc, id))); commit(r.src, r.ids); } return; }
+      // into the diagram the selected box opens, and back out the way it came
+      if (mod && e.key === 'Enter' && s.length === 1 && !LOCAL) { const b = sc.shapes.find((x) => x.id === s[0]); if (b && opensOf(b)) { e.preventDefault(); wayRef.current.into(b.id); } return; }
+      if (e.altKey && !mod && e.key === 'ArrowLeft' && wayRef.current.out) { e.preventDefault(); wayRef.current.out(); return; }
       if (mod) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); actRef.current.remove(); return; }
       if (e.key === 'Escape') { setSel([]); setTool('select'); setMenuOpen(false); setZoomOpen(false); setLookPreview(undefined); setCtx(null); sideRef.current.dismiss(); return; }
@@ -1730,6 +1795,8 @@ export function App() {
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, [commit, undo]);
   const startEditRef = useRef(startEdit); startEditRef.current = startEdit;
+  const way = { into: goTo, out: trail && trail.length > 1 ? () => goBack(trail.length - 2) : null };
+  const wayRef = useRef(way); wayRef.current = way;
 
   // What an exported image carries so it can be opened and edited again: the diagram, its look, the icons it uses.
   const exportPayload = () => {
@@ -1865,6 +1932,18 @@ export function App() {
             const p = viewScene.look.styles.get('freehand')?.props ?? {};
             return <polyline className="ink" points={polyPoints(ink)} fill="none" stroke={col(viewScene.look, p.stroke ?? 'ink')} strokeWidth={+p.sw || 2} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />;
           })()}
+          {/* the cards under a box that opens another diagram: a click there goes to it, one on the box selects it */}
+          {!LOCAL && tool === 'select' && !editing && scene.shapes.map((s) => {
+            const rel = opensOf(s), cap = captionBox(s);
+            if (!rel) return null;
+            const b = cap ? { x: Math.min(s.x, cap.x), w: Math.max(s.w, cap.w), y: cap.y + cap.h } : { x: s.x, w: s.w, y: s.y + s.h + Math.max(0, +s.p.depth || 0) };
+            // on the selected box it starts under the strip that resizes it
+            const y = b.y + (sel.length === 1 && sel[0] === s.id ? 4 + hs / 2 : 1);
+            return (
+              <rect key={s.id} className="opens" data-opens={s.id} x={b.x + Math.min(4, b.w / 8)} y={y} width={b.w - 2 * Math.min(4, b.w / 8)} height={Math.max(OPENS_DROP + 2, 16 / view.k)} rx={3} transform={ops.turnAttr(s, turnOf(s.p))}
+                onPointerDown={(e) => { if (e.button === 0) e.stopPropagation(); }} onClick={() => goTo(s.id)}><title>{`Open ${rel.replace(/^.*\//, '')} · or ${MOD}+click the box`}</title></rect>
+            );
+          })}
           {/* a text has a box's handles; dragging one scales the text (ops.scaleText), except a text box's left and right, which set its width (ops.widenText) */}
           {(single?.kind === 'shape' || (single?.kind === 'text' && !turnOf(single.el.p))) && tool === 'select' && !editing && (
             <g fill="#fff" stroke="var(--accent)" strokeWidth={1.5 / view.k} transform={single.kind === 'shape' ? ops.turnAttr(single.el, turnOf(single.el.p)) : undefined}>
@@ -1956,8 +2035,24 @@ export function App() {
             <BackgroundMenu scene={viewScene} set={(bg) => act.setCanvas(bg)} />
           </div>
         )}
-        <Panel sc={viewScene} src={cur} sel={sel} act={act} />
+        <Panel sc={viewScene} src={cur} sel={sel} act={act} links={LOCAL ? undefined : { files: io.current.path ? folderFiles.filter((f) => f !== io.current.path).map((f) => files.pathTo(io.current.path!, f)) : [], open: goTo }} />
       </div>
+
+      {trail && trail.length > 1 && (
+        <nav className="trail island" aria-label="Where you are" onPointerDown={(e) => e.stopPropagation()}>
+          {trail.map((c, i) => (
+            <React.Fragment key={c.path}>
+              {i > 0 && <ChevronRight size={14} aria-hidden="true" />}
+              {i < trail.length - 1 ? <button title={`Back to ${c.name}${i === trail.length - 2 ? ' · Alt+←' : ''}`} onClick={() => goBack(i)}>{c.name}</button> : <b aria-current="page" title={c.name}>{c.name}</b>}
+            </React.Fragment>
+          ))}
+        </nav>
+      )}
+      {linkAsk && (() => {
+        const s = scene.shapes.find((x) => x.id === linkAsk.id), rel = s && opensOf(s);
+        if (!s || !rel) return null;
+        return <LinkAsk file={rel.replace(/^.*\//, '')} why={linkAsk.why} at={{ x: view.x + s.x * view.k, y: view.y + (s.y + s.h + OPENS_DROP) * view.k + 10 }} onFolder={files.hasFileAccess ? () => goWithFolder(linkAsk.id) : undefined} onClose={() => setLinkAsk(null)} />;
+      })()}
 
       <div className="topcenter" onPointerDown={(e) => e.stopPropagation()}>
         <div className="toolbar island" role="toolbar" aria-label="Tools">
@@ -2099,6 +2194,7 @@ export function App() {
 
       {ctx && (
         <div className="island dropdown ctx" style={{ left: ctx.x, top: ctx.y }} role="menu" onPointerDown={(e) => e.stopPropagation()}>
+          {!LOCAL && single?.kind === 'shape' && opensOf(single.el) && <button role="menuitem" onClick={() => { setCtx(null); goTo(single.el.id); }}><CornerRightDown size={15} />Open {opensOf(single.el)!.replace(/^.*\//, '')}<kbd>{MOD}+Enter</kbd></button>}
           {sel.length === 1 && <button role="menuitem" onClick={() => { setCtx(null); startEdit(sel[0]); }}><Pencil size={15} />Edit text<kbd>Enter</kbd></button>}
           <button role="menuitem" onClick={() => { setCtx(null); act.duplicate(); }}><Copy size={15} />Duplicate<kbd>Ctrl+D</kbd></button>
           {sel.length > 1 && <button role="menuitem" onClick={() => { setCtx(null); act.group(); }}><Group size={15} />Group<kbd>Ctrl+G</kbd></button>}
@@ -2120,6 +2216,31 @@ export function App() {
       )}
       {exportScenes && <ExportDialog scenes={exportScenes} theme={theme} payload={exportPayload()} base={baseName} onClose={() => setExportOpen(false)} onDone={setStatus} />}
       {templateDialog}
+    </div>
+  );
+}
+
+// Why a box's diagram did not open, under the box. Without a folder the editor has only the one file it was given.
+function LinkAsk({ file, why, at, onFolder, onClose }: { file: string; why: 'folder' | 'missing' | 'served' | 'several'; at: { x: number; y: number }; onFolder?: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEscape(onClose);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    box.current?.focus();
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close.current(); };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, []);
+  return (
+    <div ref={box} tabIndex={-1} className="island closeask" role="dialog" aria-label={`This box opens ${file}`} onPointerDown={(e) => e.stopPropagation()}
+      style={{ left: Math.min(Math.max(8, at.x), innerWidth - 308), top: Math.min(Math.max(8, at.y), innerHeight - 170) }}>
+      <p><b>This box opens {file}</b><br />{why === 'missing' ? 'That file is not in the folder.' : why === 'several' ? 'The folder has more than one file it could be. Open this diagram from the folder first.' : why === 'served' ? <><code>fastdraw open</code> is not sharing it. If the file is there, run the command again.</>
+        : onFolder ? 'Only this diagram is open here. Open its folder to click through.' : 'Only this diagram is open here. Chrome and Edge can open its folder, to click through.'}</p>
+      <div className="closeaskbtns">
+        <button onClick={onClose}>Close</button>
+        {why === 'folder' && onFolder && <button className="primary" onClick={onFolder}>Open folder…</button>}
+      </div>
     </div>
   );
 }

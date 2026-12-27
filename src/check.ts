@@ -1,7 +1,7 @@
 // Geometry and reference checks. Messages are written for an agent to act on.
 import type { Issue, Look } from './look.ts';
 import { color } from './look.ts';
-import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight } from './scene.ts';
+import { textWidth, turnOf, turnPt, isCard, rowStyle, CARD_PAD, textStyleNames, rowMeasure, rowText, listGutter, cardHeight, captionBox, opensOf, isDiagramPath, OPENS_DROP } from './scene.ts';
 import { needsRuns, runsWidth, plainText, runProps, splitRuns, mdSpans } from './runs.ts';
 import { segHits } from './router.ts';
 import { nearProp } from './props.ts';
@@ -126,6 +126,18 @@ export function check(sc: Scene): Issue[] {
     }
   };
   for (const t of sc.texts) unknownRuns(t.line, t.id, t.text);
+  // opens= names the diagram behind a shape; its cards need room below the shape
+  for (const el of [...sc.shapes, ...sc.texts, ...sc.conns]) {
+    const v = el.p.opens;
+    if (v === undefined) continue;
+    if (!isDiagramPath(v)) { warn(el.line, `opens="${v}" on ${el.id} is not a path to a .fdraw file from this one, such as opens="./orders.fdraw", so nothing opens`); continue; }
+    const s = sc.shapes.find((o) => o === el);
+    if (!s || !opensOf(s)) { warn(el.line, `opens= on ${el.id} does nothing: it is for a box or another closed shape, or an icon`); continue; }
+    if (turned(s) || s.p.overlap === 'ok') continue;
+    const cap = captionBox(s), y = cap ? cap.y + cap.h : s.y + s.h, cards: Box = { x: s.x + 8, y: y + 0.5, w: s.w - 16, h: OPENS_DROP + 2 };
+    const near = [...sc.shapes.filter((o) => o !== s && !isLine(o)), ...sc.texts].find((o) => o.p.overlap !== 'ok' && inter(cards, o) && !contains(o, cards) && !contains(s, o));
+    if (near) warn(el.line, `the cards under ${el.id} (opens=) touch ${near.id}; leave ${OPENS_DROP + 4}pt clear below ${el.id}`);
+  }
   // **words with no closing ** draws its stars as written: likely a slip. A mark ends at its line and does not reach
   // past code or other marked words, so each line is looked at on its own; code such as f(**kwargs) and (a)**(b) is
   // left alone, and **( or **[ counts only at the start of a line or after a space

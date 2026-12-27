@@ -169,3 +169,45 @@ test('"Open in FastDraw" opens the same diagram in the editor', async ({ page, c
   expect(new URL(editor.url()).hash).toBe('');
   await expect(editor.getByText('teamed', { exact: true }).first()).toBeVisible();
 });
+
+test('a box with opens= goes to its diagram and the path comes back, on the same page', async ({ page }) => {
+  await page.goto('http://docs.test/');
+  await ready(page, 'nested');
+  const el = page.locator('#nested'), words = (w: string) => expect(el.locator('.view svg text', { hasText: w }).first()).toBeVisible();
+  await expect(el.locator('.way')).toBeHidden();
+  const before = (await el.boundingBox())!;
+  await el.getByRole('link', { name: 'Open Compile' }).click();
+  await words('Parse');
+  await expect(el.locator('.way')).toHaveText('nestedCompile');
+  expect((await el.boundingBox())!.height).toBe(before.height); // the page around it does not move
+  // by the keyboard too, one level further
+  await el.getByRole('link', { name: 'Open Parse' }).focus();
+  await page.keyboard.press('Enter');
+  await words('Draw it');
+  await expect(el.locator('.way')).toHaveText('nestedCompileParse');
+  await el.locator('.way').getByRole('button', { name: 'Compile' }).click();
+  await words('Up');
+  // a box that opens a diagram on the way goes back to it
+  await el.getByRole('link', { name: 'Open Up' }).click();
+  await words('Lost');
+  await expect(el.locator('.way')).toBeHidden();
+});
+
+test('a box whose diagram is missing leaves the drawing as it is, and a drag does not open one', async ({ page }) => {
+  await page.goto('http://docs.test/');
+  await ready(page, 'nested');
+  const el = page.locator('#nested');
+  const failed = el.evaluate((d) => new Promise((ok) => d.addEventListener('fastdraw-error', () => ok(true), { once: true })));
+  await el.getByRole('link', { name: 'Open Lost' }).click();
+  expect(await failed).toBe(true);
+  await expect(el.locator('.view svg text', { hasText: 'Lost' })).toBeVisible();
+  await expect(el.locator('.way')).toBeHidden();
+  await el.scrollIntoViewIfNeeded();
+  const b = (await el.getByRole('link', { name: 'Open Compile' }).boundingBox())!;
+  await page.mouse.move(b.x + 20, b.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 60, b.y + 30, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  await expect(el.locator('.way')).toBeHidden();
+});

@@ -382,6 +382,18 @@ button.primary:hover { background: var(--accent-ink); }
 /* asks before a diagram whose only copy is the browser's is closed, just above the tab's close button */
 .closeask { position: fixed; z-index: 40; width: 300px; max-width: calc(100vw - 16px); padding: 14px; display: flex; flex-direction: column; gap: 12px; outline: none; }
 .closeask p { margin: 0; line-height: 1.45; }
+/* boxes that open another diagram (opens=): the cards under one are a button, and the way back sits beside the menu */
+.opens { fill: transparent; cursor: pointer; }
+.opens:hover { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.trail { position: absolute; z-index: 3; top: 12px; left: 58px; height: 38px; max-width: calc(50vw - 380px); padding: 0 6px; display: flex; align-items: center; white-space: nowrap; }
+.trail > svg { flex: none; color: var(--mute); }
+.trail button, .trail b { display: block; flex: none; max-width: 120px; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; }
+.trail b { flex: 0 1 auto; min-width: 60px; max-width: 220px; font-weight: 600; }
+/* where the toolbar leaves no room beside the menu, the way back takes the row under it */
+@media (max-width: 1240px) { .trail { top: 64px; max-width: calc(100% - 70px); } }
+.opensfield { display: flex; gap: 4px; min-width: 0; flex: 1; }
+.opensfield > :first-child { flex: 1; min-width: 0; }
+.opensfield button { padding: 0 8px; flex: none; }
 .closeaskbtns { display: flex; justify-content: flex-end; gap: 6px; }
 .closeaskbtns button { border: 1px solid var(--line); }
 .reconnect { padding: 2px 8px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); font-size: 12px; }
