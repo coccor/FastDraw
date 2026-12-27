@@ -1,7 +1,7 @@
 // The tree of a folder's diagrams, from the boxes that open them (editor/src/tree.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linksOf, rowsHere, treeOf, MAX_ROWS, type Branch } from '../editor/src/tree.ts';
+import { linksOf, readLinks, rowsHere, treeOf, MAX_BYTES, MAX_FILES, MAX_ROWS, MAX_TOTAL, type Branch } from '../editor/src/tree.ts';
 
 const box = (name: string, to: string) => `n${name.length}: node "${name}" at 0,0 opens="${to}"\n`;
 const read = (files: Record<string, string>) => new Map(Object.entries(files).map(([p, t]) => [p, linksOf(p, t)]));
@@ -48,4 +48,25 @@ test('the open diagram is marked where the way here went, also when it started b
   assert.deepEqual(here('one.fdraw', 'x.fdraw'), ['top>One>X']);
   assert.deepEqual(here(), ['top>One>X', 'top>Other>X']);
   assert.deepEqual(here('unlinked.fdraw', 'x.fdraw'), ['top>One>X', 'top>Other>X']);
+});
+
+test('a huge file, or a huge folder, is listed without being read', async () => {
+  const text = box('In', 'in.fdraw'), was: string[] = [];
+  const file = (p: string, size: number) => ({ size, text: async () => { was.push(p); return text; } }) as unknown as Blob;
+  const read = (sizes: Record<string, number>) => readLinks(Object.keys(sizes), async (p) => (sizes[p]! < 0 ? null : file(p, sizes[p]!)));
+  const links = await read({ 'top.fdraw': 100, 'huge.fdraw': MAX_BYTES + 1, 'gone.fdraw': -1, 'in.fdraw': 100 });
+  assert.deepEqual([...links].map(([p, l]) => [p, l.length]), [['top.fdraw', 1], ['huge.fdraw', 0], ['in.fdraw', 1]]);
+  assert.deepEqual(was, ['top.fdraw', 'in.fdraw']);
+  was.length = 0;
+  await read(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`${i}.fdraw`, MAX_BYTES])));
+  assert.equal(was.length, MAX_TOTAL / MAX_BYTES);
+  assert.equal((await read(Object.fromEntries(Array.from({ length: MAX_FILES + 9 }, (_, i) => [`${i}.fdraw`, 1])))).size, MAX_FILES);
+});
+
+test('hundreds of diagrams that all open each other are drawn at once, the overview still on top', () => {
+  const all = ['z-overview.fdraw', ...Array.from({ length: 400 }, (_, i) => `d/${i}.fdraw`)];
+  const start = performance.now(), { tree, cut } = treeOf(new Map(all.map((p) => [p, all.map((to) => ({ to, name: to }))])));
+  assert.equal(tree[0]!.path, 'z-overview.fdraw');
+  assert.equal(cut, true);
+  assert.ok(performance.now() - start < 2000, `${performance.now() - start} ms`); // it took 5 s
 });

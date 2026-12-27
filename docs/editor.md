@@ -48,7 +48,8 @@ The local editor below draws the cards but does not follow them.
 its boxes open, by the text on the box. The open one is marked, and a click goes to any other in the same tab. A diagram
 that two boxes open is under both. Diagrams that no box opens, and that open none, are listed under **Not linked**; with
 `fastdraw open` there are none, as it shares only linked ones. The tab is there only when some diagram links to
-another. The files are read again when the window gets the focus.
+another. The files are read again when the window gets the focus. A file over 1 MB is listed without
+the ones its boxes open.
 
 A table shows its name, the text in its header, in the panel's **Name** field, above its rows; Shift+Enter starts a
 second header line, as in `"«interface»\nPaymentMethod"`. Double-clicking the header edits the same name on the canvas.

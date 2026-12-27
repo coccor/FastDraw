@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { LOCAL } from './edition.ts';
 import * as files from './files.ts';
-import { baseName, linksOf, MAX_ROWS, rowsHere, treeOf, type Branch, type Link } from './tree.ts';
+import { baseName, linksOf, MAX_ROWS, readLinks, rowsHere, treeOf, type Branch, type Link } from './tree.ts';
 import type { Crumb } from './workspace.ts';
 
 export type Tree = ReturnType<typeof treeOf>;
@@ -17,10 +17,8 @@ export function useTree(folder: files.Folder | undefined, path: string | undefin
     // looked up again each time: an agent may have added or changed files since the folder was opened
     const look = async () => {
       const now = await files.scanFolder(folder.root).catch(() => folder);
-      const all = await Promise.all(now.files.map(async (f): Promise<[string, Link[]] | null> => {
-        try { const h = await files.resolveIn(folder.root, f); return h ? [f, linksOf(f, (await files.readHandle(h)).text)] : null; } catch { return null; }
-      }));
-      if (!stale) setRead({ root: folder.root, links: new Map(all.filter((x) => x !== null)) });
+      const links = await readLinks(now.files, async (f) => (await files.resolveIn(folder.root, f))?.getFile() ?? null, () => stale);
+      if (!stale) setRead({ root: folder.root, links });
     };
     look();
     window.addEventListener('focus', look);
