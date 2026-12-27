@@ -1258,6 +1258,7 @@ test('icons: the Solid tab picks the filled twin of an icon, and Outline takes i
 });
 
 test('icons: the Icon tool in the top bar places any Phosphor icon, and the last five icons come back in the sidebar', async ({ page }) => {
+  test.setTimeout(60_000); // opens the whole icon set again and again: up to 20 s alone, more beside other workers
   await pinSidebar(page);
   const errors = noPageErrors(page);
   await paste(page, SMALL);
@@ -1343,6 +1344,7 @@ test('icons: the sidebar offers five icons from the start, and a tile that opens
 });
 
 test('icons: choose one for a box in the panel, move it above the text, and place an icon on its own', async ({ page }) => {
+  test.setTimeout(60_000); // opens the whole icon set again and again: up to 20 s alone, more beside other workers
   await pinSidebar(page);
   const errors = noPageErrors(page);
   // Classic's store tints its icon (the built-in look's does not), which the tint's "none" below needs
