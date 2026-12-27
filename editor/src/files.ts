@@ -30,6 +30,23 @@ export async function pickFolder(): Promise<Folder> {
   return scanFolder(root);
 }
 
+// The path in the folder that `rel` names from a file at `from` ("a/x.fdraw", "../b/y.fdraw"), or null outside the folder.
+export function pathFrom(from: string, rel: string): string | null {
+  const parts = from.split('/').slice(0, -1);
+  for (const seg of rel.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(seg);
+  }
+  return parts.join('/');
+}
+// The other way round: how the file at `from` names the one at `to`, both paths in the folder.
+export function pathTo(from: string, to: string): string {
+  const a = from.split('/').slice(0, -1), b = to.split('/');
+  let same = 0;
+  while (same < a.length && same < b.length - 1 && a[same] === b[same]) same++;
+  return ('../'.repeat(a.length - same) || './') + b.slice(same).join('/');
+}
+
 // Resolve "a/b/../c.look" against a folder. Returns null when it points outside the folder or is missing.
 export async function resolveIn(root: FileSystemDirectoryHandle, path: string): Promise<Handle | null> {
   const parts: string[] = [];

@@ -1,7 +1,7 @@
 // Draws a resolved scene as SVG. The same output feeds PNG export.
 import { color, fontFamily } from './look.ts';
 import type { Look, Props } from './look.ts';
-import { endLabels, textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, listGutter, textBlockOf, CARD_PAD, TABLE_KICKER } from './scene.ts';
+import { endLabels, textWidth, measureText, ICON_CAPTION_GAP, turnOf, isCard, cardTop, rowStyle, listGutter, textBlockOf, CARD_PAD, TABLE_KICKER, captionBox, opensOf, OPENS_DROP } from './scene.ts';
 import type { Scene, Shape, Conn, Pt, TextEl } from './scene.ts';
 import { drawChart } from './chart.ts';
 import { isIconUri, iconStandIn } from './iconfiles.ts';
@@ -73,7 +73,7 @@ const SHADOW_STEPS = 6;
 //   depth=N       a slab N pixels below it, so it reads as a solid with a side (depth.fill, depth.stroke)
 //   shadow=colour a soft shadow, the shape grown in steps that fade out (shadow.size, shadow.dx, shadow.dy)
 function underlay(look: Look, s: Shape): string[] {
-  const p = s.p, out: string[] = [];
+  const p = s.p, out: string[] = deck(look, s);
   if (p.shadow && p.shadow !== 'none' && boxy(s)) {
     const size = num(p['shadow.size'], 12), dx = num(p['shadow.dx'], 0), dy = num(p['shadow.dy'], 4), c = col(look, p.shadow);
     for (let i = SHADOW_STEPS; i >= 1; i--) {
@@ -92,6 +92,30 @@ function underlay(look: Look, s: Shape): string[] {
     let a = `fill="${col(look, p['depth.fill'] ?? 'ink/0.2')}" stroke="${col(look, p['depth.stroke'] ?? p.stroke)}"`;
     if (p.stroke && p.stroke !== 'none') a += ` stroke-width="${num(p.sw, 1)}"`;
     out.push(outlinePlain(under, `fill="${paper}"`), outlinePlain(under, a));
+  }
+  return out;
+}
+
+// opens=file.fdraw: two cards peeking out below the shape, for the more detailed diagram behind it (opensOf). Under a
+// box only the edges below it are drawn, so they do not show through a see-through one (a zone); any other outline is
+// repeated lower and narrower, on paper.
+function deck(look: Look, s: Shape): string[] {
+  if (!opensOf(s)) return [];
+  const p = s.p, out: string[] = [], paper = col(look, look.canvas.paper ?? 'paper'), cap = captionBox(s);
+  const b = cap ? { x: Math.min(s.x, cap.x), w: Math.max(s.w, cap.w), h: cap.y + cap.h - s.y } : s;
+  const r = s.shape === 'icon' ? 0 : Math.min(num(p.radius, 0), b.w / 2, b.h / 2), step = OPENS_DROP / 2;
+  const flat = s.shape === 'rect' || s.shape === 'table' || s.shape === 'icon', foot = num(p.depth, 0) > 0 && s.shape !== 'icon' ? num(p.depth, 0) : 0;
+  for (const k of [2, 1]) {
+    const dx = Math.min(Math.max(8, r), b.w / 4) + Math.min(8, b.w / 8) * (k - 1), y = r2(s.y + b.h + foot + step * k);
+    const line = `stroke="${col(look, k === 1 ? 'ink/0.75' : 'ink/0.4')}" stroke-width="1"`;
+    if (flat) {
+      const x0 = r2(b.x + dx), x1 = r2(b.x + b.w - dx);
+      out.push(`<path d="M ${x0},${r2(y - step)} L ${x0},${r2(y - 3)} Q ${x0},${y} ${r2(x0 + 3)},${y} L ${r2(x1 - 3)},${y} Q ${x1},${y} ${x1},${r2(y - 3)} L ${x1},${r2(y - step)}" fill="${paper}" ${line}/>`);
+      continue;
+    }
+    const f = (s.w - 2 * dx) / s.w, down = foot + step * k;
+    const card: Shape = { ...s, x: r2(s.x + dx), y: s.y + down, w: r2(s.w - 2 * dx), poly: s.poly?.map((q) => ({ x: r2(s.x + dx + (q.x - s.x) * f), y: q.y + down })) };
+    out.push(outlinePlain(card, `fill="${paper}" ${line}`));
   }
   return out;
 }
@@ -462,7 +486,7 @@ export function drawShape(look: Look, s: Shape): string {
   if (s.shape === 'legend') return drawLegend(look, s);
   if (s.shape === 'table') return drawTable(look, s);
   if (s.shape === 'chart') return drawChart(look, s);
-  if (s.shape === 'icon') return drawIconShape(look, s);
+  if (s.shape === 'icon') return [...deck(look, s), drawIconShape(look, s)].join('\n');
   const p = s.p, out: string[] = [];
   const paper = col(look, look.canvas.paper ?? 'paper');
   out.push(...underlay(look, s));
@@ -1089,8 +1113,9 @@ export function legible(sc: Scene): Scene {
   });
   return changed ? { ...sc, texts, shapes } : sc;
 }
-// A box with depth has its foot below its outline: a line that ends on the bottom edge ends on the foot instead,
-// so its arrowhead is not buried under the slab.
+// A box with depth, or with cards behind it (opens=), has its foot below its outline: a line that ends on the bottom
+// edge ends on the foot instead, so its arrowhead is not buried under the slab or the cards.
+const footOf = (s: Shape) => Math.max(0, num(s.p.depth, 0)) + (opensOf(s) && s.shape !== 'icon' ? OPENS_DROP : 0);
 function footed(c: Conn, shapes: Shape[]): Conn {
   if (c.curve || c.pts.length < 2) return c;
   const pts = c.pts.map((q) => ({ ...q }));
@@ -1099,7 +1124,7 @@ function footed(c: Conn, shapes: Shape[]): Conn {
     const q = pts[i], n = pts[j];
     if (Math.abs(q.x - n.x) > 0.5 || n.y < q.y) continue; // only a line coming straight up into the edge
     for (const s of shapes) {
-      const d = num(s.p.depth, 0);
+      const d = footOf(s);
       if (d > 0 && !s.back && !turnOf(s.p) && Math.abs(q.y - (s.y + s.h)) < 1 && q.x > s.x && q.x < s.x + s.w && n.y - q.y > d + 6) { q.y += d; moved = true; break; }
     }
   }
@@ -1208,7 +1233,7 @@ export function renderBody(sc: Scene, background = true): string {
   for (const s of sc.shapes) if (s.back && s.p.layer === 'page') out.push(faded(s.p, turned(s, drawShape(look, s))));
   for (const s of sc.shapes) if (s.back && s.p.layer !== 'page') out.push(faded(s.p, turned(s, drawShape(look, s))));
   // lines go under the shapes, except those marked layer=front (an edge drawn on a face)
-  const conns = sc.shapes.some((s) => num(s.p.depth, 0) > 0) ? sc.conns.map((c) => footed(c, sc.shapes)) : sc.conns;
+  const conns = sc.shapes.some((s) => footOf(s) > 0) ? sc.conns.map((c) => footed(c, sc.shapes)) : sc.conns;
   const under = conns.filter((c) => c.p.layer !== 'front'), over = conns.filter((c) => c.p.layer === 'front');
   for (const c of under) out.push(faded(c.p, drawConn(look, c, conns)));
   for (const c of under) if (c.label) out.push(faded(c.p, drawLabel(look, c)));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encodeShared, decodeShared, sharedInHash, editorLink } from '../editor/src/embed/share.ts';
 import { resolveTheme, darkCounterpart } from '../editor/src/embed/theme.ts';
+import { besideUrl } from '../editor/src/embed/draw.ts';
 import { buildScene, withLook } from '../src/scene.ts';
 
 const example = readFileSync(new URL('../assets/example.fdraw', import.meta.url), 'utf8');
@@ -128,4 +129,11 @@ test('a font the look brings but nobody has falls back to the shipped font for i
   const svg = `<text font-family="'Acme Grotesk', 'Geist', sans-serif">a</text><text font-family="'Newsreader', serif">b</text>`;
   assert.deepEqual([...familiesDrawn(svg, (f) => ['Geist', 'Newsreader'].includes(f))], ['Geist', 'Newsreader']);
   assert.deepEqual([...familiesDrawn(svg, (f) => ['Geist', 'Newsreader', 'Acme Grotesk'].includes(f))], ['Acme Grotesk', 'Newsreader']);
+});
+
+test('a box can only open a file beside its diagram, whatever its path says', () => {
+  const at = (p: string) => besideUrl(p, 'https://docs.test/d/top.fdraw');
+  assert.equal(at('./parts/a b.fdraw'), 'https://docs.test/d/parts/a%20b.fdraw');
+  assert.equal(at('../x.fdraw'), 'https://docs.test/x.fdraw');
+  for (const p of [' //evil.test/x.fdraw', '\t//evil.test/x.fdraw', '\n/x.fdraw', 'x?.fdraw', 'x#.fdraw']) assert.equal(new URL(at(p)).host, 'docs.test', p);
 });

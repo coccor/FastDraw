@@ -4154,6 +4154,21 @@ pub fn build_scene(src: &str, look_in: Option<Look>, file: &str) -> Scene {
     }
 }
 
+/// How far the cards behind a shape with opens= reach below it.
+pub const OPENS_DROP: f64 = 10.0;
+
+/// opens="./orders.fdraw" on a shape: the more detailed diagram behind it, by its path from this file. Only a relative
+/// path to a .fdraw file counts, and a chart, a legend or an open line has no edge for the cards to show under.
+pub fn opens_of(s: &Shape) -> Option<&str> {
+    let v = s.p.get("opens").map(String::as_str)?;
+    let path =
+        v.to_lowercase().ends_with(".fdraw") && !v.starts_with('/') && !v.contains([':', '\\']);
+    let edge = s.shape != "chart"
+        && s.shape != "legend"
+        && s.p.get("open").map(String::as_str) != Some("1");
+    (path && edge).then_some(v)
+}
+
 /// The caption under an icon shape: its text and second line, centred below the icon. None for any other shape.
 pub const ICON_CAPTION_GAP: f64 = 6.0;
 pub fn caption_box(s: &Shape) -> Option<Rect> {

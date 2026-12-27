@@ -6,7 +6,7 @@
 // when anything fails. This file is embed.js; the renderer is in a second file loaded on first use.
 import { resolveTheme, pageTheme, type Theme } from './theme.ts';
 import { editorLink } from './share.ts';
-import type { Source, Drawn } from './draw.ts';
+import type { Source, Drawn, Opens } from './draw.ts';
 
 const EDITOR = 'https://fastdraw.dev/edit/';
 // the fonts are served next to embed.js, wherever that is (fastdraw.dev, or a site that hosts its own copy)
@@ -30,10 +30,29 @@ const CSS = `
 .frame { position: relative; width: 100%; aspect-ratio: var(--fd-ratio, 2); overflow: hidden; outline: none; }
 .frame:fullscreen { width: 100vw; height: 100vh; max-height: none !important; aspect-ratio: auto; }
 .view { position: absolute; inset: 0; touch-action: pan-y; cursor: default; outline: none; }
+/* under the path, so it does not cover the drawing */
+.frame.deep .view { top: 46px; }
 .view.pannable { touch-action: none; cursor: grab; }
 .view.dragging { cursor: grabbing; }
 .view:focus-visible { box-shadow: inset 0 0 0 2px #dc2f2f; }
 .view svg { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+.opens { fill: transparent; stroke: transparent; stroke-width: 2; cursor: pointer; outline: none; }
+.opens:hover, .opens:focus-visible { fill: rgba(220, 47, 47, 0.05); stroke: #dc2f2f; }
+.way {
+  position: absolute; top: 8px; left: 8px; max-width: calc(100% - 190px); display: flex; align-items: center; padding: 3px; overflow-x: auto; scrollbar-width: none;
+  white-space: nowrap; font: 13px/28px system-ui, sans-serif; color: #18181b;
+  background: rgba(255, 255, 255, 0.94); border: 1px solid #e4e4e7; border-radius: 10px;
+}
+.way > * { padding: 0 8px; }
+.way button { all: unset; box-sizing: border-box; padding: 0 8px; border-radius: 7px; cursor: pointer; color: #52525b; }
+.way button:hover { background: #fde3e1; color: #dc2f2f; }
+.way button:focus-visible { outline: 2px solid #dc2f2f; outline-offset: -1px; }
+.way button, .way b { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.way b { flex: 0 1 auto; font-weight: 600; }
+.way button + b::before, .way button + button::before { content: '›'; margin-right: 10px; color: #a1a1aa; font-weight: 400; }
+.frame.dark .way { background: rgba(24, 24, 27, 0.92); border-color: #3f3f46; color: #fafafa; }
+.frame.dark .way button { color: #a1a1aa; }
+.frame.dark .way button:hover { background: rgba(255, 107, 95, 0.2); color: #ffb4ab; }
 .bar {
   position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 1px; padding: 3px;
   background: rgba(255, 255, 255, 0.94); border: 1px solid #e4e4e7; border-radius: 10px;
@@ -89,12 +108,15 @@ export class FastDrawDiagram extends HTMLElement {
   #anim = 0;
   #pointers = new Map<number, { x: number; y: number }>();
   #moved = false;
+  #pressed: Element | null = null; // the box that opens a diagram, under a press
+  #way: { url: string; name: string }[] = []; // the diagrams gone through to this one, itself last
+  #wayBar: HTMLElement;
 
   constructor() {
     super();
     const root = this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style><div class="fallback"><slot></slot></div>` +
-      `<div class="frame" part="frame" hidden><div class="view" part="view" tabindex="0" role="img"></div>` +
+      `<div class="frame" part="frame" hidden><div class="view" part="view" tabindex="0" role="img"></div><nav class="way" part="path" aria-label="Where you are" hidden></nav>` +
       `<div class="bar" part="toolbar" role="toolbar" aria-label="Diagram controls">` +
       `<button type="button" data-act="in" aria-label="Zoom in" title="Zoom in (+)">${ICON.in}</button>` +
       `<button type="button" data-act="out" aria-label="Zoom out" title="Zoom out (−)">${ICON.out}</button>` +
@@ -105,6 +127,8 @@ export class FastDrawDiagram extends HTMLElement {
     this.#fallback = root.querySelector('.fallback')!;
     this.#frame = root.querySelector('.frame')!;
     this.#view = root.querySelector('.view')!;
+    this.#wayBar = root.querySelector('.way')!;
+    this.#wayBar.addEventListener('click', (e) => { const i = (e.target as HTMLElement).closest('button')?.dataset.i; if (i) this.#go(this.#way.slice(0, +i + 1)); });
     this.#open = root.querySelector('a.open')!;
     this.#full = root.querySelector('[data-act=full]')!;
     if (!document.fullscreenEnabled) this.#full.hidden = true;
@@ -162,6 +186,7 @@ export class FastDrawDiagram extends HTMLElement {
       const source = await m.fetchSource(new URL(src, document.baseURI).href);
       if (gen !== this.#gen) return;
       this.#source = source;
+      this.#way = [{ url: source.url, name: this.#name().replace(/\.fdraw$/i, '') }];
       this.#home = true;
       await this.#draw();
       this.#link();
@@ -170,12 +195,56 @@ export class FastDrawDiagram extends HTMLElement {
     }
   }
 
-  async #draw() {
+  /** Goes to the last diagram of `way`: into one a box opens, or back. One that cannot be read leaves this one shown. */
+  async #go(way: { url: string; name: string }[]) {
+    const gen = ++this.#gen, was = { source: this.#source, way: this.#way };
+    const undo = (e: unknown) => {
+      console.error(`fastdraw-diagram: could not open ${way.at(-1)!.url}`, e);
+      this.#source = was.source; this.#way = was.way;
+      this.dispatchEvent(new CustomEvent('fastdraw-error', { detail: { error: e } }));
+    };
+    let source: Source;
+    try { source = await (await renderer()).fetchSource(way.at(-1)!.url); } catch (e) { if (gen === this.#gen) undo(e); return; }
+    if (gen !== this.#gen) return;
+    this.#source = source; this.#way = way; this.#home = true;
+    if (!(await this.#draw(undo))) return;
+    this.#link();
+    this.#view.focus({ preventScroll: true });
+  }
+  // a box that opens a diagram already on the way goes back to it
+  #enter(o: Opens) {
+    const seen = this.#way.findIndex((w) => w.url === o.url);
+    this.#go(seen >= 0 ? this.#way.slice(0, seen + 1) : [...this.#way, { url: o.url, name: o.name }]);
+  }
+  #showWay() {
+    this.#wayBar.hidden = this.#way.length < 2;
+    this.#frame.classList.toggle('deep', this.#way.length > 1);
+    this.#wayBar.replaceChildren(...this.#way.map((w, i) => {
+      const last = i === this.#way.length - 1, el = document.createElement(last ? 'b' : 'button');
+      el.textContent = el.title = w.name;
+      if (last) el.setAttribute('aria-current', 'page'); else el.dataset.i = String(i);
+      return el;
+    }));
+  }
+  // the boxes that open a diagram, as links over the drawing
+  #showOpens(svg: SVGElement, opens: Opens[]) {
+    this.#view.setAttribute('role', opens.length ? 'group' : 'img');
+    for (const o of opens) {
+      const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      for (const [k, v] of Object.entries({ class: 'opens', x: o.x, y: o.y, width: o.w, height: o.h, rx: 6, tabindex: 0, role: 'link', 'aria-label': `Open ${o.name}`, ...(o.turn && { transform: o.turn }) })) r.setAttribute(k, String(v));
+      r.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.#enter(o); } });
+      r.addEventListener('fastdraw-open', () => this.#enter(o));
+      svg.append(r);
+    }
+  }
+
+  // Whether it was drawn; `failed` takes the error in place of showing the fallback.
+  async #draw(failed = (e: unknown) => this.#failed(e)): Promise<boolean> {
     const source = this.#source!, theme = this.theme, gen = ++this.#gen;
     try {
       const m = await renderer();
       const drawn = await m.draw(source, theme === 'dark', this.getAttribute('fonts') ?? FONTS);
-      if (gen !== this.#gen) return;
+      if (gen !== this.#gen) return false;
       const same = this.#drawn && this.#drawn.w === drawn.w && this.#drawn.h === drawn.h && this.#drawn.x === drawn.x && this.#drawn.y === drawn.y;
       this.#drawn = drawn;
       this.#theme = theme;
@@ -185,8 +254,11 @@ export class FastDrawDiagram extends HTMLElement {
       svg.removeAttribute('height');
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       this.#view.setAttribute('aria-label', this.#label());
+      this.#showOpens(svg, drawn.opens);
+      this.#showWay();
       this.#frame.style.background = drawn.paper;
-      this.#frame.style.setProperty('--fd-ratio', `${drawn.w} / ${drawn.h}`);
+      // the element keeps the first diagram's proportions, so the page does not jump on the way in and out
+      if (this.#way.length < 2) this.#frame.style.setProperty('--fd-ratio', `${drawn.w} / ${drawn.h}`);
       this.#frame.classList.toggle('dark', theme === 'dark');
       this.#frame.hidden = false;
       this.#fallback.hidden = true;
@@ -194,8 +266,10 @@ export class FastDrawDiagram extends HTMLElement {
       if (this.#home || !same) this.#goHome(); else this.#set(this.#v);
       this.dataset.ready = '';
       this.dispatchEvent(new CustomEvent('fastdraw-ready', { detail: { theme } }));
+      return true;
     } catch (e) {
-      if (gen === this.#gen) this.#failed(e);
+      if (gen === this.#gen) failed(e);
+      return false;
     }
   }
 
@@ -209,6 +283,7 @@ export class FastDrawDiagram extends HTMLElement {
   }
 
   #label(): string {
+    if (this.#way.length > 1) return `Diagram ${this.#way.at(-1)!.name}`;
     const alt = this.getAttribute('alt') ?? this.querySelector('img')?.getAttribute('alt');
     return alt || `Diagram ${this.#name()}`;
   }
@@ -290,12 +365,12 @@ export class FastDrawDiagram extends HTMLElement {
     }
   }
 
-  /** The first view: the diagram as wide as the element, from its top. In full screen, all of it. */
+  /** The first view: the diagram as wide as the element, from its top. In full screen, or one opened from a box, all of it. */
   #goHome() {
     if (!this.#drawn) return;
     this.#home = true;
     cancelAnimationFrame(this.#anim);
-    if (this.#isFull()) { this.#set({ k: this.#kAll(), x: 0, y: 0 }); return; }
+    if (this.#isFull() || this.#way.length > 1) { this.#set({ k: this.#kAll(), x: 0, y: 0 }); return; }
     this.#set({ k: this.#kWidth(), x: this.#drawn.x, y: this.#drawn.y });
   }
   /** Zooms by a factor around the middle of the view. */
@@ -324,6 +399,7 @@ export class FastDrawDiagram extends HTMLElement {
     this.#view.setPointerCapture(e.pointerId);
     this.#pointers.set(e.pointerId, this.#local(e));
     this.#moved = false;
+    this.#pressed = this.#pointers.size === 1 ? (e.target as Element).closest('.opens') : null;
     cancelAnimationFrame(this.#anim);
   }
   #move(e: PointerEvent) {
@@ -352,7 +428,11 @@ export class FastDrawDiagram extends HTMLElement {
   }
   #up(e: PointerEvent) {
     this.#pointers.delete(e.pointerId);
-    if (!this.#pointers.size) this.#view.classList.remove('dragging');
+    if (this.#pointers.size) return;
+    this.#view.classList.remove('dragging');
+    // the view holds the pointer from the press on, so the click is worked out here: a press on a box, let go unmoved
+    if (e.type === 'pointerup' && !this.#moved) this.#pressed?.dispatchEvent(new CustomEvent('fastdraw-open'));
+    this.#pressed = null;
   }
   // only Ctrl/Cmd+wheel (and a trackpad pinch, which arrives as one) zooms; a plain wheel scrolls the page
   #wheel(e: WheelEvent) {

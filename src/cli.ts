@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadScene, loadLook, readSources, fetchWebAssets, PREVIEW_ICONS, bundledFonts, lookFonts, lookFileOf, withoutLigatureFonts, lookArg, lookOfDiagram, lookRefText, darkLookOf, webLookFile, openRoot, type LookRef } from './node.ts';
+import { loadScene, missingLinks, loadLook, readSources, fetchWebAssets, PREVIEW_ICONS, bundledFonts, lookFonts, lookFileOf, withoutLigatureFonts, lookArg, lookOfDiagram, lookRefText, darkLookOf, webLookFile, openRoot, type LookRef } from './node.ts';
 import { buildScene, withLook, type Scene } from './scene.ts';
 import { defaultLook, isWebLook, bundledLook } from './look.ts';
 import { importMermaid, mermaidBlocks, MermaidError } from './mermaid.ts';
@@ -107,7 +107,7 @@ function usage(): never {
 
 function report(file: string): { errors: number; warns: number } {
   const sc = loadScene(file);
-  const issues = check(sc);
+  const issues = [...check(sc), ...missingLinks(file, sc)].sort((a, b) => a.line - b.line);
   for (const i of issues) console.log(`${basename(file)}:${i.line}  ${i.level.padEnd(5)}  ${i.msg}`);
   const errors = issues.filter((i) => i.level === 'error').length;
   const warns = issues.filter((i) => i.level === 'warn').length;
@@ -165,7 +165,8 @@ if (cmd === 'check') {
   if (!many) process.exit(report(files[0]).errors ? 1 : 0);
   let errors = 0, warns = 0, hints = 0;
   for (const f of files) {
-    for (const i of check(loadScene(f))) {
+    const sc = loadScene(f);
+    for (const i of [...check(sc), ...missingLinks(f, sc)].sort((a, b) => a.line - b.line)) {
       console.log(`${f}:${i.line}  ${i.level.padEnd(5)}  ${i.msg}`);
       if (i.level === 'error') errors++; else if (i.level === 'warn') warns++; else hints++;
     }

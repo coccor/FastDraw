@@ -16,8 +16,9 @@ use crate::look::{Kind, Look, Props, color, font_family};
 use crate::router::Pt;
 use crate::runs::{RunBase, needs_runs, plain_text, runs_svg};
 use crate::scene::{
-    CARD_PAD, Conn, ICON_CAPTION_GAP, RowKind, Scene, Shape, TABLE_KICKER, TextEl, card_top,
-    end_labels, is_card, list_gutter, measure_text, row_style, text_block_of, text_width, turn_of,
+    CARD_PAD, Conn, ICON_CAPTION_GAP, OPENS_DROP, RowKind, Scene, Shape, TABLE_KICKER, TextEl,
+    caption_box, card_top, end_labels, is_card, list_gutter, measure_text, opens_of, row_style,
+    text_block_of, text_width, turn_of,
 };
 use crate::sketch::{can_sketch, ellipse_d, rect_d, sketch_svg};
 
@@ -216,7 +217,7 @@ const SHADOW_STEPS: f64 = 6.0;
 // shadow=colour: a soft shadow, the shape grown in steps that fade out (shadow.size, shadow.dx, shadow.dy)
 fn underlay(cx: &mut RenderCtx, look: &Look, s: &Shape) -> Vec<String> {
     let p = &s.p;
-    let mut out = Vec::new();
+    let mut out = deck(look, s);
     if set_not_none(g(p, "shadow")) && boxy(s) {
         let size = num(g(p, "shadow.size"), 12.0);
         let dx = num(g(p, "shadow.dx"), 0.0);
@@ -270,6 +271,76 @@ fn underlay(cx: &mut RenderCtx, look: &Look, s: &Shape) -> Vec<String> {
         }
         out.push(outline_plain(&under, &format!("fill=\"{paper}\"")));
         out.push(outline_plain(&under, &a));
+    }
+    out
+}
+
+// opens=file.fdraw: two cards peeking out below the shape, for the more detailed diagram behind it (opens_of). Under a
+// box only the edges below it are drawn, so they do not show through a see-through one (a zone); any other outline is
+// repeated lower and narrower, on paper.
+fn deck(look: &Look, s: &Shape) -> Vec<String> {
+    let mut out = Vec::new();
+    if opens_of(s).is_none() {
+        return out;
+    }
+    let p = &s.p;
+    let paper = col(look, Some(paper_of(look)), None);
+    let icon = s.shape == "icon";
+    let (bx, bw, bh) = match caption_box(s) {
+        Some(cap) => (
+            js::min(s.x, cap.x),
+            js::max(s.w, cap.w),
+            cap.y + cap.h - s.y,
+        ),
+        None => (s.x, s.w, s.h),
+    };
+    let r = if icon {
+        0.0
+    } else {
+        mins(&[num(g(p, "radius"), 0.0), bw / 2.0, bh / 2.0])
+    };
+    let step = OPENS_DROP / 2.0;
+    let flat = icon || s.shape == "rect" || s.shape == "table";
+    let depth = num(g(p, "depth"), 0.0);
+    let foot = if depth > 0.0 && !icon { depth } else { 0.0 };
+    for k in [2.0, 1.0] {
+        let dx = js::min(js::max(8.0, r), bw / 4.0) + js::min(8.0, bw / 8.0) * (k - 1.0);
+        let y = r2(s.y + bh + foot + step * k);
+        let ink = if k == 1.0 { "ink/0.75" } else { "ink/0.4" };
+        let line = format!(
+            "stroke=\"{}\" stroke-width=\"1\"",
+            col(look, Some(ink), None)
+        );
+        if flat {
+            let (x0, x1) = (r2(bx + dx), r2(bx + bw - dx));
+            let (top, turn) = (n(r2(y - step)), n(r2(y - 3.0)));
+            out.push(format!(
+                "<path d=\"M {a},{top} L {a},{turn} Q {a},{y} {},{y} L {},{y} Q {b},{y} {b},{turn} L {b},{top}\" fill=\"{paper}\" {line}/>",
+                n(r2(x0 + 3.0)),
+                n(r2(x1 - 3.0)),
+                a = n(x0),
+                b = n(x1),
+                y = n(y),
+            ));
+            continue;
+        }
+        let f = (s.w - 2.0 * dx) / s.w;
+        let down = foot + step * k;
+        let card = Shape {
+            x: r2(s.x + dx),
+            y: s.y + down,
+            w: r2(s.w - 2.0 * dx),
+            poly: s.poly.as_ref().map(|poly| {
+                poly.iter()
+                    .map(|q| Pt {
+                        x: r2(s.x + dx + (q.x - s.x) * f),
+                        y: q.y + down,
+                    })
+                    .collect()
+            }),
+            ..s.clone()
+        };
+        out.push(outline_plain(&card, &format!("fill=\"{paper}\" {line}")));
     }
     out
 }
@@ -1600,7 +1671,11 @@ fn draw_shape(cx: &mut RenderCtx, look: &Look, s: &Shape) -> String {
         "legend" => return draw_legend(cx, look, s),
         "table" => return draw_table(cx, look, s),
         "chart" => return draw_chart(look, s),
-        "icon" => return draw_icon_shape(look, s),
+        "icon" => {
+            let mut out = deck(look, s);
+            out.push(draw_icon_shape(look, s));
+            return out.join("\n");
+        }
         _ => {}
     }
     let p = &s.p;
@@ -3618,6 +3693,15 @@ pub fn legible(sc: Scene) -> Scene {
 
 // A box with depth has its foot below its outline: a line that ends on the bottom edge ends on the foot instead,
 // so its arrowhead is not buried under the slab.
+// How far below its bottom edge a shape reaches: its depth= slab, then the cards behind it (opens=).
+fn foot_of(s: &Shape) -> f64 {
+    let cards = if opens_of(s).is_some() && s.shape != "icon" {
+        OPENS_DROP
+    } else {
+        0.0
+    };
+    js::max(0.0, num(g(&s.p, "depth"), 0.0)) + cards
+}
 fn footed(c: &Conn, shapes: &[Shape]) -> Conn {
     if c.curve || c.pts.len() < 2 {
         return c.clone();
@@ -3631,7 +3715,7 @@ fn footed(c: &Conn, shapes: &[Shape]) -> Conn {
             continue; // only a line coming straight up into the edge
         }
         for s in shapes {
-            let d = num(g(&s.p, "depth"), 0.0);
+            let d = foot_of(s);
             if d > 0.0
                 && !s.back
                 && turn_of(&s.p) == 0.0
@@ -3917,7 +4001,7 @@ pub fn render_body(sc: &Scene, background: bool) -> String {
     }
     // lines go under the shapes, except those marked layer=front (an edge drawn on a face)
     let footed_conns: Vec<Conn>;
-    let conns: &[Conn] = if sc.shapes.iter().any(|s| num(g(&s.p, "depth"), 0.0) > 0.0) {
+    let conns: &[Conn] = if sc.shapes.iter().any(|s| foot_of(s) > 0.0) {
         footed_conns = sc.conns.iter().map(|c| footed(c, &sc.shapes)).collect();
         &footed_conns
     } else {

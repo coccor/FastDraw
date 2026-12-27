@@ -62,6 +62,9 @@ class ServedDir {
 }
 
 // What `fastdraw open` shares: the diagram and the files it needed when it was opened. Nothing else is listed.
+// Whether a folder is one `fastdraw open` lends: it holds only what was shared when it started.
+export const isServed = (root: unknown) => root instanceof ServedDir;
+
 export async function openServed(base: string): Promise<FileSystemDirectoryHandle> {
   const r = await fetch(base + '/list', { cache: 'no-store' });
   if (!r.ok) throw new Error(`${r.status}`);

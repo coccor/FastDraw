@@ -77,6 +77,19 @@ Text properties a shape understands (if the look's style supports them):
 | `ghost="01"` | a large faint number in the bottom-right corner |
 | `title.align=left` | text against the left edge instead of centred (`right` too). On a zone, the caption moves to that corner |
 
+### A box that opens another diagram
+
+`opens="./checkout.fdraw"` on a shape links it to a more detailed diagram, in its own file. The shape is drawn with two cards behind it. In the editor at fastdraw.dev a click on the cards goes to that diagram; on a docs page (`<fastdraw-diagram>`) a click anywhere on the box does; a path in the corner leads back.
+
+```
+checkout: node "Checkout" at 200,120 opens="./checkout.fdraw"
+```
+
+- The path is relative to this file and ends in `.fdraw`. Web addresses do not work. `check` reports a file that is not there.
+- Leave 14pt clear below the shape for the cards.
+- Split a system that needs more than one picture this way: an overview whose boxes are the parts, and one file per part, beside it. Each file is a complete diagram with its own title. A part can have parts of its own.
+- It works on every closed shape, a zone, a table and an icon; not on a line, a text, a chart or a legend.
+
 ### Polygons and arcs
 
 Two built-in shapes draw anything a box, ellipse or diamond cannot.

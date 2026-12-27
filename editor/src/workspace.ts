@@ -5,6 +5,9 @@
 import type { Folder, Handle } from './files.ts';
 
 export type View = { x: number; y: number; k: number };
+// The way to a diagram opened from a box (opens=): each diagram gone through, by its path in the folder, the first one
+// first and this one last, named by the box that opened it.
+export type Crumb = { path: string; name: string };
 export type StoredDoc = {
   id: string;
   name: string;
@@ -18,6 +21,7 @@ export type StoredDoc = {
   lookFile?: Handle;
   folder?: Folder;
   path?: string;
+  trail?: Crumb[];
   written: string; // the text last written to (or read from) the file, to tell later which side changed
   updated: number;
 };

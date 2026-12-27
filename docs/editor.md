@@ -36,6 +36,14 @@ the order of the lines there is also what `below` counts. When an edit would mak
 followed is deleted or moved after it in the file, the editor writes its number again, or a plain position when it
 follows nothing, so the rest of the page stays where it was. A copy (duplicate or paste) is written at plain numbers, and a sheet's copy keeps its height.
 
+A box that opens another diagram (`opens="./checkout.fdraw"` in the file) has two cards behind it. A click on the
+cards goes to that diagram, in the same tab; a click on the box selects it, as on any other. Ctrl+click (Cmd on a
+Mac) anywhere on the box goes in too, as does Ctrl+Enter with it selected, and Alt+← goes back one. The path beside the
+menu button shows the way there and leads back, and each diagram keeps its undo history while the tab is open. In
+the panel, **Opens** picks the diagram from the open folder, or takes a path when no folder is open. A diagram
+opened on its own (a single file, a pasted text, a link) asks for its folder first, which Chrome and Edge can open.
+The local editor below draws the cards but does not follow them.
+
 A table shows its name, the text in its header, in the panel's **Name** field, above its rows; Shift+Enter starts a
 second header line, as in `"«interface»\nPaymentMethod"`. Double-clicking the header edits the same name on the canvas.
 
@@ -47,11 +55,14 @@ drag; a second finger or a palm on the same element counts as the second click; 
 leaves the edit to open on the next release, wherever it is; and below 100% zoom a second press close to a box's
 edge lands on its resize strip.
 
-`fastdraw open diagram.fdraw` is the one-step way in, in any browser: it shares that diagram, and only
-the files it needs (the look file it names, that look's dark look, and their fonts and icons), with the
+`fastdraw open diagram.fdraw` is the one-step way in, in any browser: it shares that diagram, the diagrams its
+boxes open and the ones those open, and only the files they need (the look file each names, that look's dark look,
+and their fonts and icons), with the
 editor from a small server on `127.0.0.1` (a random link, answered only for this computer's own name).
-Nothing else in the folder is listed, read or written: not other diagrams, and no new files. What is shared
-is fixed when it opens: point the diagram at another look file and run `fastdraw open` again to load it. The
+Links are followed only inside the diagram's own git repository, or its own folder when it is in none.
+Nothing else in the folder is listed, read or written: no diagram that is not linked, and no new files. What is
+shared is fixed when it opens: point the diagram at another look file, or a box at another diagram, and run
+`fastdraw open` again to load it. The
 look may sit in a folder above the diagram, like `look "../../looks/team.look"`, but not above the folder the
 command runs in. It opens the browser at the diagram and writes edits back to the `.fdraw` file. The files
 never leave the computer.

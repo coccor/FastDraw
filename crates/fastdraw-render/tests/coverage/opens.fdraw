@@ -1,0 +1,22 @@
+a: node "Box" at 40,40 opens="./x.fdraw"
+b: diamond "Decide?" at 240,40 120x80 fill=#ffffff stroke=ink opens="./x.fdraw"
+c: ellipse "Round" at 420,40 120x72 fill=#ffffff stroke=ink opens="./x.fdraw"
+d: icon "Queue" sub="sqs" at 620,40 40x40 icon=server opens="./x.fdraw"
+e: node "Pill" at 40,200 144x40 radius=20 opens="./x.fdraw"
+f: polygon "Tri" at 240,180 points=60,0;120,80;0,80 fill=#ffffff stroke=ink opens="./x.fdraw"
+g: node "Slab" at 420,200 depth=6 opens="./x.fdraw"
+h: node "Small" at 620,200 32x32 opens="./x.fdraw"
+i: node "Up" at 40,360
+i.top -> e.bottom
+t: table "orders" at 240,320 opens="./x.fdraw"
+  | "id" "uuid"
+  | "total" "int"
+j: node "Close" at 420,320 opens="./x.fdraw"
+k: node "Too close" at 420,392
+z: node "Bad" at 620,320 opens="https://x.com/a.fdraw"
+o: zone "Zone" at 40,480 240x96 opens="./sub/x.FDRAW"
+p: store "Turned" at 340,480 rotate=12 opens="../x.fdraw"
+q: chart "No cards" at 600,480 160x80 x="A,B" opens="./x.fdraw"
+  | bars "S" 1 2
+s: arc at 340,600 80x80 from=0 to=200 fill=accent opens="./x.fdraw"
+u: polygon at 460,600 points=0,40;40,0;80,40 open=1 opens="./x.fdraw"

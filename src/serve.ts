@@ -2,8 +2,9 @@
 // on the web with its look, fonts and icons, and edits there are saved back to the file.
 //
 // The server listens on 127.0.0.1 only, under a random token, and answers only the editor's own origin.
-// It shares only the diagrams it was asked to open and the files each needed at that moment (diagramFiles:
-// its look file, that look's dark look, their font and icon files), all inside one folder. The set is fixed
+// It shares only the diagrams it was asked to open, the ones their boxes open (opens=, linkedDiagrams; not with the
+// local editor, which does not follow them), and the files each needed at that moment (diagramFiles: its look file,
+// that look's dark look, their font and icon files), all inside one folder. The set is fixed
 // when a diagram is opened, so nothing written through the server can widen it; a diagram switched to
 // another look file on disk loads that look after `fastdraw open` runs again. It lists and reads nothing
 // else, and writes only those diagrams and look files. Whole folders are not shared (2026-11-26).
@@ -11,7 +12,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFileSync, realpathSync, existsSync, openSync, closeSync, fstatSync, writeSync, ftruncateSync, constants } from 'node:fs';
 import { resolve, sep, extname, dirname, relative } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { diagramFiles } from './node.ts';
+import { diagramFiles, linkedDiagrams } from './node.ts';
 
 export const DEFAULT_EDITOR = 'https://fastdraw.dev/edit/';
 
@@ -87,7 +88,7 @@ export function serveDiagrams(folder: string, opts: { editor?: string; open?: st
   const add = (open: string) => {
     const full = inside(root, open.split('/').map(encodeURIComponent).join('/'));
     if (!full?.toLowerCase().endsWith('.fdraw') || !existsSync(full)) return;
-    for (const f of diagramFiles(full, root)) {
+    for (const d of [full, ...(opts.local ? [] : linkedDiagrams(full, root))]) for (const f of diagramFiles(d, root)) {
       const rel = relative(root, f).split(sep).join('/');
       // only what a request for it would be given: inside the folder, by no hidden part, and through no link
       // anywhere on its path (a linked folder could lead to a hidden one, and reads refuse a linked file)
@@ -142,7 +143,7 @@ export function serveDiagrams(folder: string, opts: { editor?: string; open?: st
     if (!file) return send(403, 'outside the folder');
     let name: string;
     try { name = rel.split('/').map(decodeURIComponent).join('/'); } catch { return send(403, 'not shared'); }
-    if (!shared.has(name)) return send(403, 'not shared: only the opened diagram and the files it needs are');
+    if (!shared.has(name)) return send(403, 'not shared: only the opened diagram, the ones it links to and the files they need are');
     // checked again now: a folder on the way may have been swapped for a link since the diagram was opened
     if (!linkFree(root, name)) return send(403, 'not through a link');
 

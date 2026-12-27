@@ -2,10 +2,10 @@ import React from 'react';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical,
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Copy, Trash2, TextAlignStart, TextAlignCenter, TextAlignEnd,
-  ChevronDown, ChevronRight, RotateCcw, RotateCw, X, List, ListOrdered, Pilcrow,
+  ChevronDown, ChevronRight, CornerRightDown, RotateCcw, RotateCw, X, List, ListOrdered, Pilcrow,
 } from 'lucide-react';
 import { color, fontFamily } from '../../src/look.ts';
-import { MARKERS, turnOf, isCard } from '../../src/scene.ts';
+import { MARKERS, turnOf, isCard, opensOf } from '../../src/scene.ts';
 import type { Scene, Row, Shape } from '../../src/scene.ts';
 import type { RowSpec } from '../../src/edit.ts';
 import { splitCells } from '../../src/edit.ts';
@@ -423,7 +423,24 @@ function Rotation({ value, act }: { value: number; act: PanelActions }) {
   );
 }
 
-export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: string[]; act: PanelActions }) {
+// Which diagram a box opens (opens=): the folder's other diagrams to pick from, or a path to type when no folder is open.
+export type LinkActions = { files: string[]; open: (id: string) => void };
+function OpensField({ value, files, onChange, onOpen }: { value: string; files: string[]; onChange: (v: string | null) => void; onOpen: () => void }) {
+  return (
+    <div className="opensfield">
+      {files.length
+        ? <select aria-label="File this box opens" value={value} onChange={(e) => onChange(e.target.value || null)}>
+            <option value="">Nothing</option>
+            {value && !files.includes(value) && <option>{value}</option>}
+            {files.map((f) => <option key={f} value={f}>{f.replace(/^\.\//, '')}</option>)}
+          </select>
+        : <TextField bare label="File this box opens" placeholder="./details.fdraw" value={value} onCommit={(v) => onChange(v.trim() || null)} />}
+      {value && <button title={`Open ${value.replace(/^.*\//, '')}`} aria-label="Go to the file" onClick={onOpen}><CornerRightDown size={15} /></button>}
+    </div>
+  );
+}
+
+export function Panel({ sc, src, sel, act, links }: { sc: Scene; src: string; sel: string[]; act: PanelActions; links?: LinkActions }) {
   const els = sel.map((id) => find(sc, id)).filter((e) => !!e);
   if (!els.length) return null;
   const first = els[0]!;
@@ -536,6 +553,9 @@ export function Panel({ sc, src, sel, act }: { sc: Scene; src: string; sel: stri
               {!caption && <Row label="Below"><TextField bare label="Second line" placeholder="Second line" value={p.sub ?? ''} onCommit={(v) => act.setProp('sub', v || null)} /></Row>}
               <Row label="Tag"><TextField bare label="Corner tag" placeholder="Corner tag" value={p.tag ?? ''} onCommit={(v) => act.setProp('tag', v || null)} /></Row>
             </>
+          )}
+          {links && els.length === 1 && first.kind === 'shape' && opensOf({ shape: first.el.shape, p: { ...p, opens: 'x.fdraw' } }) && (
+            <Row label="Opens"><OpensField value={p.opens ?? ''} files={links.files} onChange={(v) => act.setProp('opens', v)} onOpen={() => links.open(first.el.id)} /></Row>
           )}
           {hasIcon && (
             <Row label="Icon" top>
