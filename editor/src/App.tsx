@@ -44,6 +44,7 @@ import { decodeShared, sharedInHash, editorLink, LONG_LINK } from './embed/share
 import { addReceived } from './received.ts';
 import { LOCAL, SITE, HOSTED_EDITOR, setOpenOnSite } from './edition.ts';
 import { LocalLook } from './LocalLook.tsx';
+import { DiagramTree, useTree } from './DiagramTree.tsx';
 
 type Drag =
   | { type: 'pan'; sx: number; sy: number; vx: number; vy: number }
@@ -458,6 +459,7 @@ export function App() {
   // the active diagram as it stands now, kept current on every render
   const live = useRef<Doc | null>(null);
   const fitOnShow = useRef<string | null>(null); // a diagram just opened, fitted again once its tab and bars are drawn
+  const tree = useTree(io.current.folder, io.current.path, src ?? '');
   live.current = docId && src !== null ? { id: docId, name, src: srcRef.current ?? src, lookSrc, carried: carriedIcons, view, io: io.current, hist: hist.current, folderFiles, trail } : null;
   const look = useMemo(() => {
     if (!parsedLook) return parsedLook;
@@ -2090,6 +2092,8 @@ export function App() {
       <div className="topright" onPointerDown={(e) => e.stopPropagation()}>
         <Sidebar side={side}
           components={<Gallery look={viewScene.look} current={tool} onPick={setTool} />}
+          diagrams={tree && <DiagramTree shown={tree} path={io.current.path!} trail={trail}
+            onOpen={(p, way) => { if (io.current.folder && p !== io.current.path) openPath(io.current.folder, p, true, way).then((ok) => { if (!ok) setStatus(`${p} is not in the folder any more`); }); }} />}
           look={LOCAL ? <LocalLook name={lookLine ?? null} onSite={openOnSite} /> : <LookPicker src={cur} current={curLook} file={pickerFile.current ?? fileLook} theme={theme} fileDark={fileLookOn ? themedLook : undefined} onPreview={setLookPreview} onApply={applyLook} onLoaded={onWebLookLoaded} />} />
       </div>
 

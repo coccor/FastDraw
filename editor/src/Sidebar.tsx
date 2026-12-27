@@ -2,16 +2,16 @@
 // slim rail. Picking Components or Look on the rail opens it for a moment: a click on the canvas
 // (or Esc) folds it back. Only the open-sidebar button keeps it open, and that is remembered.
 import React, { useState } from 'react';
-import { Pin, PanelRightClose, PanelRightOpen, Palette, Shapes } from 'lucide-react';
+import { ListTree, Pin, PanelRightClose, PanelRightOpen, Palette, Shapes } from 'lucide-react';
 
-export type SideTab = 'components' | 'look';
+export type SideTab = 'components' | 'look' | 'diagrams';
 type Mode = 'closed' | 'peek' | 'pinned';
 const KEY = 'fastdraw.sidebar';
 
 function readSaved(): { tab: SideTab; mode: Mode } {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (v && (v.tab === 'components' || v.tab === 'look')) return { tab: v.tab, mode: v.pinned === true ? 'pinned' : 'closed' };
+    if (v && TABS.some(([id]) => id === v.tab)) return { tab: v.tab, mode: v.pinned === true ? 'pinned' : 'closed' };
   } catch { /* storage blocked or bad value: use the default */ }
   return { tab: 'components', mode: 'closed' };
 }
@@ -38,15 +38,18 @@ export function useSidebar() {
 const TABS: [SideTab, string, React.ReactNode][] = [
   ['components', 'Components', <Shapes size={16} />],
   ['look', 'Look', <Palette size={16} />],
+  ['diagrams', 'Diagrams', <ListTree size={16} />],
 ];
 
-export function Sidebar({ side, components, look }: { side: ReturnType<typeof useSidebar>; components: React.ReactNode; look: React.ReactNode }) {
+export function Sidebar({ side, components, look, diagrams }: { side: ReturnType<typeof useSidebar>; components: React.ReactNode; look: React.ReactNode; diagrams: React.ReactNode | null }) {
+  // no Diagrams tab where no diagram links to another; if it was the one open, Components stands in and it comes back
+  const tabs = diagrams ? TABS : TABS.filter(([id]) => id !== 'diagrams'), tab = diagrams || side.tab !== 'diagrams' ? side.tab : 'components';
   if (side.collapsed) {
     return (
       <div className="island siderail" role="toolbar" aria-label="Sidebar" onPointerDown={(e) => e.stopPropagation()}>
         <button className="iconbtn" title="Open sidebar" aria-label="Open sidebar" onClick={side.pin}><PanelRightOpen size={16} /></button>
         <span className="sep" />
-        {TABS.map(([id, label, icon]) => (
+        {tabs.map(([id, label, icon]) => (
           <button key={id} className="iconbtn" title={label} aria-label={label} onClick={() => side.show(id)}>{icon}</button>
         ))}
       </div>
@@ -55,15 +58,15 @@ export function Sidebar({ side, components, look }: { side: ReturnType<typeof us
   return (
     <aside className={'island sidebar' + (side.pinned ? '' : ' peek')} aria-label="Sidebar" onPointerDown={(e) => e.stopPropagation()}>
       <div className="sidehead" role="tablist">
-        {TABS.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={side.tab === id} className={side.tab === id ? 'on' : ''} onClick={() => side.show(id)}>{icon}<span>{label}</span></button>
+        {tabs.map(([id, label, icon]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} title={label} aria-label={label} onClick={() => side.show(id)}>{icon}{/* three names do not fit beside the pin */ (tab === id || tabs.length < 3) && <span>{label}</span>}</button>
         ))}
         <span className="sideacts">
           {!side.pinned && <button className="iconbtn" title="Keep sidebar open" aria-label="Keep sidebar open" onClick={side.pin}><Pin size={15} /></button>}
           <button className="iconbtn" title="Collapse sidebar" aria-label="Collapse sidebar" onClick={side.collapse}><PanelRightClose size={16} /></button>
         </span>
       </div>
-      <div className="sidebody" role="tabpanel">{side.tab === 'components' ? components : look}</div>
+      <div className="sidebody" role="tabpanel">{tab === 'components' ? components : tab === 'look' ? look : diagrams}</div>
     </aside>
   );
 }

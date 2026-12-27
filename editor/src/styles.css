@@ -391,6 +391,16 @@ button.primary:hover { background: var(--accent-ink); }
 .trail b { flex: 0 1 auto; min-width: 60px; max-width: 220px; font-weight: 600; }
 /* where the toolbar leaves no room beside the menu, the way back takes the row under it */
 @media (max-width: 1240px) { .trail { top: 64px; max-width: calc(100% - 70px); } }
+@media (max-width: 620px) { .trail { top: 102px; } } /* the tools take two rows */
+/* the sidebar's Diagrams tab */
+.tree { padding: 10px 8px; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree ul ul { margin-left: 15px; padding-left: 7px; border-left: 1px solid var(--line); }
+.tree li > button { width: 100%; justify-content: flex-start; padding: 5px 8px; text-align: left; }
+.tree li > button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree li > button svg { flex: none; color: var(--mute); }
+.tree h4 { margin: 14px 8px 4px; font-size: 12px; font-weight: 500; color: var(--mute); }
+.tree > .muted { padding: 0 8px; }
 .opensfield { display: flex; gap: 4px; min-width: 0; flex: 1; }
 .opensfield > :first-child { flex: 1; min-width: 0; }
 .opensfield button { padding: 0 8px; flex: none; }
