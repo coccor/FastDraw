@@ -114,3 +114,24 @@ test('Ctrl+click on the box and Ctrl+Enter go in, Alt+Left comes back one', asyn
   await expect(page.locator('.trail')).toHaveText('topCompile');
   expect(await diskText(page, 'parts/compile.fdraw')).toBe(COMPILE);
 });
+
+test('of two copies with the same name, the folder opens the one with this text, and never guesses', async ({ page }) => {
+  const box = (y: number) => `a: node "Go" at 400,${y} opens="./part.fdraw"\n`;
+  await openFolder(page, { 'v1/top.fdraw': box(80), 'v1/part.fdraw': 'p: node "First" at 400,80\n', 'v2/top.fdraw': box(160), 'v2/part.fdraw': 'p: node "Second" at 400,80\n' });
+  // a diagram on its own: kept in the browser under that name, with no file
+  const alone = async (text: string) => {
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('menuitem', { name: 'Paste diagram text' }).click();
+    await page.locator('.modal textarea').fill(text);
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await page.locator('.tab.on [role=tab]').dblclick();
+    await page.locator('input.tabname').fill('top');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-opens=a]').click();
+    await page.getByRole('button', { name: 'Open folder…' }).click();
+  };
+  await alone(box(160));
+  await drawn(page, 'Second');
+  await alone(box(240)); // neither copy's text
+  await expect(page.getByRole('dialog')).toContainText('more than one file it could be');
+});

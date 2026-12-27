@@ -332,7 +332,7 @@ export function diagramFiles(file: string, within?: string): string[] {
 // The diagrams a diagram's boxes open (opens=), and the ones those open, by their full path, each once and without
 // the diagram itself. A file is untrusted, so only files inside `within` (with links resolved) and inside its own
 // project count: the git repository it is in, or without one its own folder. A diagram downloaded and opened from the
-// home folder cannot reach another project's. At most MAX_LINKED.
+// home folder cannot reach another project's. A hidden file is neither read nor followed. At most MAX_LINKED.
 const MAX_LINKED = 200;
 export function linkedDiagrams(file: string, within: string): string[] {
   const real = (p: string) => { try { return realpathSync(p); } catch { return null; } };
@@ -342,11 +342,13 @@ export function linkedDiagrams(file: string, within: string): string[] {
   while (root !== outer && !existsSync(join(root, '.git'))) root = dirname(root);
   if (!existsSync(join(root, '.git'))) root = own;
   for (const f of found) {
-    // from the text alone: which shapes there are depends on the look, which may not be readable
+    // from the text alone: which shapes there are depends on the look, which may not be readable. So opens= counts on
+    // any statement, also one it does nothing on (a text): the file names that diagram either way
     let links: string[];
     try { links = parseStatements(readFileSync(f, 'utf8')).flatMap((s) => s.toks.filter((t) => t.t === 'prop' && t.k === 'opens' && isDiagramPath(t.v)).map((t) => t.v)); } catch { continue; }
     for (const to of links) {
       const full = resolve(dirname(f), to), at = real(full);
+      if (relative(own, full).split(sep).some((p) => p.startsWith('.') && p !== '..')) continue;
       if (!at || found.size > MAX_LINKED || !at.startsWith(root.endsWith(sep) ? root : root + sep)) continue;
       try { if (statSync(at).isFile()) found.add(full); } catch { /* gone since */ }
     }

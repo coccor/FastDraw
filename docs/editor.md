@@ -55,8 +55,8 @@ drag; a second finger or a palm on the same element counts as the second click; 
 leaves the edit to open on the next release, wherever it is; and below 100% zoom a second press close to a box's
 edge lands on its resize strip.
 
-`fastdraw open diagram.fdraw` is the one-step way in, in any browser: it shares that diagram, the diagrams its
-boxes open and the ones those open, and only the files they need (the look file each names, that look's dark look,
+`fastdraw open diagram.fdraw` is the one-step way in, in any browser: it shares that diagram, the diagrams it
+names with `opens=` and the ones those name, and only the files they need (the look file each names, that look's dark look,
 and their fonts and icons), with the
 editor from a small server on `127.0.0.1` (a random link, answered only for this computer's own name).
 Links are followed only inside the diagram's own git repository, or its own folder when it is in none.

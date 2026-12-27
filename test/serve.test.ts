@@ -306,7 +306,8 @@ test('shares the diagrams the opened one links to, and theirs, but no others and
   writeFileSync(join(dir, 'parts', 'one.fdraw'), 'look "./one.look"\na: node "A" at 0,0 opens="two.fdraw"\nb: node "Up" at 200,0 opens="../top.fdraw"\n');
   writeFileSync(join(dir, 'parts', 'one.look'), 'color ink #000\nstyle node shape=rect size=100x40 stroke=ink\n');
   writeFileSync(join(dir, 'parts', 'two.fdraw'), 'a: node "A" at 0,0\n');
-  for (const f of ['other.fdraw', '../outside.fdraw', '.secret/x.fdraw']) writeFileSync(join(dir, f), 'a: node "No" at 0,0\n');
+  writeFileSync(join(dir, 'behind.fdraw'), 'a: node "Only a hidden file names this" at 0,0\n');
+  for (const f of ['other.fdraw', '../outside.fdraw', '.secret/x.fdraw']) writeFileSync(join(dir, f), 'a: node "No" at 0,0 opens="../behind.fdraw"\n');
   const listed = async (opts: Parameters<typeof serveDiagrams>[1]) => {
     const s = await serveDiagrams(dir, opts);
     try { return ((await (await fetch(s.base + '/list')).json()) as { files: { path: string }[] }).files.map((f) => f.path); } finally { await s.close(); }

@@ -867,7 +867,7 @@ export function App() {
 
   // ---- boxes that open another diagram (opens=) ----------------------------
   // linkAsk: the box pressed, when its diagram cannot be reached: no folder is open here, or the file is not in it
-  const [linkAsk, setLinkAsk] = useState<{ id: string; why: 'folder' | 'missing' | 'served' } | null>(null);
+  const [linkAsk, setLinkAsk] = useState<{ id: string; why: 'folder' | 'missing' | 'served' | 'several' } | null>(null);
   const goTo = async (id: string) => {
     const s = scene.shapes.find((x) => x.id === id), rel = s && opensOf(s);
     if (!s || !rel) return;
@@ -884,18 +884,27 @@ export function App() {
     if (!folder || !trail) return;
     if (!(await openPath(folder, trail[i].path, true, trail.slice(0, i + 1)))) setStatus(`${trail[i].path} is not in the folder any more`);
   };
-  // The folder picked for a diagram opened on its own: found there by its file's name, then through the box.
+  // The folder picked for a diagram opened on its own: found there by its file, or by its name when it has none (it came
+  // in a link or as text), then through the box. Of several with that name only the one with this very text counts:
+  // a guess would send the next edits to another copy.
   const goWithFolder = async (id: string) => {
     const s = scene.shapes.find((x) => x.id === id), rel = s && opensOf(s);
     if (!s || !rel) return;
     let folder: files.Folder;
     try { folder = new URLSearchParams(location.search).has('opfs') ? await files.scanFolder(await navigator.storage.getDirectory()) : await files.pickFolder(); } catch { return; } // picker cancelled
     const own = (io.current.file?.name ?? io.current.pending?.file.name ?? name).replace(/^.*\//, '').replace(/(\.fdraw)?$/i, '.fdraw');
-    const here = folder.files.filter((f) => f.replace(/^.*\//, '') === own).map((f) => ({ f, to: files.pathFrom(f, rel) })).find((x) => x.to && folder.files.includes(x.to));
+    const file = io.current.file, at = file && typeof folder.root.resolve === 'function' ? await folder.root.resolve(file).catch(() => null) : null;
+    let mine = (at ? [at.join('/')] : folder.files.filter((f) => f.replace(/^.*\//, '') === own)).map((f) => ({ f, to: files.pathFrom(f, rel) })).filter((x) => x.to && folder.files.includes(x.to));
+    if (mine.length > 1) {
+      const texts = await Promise.all(mine.map(async (x) => { const h = await files.resolveIn(folder.root, x.f); return h && (await files.readHandle(h)).text; }));
+      mine = mine.filter((_, i) => texts[i] === srcRef.current);
+      if (mine.length !== 1) { setLinkAsk({ id, why: 'several' }); return; }
+    }
+    const here = mine[0];
     // not in the folder under that name (it came in a link): the one file there that the box can mean
     const same = folder.files.filter((f) => f.replace(/^.*\//, '') === rel.replace(/^.*\//, ''));
-    const to = here?.to ?? (same.length === 1 ? same[0] : null);
-    if (!to) { setLinkAsk({ id, why: 'missing' }); return; }
+    const to = here?.to ?? (!at && same.length === 1 ? same[0] : null);
+    if (!to) { setLinkAsk({ id, why: !at && same.length > 1 ? 'several' : 'missing' }); return; }
     const last = { path: to, name: crumbName(s) };
     setLinkAsk(null);
     await openPath(folder, to, false, here ? [{ path: here.f, name: own.replace(/\.fdraw$/i, '') }, last] : [last]);
@@ -2212,7 +2221,7 @@ export function App() {
 }
 
 // Why a box's diagram did not open, under the box. Without a folder the editor has only the one file it was given.
-function LinkAsk({ file, why, at, onFolder, onClose }: { file: string; why: 'folder' | 'missing' | 'served'; at: { x: number; y: number }; onFolder?: () => void; onClose: () => void }) {
+function LinkAsk({ file, why, at, onFolder, onClose }: { file: string; why: 'folder' | 'missing' | 'served' | 'several'; at: { x: number; y: number }; onFolder?: () => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEscape(onClose);
   const close = useRef(onClose);
@@ -2226,7 +2235,7 @@ function LinkAsk({ file, why, at, onFolder, onClose }: { file: string; why: 'fol
   return (
     <div ref={box} tabIndex={-1} className="island closeask" role="dialog" aria-label={`This box opens ${file}`} onPointerDown={(e) => e.stopPropagation()}
       style={{ left: Math.min(Math.max(8, at.x), innerWidth - 308), top: Math.min(Math.max(8, at.y), innerHeight - 170) }}>
-      <p><b>This box opens {file}</b><br />{why === 'missing' ? 'That file is not in the folder.' : why === 'served' ? <><code>fastdraw open</code> is not sharing it. If the file is there, run the command again.</>
+      <p><b>This box opens {file}</b><br />{why === 'missing' ? 'That file is not in the folder.' : why === 'several' ? 'The folder has more than one file it could be. Open this diagram from the folder first.' : why === 'served' ? <><code>fastdraw open</code> is not sharing it. If the file is there, run the command again.</>
         : onFolder ? 'Only this diagram is open here. Open its folder to click through.' : 'Only this diagram is open here. Chrome and Edge can open its folder, to click through.'}</p>
       <div className="closeaskbtns">
         <button onClick={onClose}>Close</button>
